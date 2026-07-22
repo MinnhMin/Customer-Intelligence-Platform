@@ -1,0 +1,132 @@
+# Checklist Task Customer Intelligence Platform
+
+Checklist này dùng để tick tiến độ nhanh cho 64 task của ba Sprint. Đây không phải nguồn thay thế cho Product Backlog hoặc tiêu chí nghiệm thu chi tiết trong các tài liệu Sprint.
+
+## Tài liệu nguồn
+
+- [README Backlog](README.md)
+- [Product Backlog](PRODUCT_BACKLOG.md)
+- [Sprint 1 - Customer 360 Foundation](SPRINT_1_CUSTOMER_360_FOUNDATION.md)
+- [Sprint 2 - Customer Segmentation & Insight Engine](SPRINT_2_SEGMENTATION_INSIGHT.md)
+- [Sprint 3 - Recommendation & Customer Intelligence API](SPRINT_3_RECOMMENDATION_API.md)
+
+## Sprint 1 - Customer 360 Foundation
+
+### Customer 360
+
+- [ ] `S1-C360-01` Phân tích API và Data Dictionary của Team A — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** API contract của Team A, `GET /customers`, `GET /bookings`, Hotel API và Data Dictionary
+- [ ] `S1-C360-02` Thiết kế model Customer 360 và Customer Profile — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01`
+- [ ] `S1-C360-03` Định nghĩa rule identity và Customer Profile — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01`, `S1-C360-02`
+- [ ] `S1-C360-04` Review contract Customer Model và Feature Dataset — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-02`, `S1-ANL-02`
+
+### Analytics
+
+- [ ] `S1-ANL-01` Định nghĩa KPI và Business Metrics — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01`
+- [ ] `S1-ANL-02` Đặc tả Customer Feature Dataset và công thức — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S1-C360-02`, `S1-ANL-01`
+- [ ] `S1-ANL-03` Kiểm tra metrics bằng customer đại diện — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S1-ANL-01`, `S1-ANL-02`, `S1-DATA-04`
+
+### Kỹ thuật dữ liệu
+
+- [ ] `S1-DATA-01` Xây dựng tích hợp API Team A — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01`
+- [ ] `S1-DATA-02` Làm sạch và chuẩn hóa Customer Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-01`, `S1-C360-03`
+- [ ] `S1-DATA-03` Kiểm tra booking thiếu và tham chiếu — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-01`, `S1-DATA-02`
+- [ ] `S1-DATA-04` Sinh Customer Dataset và Feature Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-C360-04`, `S1-ANL-02`, `S1-DATA-02`, `S1-DATA-03`
+- [ ] `S1-DATA-05` Phát hành Data Quality Report — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-02`, `S1-DATA-03`, `S1-DATA-04`
+
+### Tích hợp và tài liệu
+
+- [ ] `S1-INT-01` Kiểm tra luồng đầu-cuối Customer 360 — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-04`, `S1-DATA-05`, `S1-DOC-01`
+- [ ] `S1-DOC-01` Viết Customer Dictionary và Business Definition — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-03`, `S1-ANL-02`, `S1-DATA-04`
+- [ ] `S1-DOC-02` Viết README bàn giao Sprint 2 — **Owner:** Cao Đặng Quốc Vương — **Priority:** P1 — **Phụ thuộc:** `S1-DATA-05`, `S1-DOC-01`
+
+### Bonus Challenge đã hoãn
+
+Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRED`.
+
+- [ ] `S1-ANL-04` Đặc tả thử nghiệm feature RFM — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 1 DoD
+- [ ] `S1-ANL-05` Định nghĩa thử nghiệm Customer Score — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 / DEFERRED — **Phụ thuộc:** `S1-ANL-04`, Sprint 1 DoD
+- [ ] `S1-DATA-06` Tạo fixture 10.000 customer có seed — **Owner:** Nguyễn Khánh Toàn — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 1 DoD
+- [ ] `S1-DOC-03` Tài liệu ánh xạ Semantic Layer — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 / DEFERRED — **Phụ thuộc:** `S1-DOC-01`, Sprint 1 DoD
+
+## Sprint 2 - Customer Segmentation & Insight Engine
+
+### Customer Segmentation
+
+- [ ] `S2-C360-01` Định nghĩa Segmentation Framework và precedence — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** Customer Profile, Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1
+- [ ] `S2-C360-02` Tài liệu hóa rule sáu segment — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-01`
+- [ ] `S2-C360-03` Triển khai logic rule-based segmentation — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-01`, `S2-C360-02`, `S2-DATA-01`
+- [ ] `S2-C360-04` Kiểm tra khả năng giải thích segment — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-03`, `S2-DATA-03`
+
+### Scoring Pipeline và Data Validation
+
+- [ ] `S2-DATA-01` Thực hiện pre-validation dữ liệu — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1; `S2-C360-01`
+- [ ] `S2-DATA-02` Xây dựng scoring pipeline tái lập — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S2-DATA-01`, `S2-DOC-03`
+- [ ] `S2-DATA-03` Sinh và kiểm tra Customer Score Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S2-C360-03`, `S2-DATA-02`
+- [ ] `S2-DATA-04` Phát hành Validation Report Sprint 2 — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S2-DATA-01`, `S2-DATA-03`, `S2-ANL-04`
+
+### Insight API, Analytics và Dashboard
+
+- [ ] `S2-ANL-01` Đặc tả Customer Insight API — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** Customer Profile; `S2-C360-01`, `S2-DOC-03`
+- [ ] `S2-ANL-02` Triển khai Customer Insight API — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S2-ANL-01`, `S2-DATA-03`
+- [ ] `S2-ANL-03` Xây Dashboard đơn giản — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S2-DATA-03`
+- [ ] `S2-ANL-04` Đối soát API, Dashboard và dataset — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S2-ANL-02`, `S2-ANL-03`
+
+### Tích hợp và tài liệu
+
+- [ ] `S2-INT-01` Tích hợp luồng Segment/Score đến API/Dashboard — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-04`, `S2-DATA-04`, `S2-ANL-04`, `S2-DOC-01`, `S2-DOC-02`, `S2-DOC-03`
+- [ ] `S2-DOC-01` Viết API Usage và Dashboard Guide — **Owner:** Nguyễn Tuấn Minh — **Priority:** P1 — **Phụ thuộc:** `S2-ANL-01`, `S2-ANL-02`, `S2-ANL-03`
+- [ ] `S2-DOC-02` Viết Rule Definition segmentation — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-02`, `S2-C360-04`
+- [ ] `S2-DOC-03` Viết Score Formula RFM và Engagement — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** Business Metrics của Sprint 1, `S2-C360-01`
+
+### Bonus Challenge đã hoãn
+
+Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRED`.
+
+- [ ] `S2-ANL-05` So sánh thử nghiệm K-Means — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 2 DoD
+- [ ] `S2-C360-05` Xây dựng persona thử nghiệm — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 2 DoD
+- [ ] `S2-ANL-06` Tính CLV đơn giản thử nghiệm — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 2 DoD
+- [ ] `S2-C360-06` Thử nghiệm Rule Engine cấu hình được — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 2 DoD, `S2-DOC-02`
+
+## Sprint 3 - Recommendation & Customer Intelligence API
+
+### Recommendation Strategy và Rule Engine Design
+
+- [ ] `S3-C360-01` Định nghĩa Recommendation Strategy rule-based — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** Customer Profile, Customer Feature Dataset, Customer Segmentation và Customer Score của Sprint 2
+- [ ] `S3-C360-02` Định nghĩa schema rule YAML/JSON và precedence — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-C360-01`, `S2-DOC-02`, `S2-DOC-03`
+- [ ] `S3-C360-03` Review và kiểm thử Business Rule — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-C360-02`, `S3-DATA-03`
+- [ ] `S3-INT-01` Thống nhất API contract với Team C — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-C360-01`, contract Customer Insight API Sprint 2
+
+### Recommendation Pipeline và Data Validation
+
+- [ ] `S3-DATA-01` Triển khai YAML/JSON Rule Processor — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-C360-02`
+- [ ] `S3-DATA-02` Xây Recommendation Pipeline và Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-01`
+- [ ] `S3-DATA-03` Kiểm tra coverage, rule lỗi và output — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02`
+- [ ] `S3-DATA-04` Chứng minh reload rule không sửa source — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02`, `S3-C360-03`
+
+### Customer Intelligence API, Dashboard và API Documentation
+
+- [ ] `S3-ANL-01` Đặc tả endpoint summary, insight, recommendation — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-INT-01`, `S3-C360-02`
+- [ ] `S3-ANL-02` Triển khai API và Error Handling — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-ANL-01`, `S3-DATA-02`
+- [ ] `S3-ANL-03` Phát hành Swagger và API Guide — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-ANL-02`
+- [ ] `S3-ANL-04` Hoàn thiện Dashboard với recommendation — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02`, `S3-ANL-02`
+
+### Tích hợp Team C và phát hành
+
+- [ ] `S3-INT-02` Kiểm thử tích hợp API với Team C — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-ANL-02`, `S3-ANL-03`, `S3-INT-01`, `S3-DOC-01`
+- [ ] `S3-INT-03` Xác minh phát hành v1.0 đầu-cuối — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-INT-02`, `S3-ANL-04`, `S3-DOC-01`, `S3-DOC-02`, `S3-DOC-03`, `S3-DOC-04`, `S3-DOC-05`, `S3-DOC-06`, `S3-DOC-07`
+- [ ] `S3-DOC-01` Viết Integration Guide cho Team C — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-INT-01`, `S3-ANL-03`
+- [ ] `S3-DOC-02` Phát hành Rule Document — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-C360-03`, `S3-DATA-04`
+- [ ] `S3-DOC-03` Phát hành Business Definition — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-C360-01`, `S3-ANL-01`
+- [ ] `S3-DOC-04` Hoàn thiện README phát hành — **Owner:** Nguyễn Tuấn Minh — **Priority:** P1 — **Phụ thuộc:** `S3-ANL-03`, `S3-DOC-01`, `S3-DOC-02`, `S3-DOC-03`
+- [ ] `S3-DOC-05` Đóng gói nền tảng bằng Docker — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02`, `S3-ANL-02`
+- [ ] `S3-DOC-06` Sản xuất Demo Video 5 phút — **Owner:** Nguyễn Tuấn Minh — **Priority:** P1 — **Phụ thuộc:** `S3-INT-02`, `S3-ANL-04`, `S3-DOC-05`
+- [ ] `S3-DOC-07` Hoàn thiện product slides — **Owner:** Cao Đặng Quốc Vương — **Priority:** P1 — **Phụ thuộc:** `S3-C360-03`, `S3-INT-02`, `S3-DOC-03`
+
+### Bonus Challenge đã hoãn
+
+Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRED`.
+
+- [ ] `S3-C360-04` Thử nghiệm A/B Recommendation Strategy — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 3 DoD
+- [ ] `S3-DATA-05` Thử nghiệm Recommendation History — **Owner:** Nguyễn Khánh Toàn — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 3 DoD
+- [ ] `S3-ANL-05` Đánh giá Recommendation trên dữ liệu giả lập — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 3 DoD, `S3-DATA-05`
+- [ ] `S3-ANL-06` Xây prototype giao diện quản trị Rule Engine — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 3 DoD, `S3-C360-02`

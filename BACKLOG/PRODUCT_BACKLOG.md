@@ -1,40 +1,85 @@
-# Product Backlog Sau Research
+# Product Backlog Customer Intelligence Platform
 
-Các task này chưa được đưa vào sprint cho đến khi chốt use case và dữ liệu.
+Đây là chỉ mục theo dõi xuyên ba Sprint. Tiêu chí nghiệm thu chi tiết và mô tả đầy đủ của từng task nằm trong tài liệu Sprint tương ứng.
 
-## Checklist
-
-- [ ] **P-01 [P0] [Minh]** Chọn và kiểm tra dataset thật hoặc mẫu. Bắt đầu sau S2-08.
-- [ ] **P-02 [P0] [Minh]** Xây pipeline cleaning và identity resolution. Phụ thuộc: P-01.
-- [ ] **P-03 [P0] [Minh]** Tạo Customer 360 table. Phụ thuộc: P-02.
-- [ ] **P-04 [P0] [Toàn]** Tạo feature table và customer segments. Phụ thuộc: P-03.
-- [ ] **P-05 [P0] [Vương]** Xây popularity/rule-based baseline. Phụ thuộc: P-03, P-04.
-- [ ] **P-06 [P1] [Vương]** Xây content-based recommender. Phụ thuộc: P-05.
-- [ ] **P-07 [P0] [Vương]** Xây offline evaluation pipeline. Phụ thuộc: P-05.
-- [ ] **P-08 [P0] [Vương]** So sánh baseline và content-based. Phụ thuộc: P-06, P-07.
-- [ ] **P-09 [P2] [Vương] [DEFERRED]** Thử collaborative filtering khi đạt điều kiện dữ liệu bên dưới.
-- [ ] **P-10 [P1] [Tất cả]** Xây dashboard profile và recommendation. Phụ thuộc: P-08.
-- [ ] **P-11 [P1] [Minh, Vương]** Thiết kế serving/inference workflow. Bắt đầu khi có model baseline.
-- [ ] **P-12 [P2] [Minh]** Thiết kế monitoring và retraining. Bắt đầu khi có pipeline chạy thử.
-
-## Điều Kiện Dùng Collaborative Filtering Hoặc Matrix Factorization
-
-- [ ] Có đủ user và item.
-- [ ] Có đủ interaction trên mỗi user/item.
-- [ ] User-item matrix không quá thưa để đánh giá có ý nghĩa.
-- [ ] Interaction có timestamp đáng tin cậy.
-- [ ] Có thể chia train/test theo thời gian.
-- [ ] Mô hình cải thiện kết quả so với baseline đơn giản.
-
-## Luồng Triển Khai Dự Kiến
+## Chuỗi Phụ Thuộc Chính
 
 ```text
-Dataset
-    -> Cleaning & Identity Resolution
-    -> Customer 360
-    -> Features & Segments
-    -> Baseline Recommendation
-    -> Offline Evaluation
-    -> Content-Based Recommendation
-    -> Dashboard / Serving
+Team A API/Data Dictionary
+    -> Customer Profile và Customer Feature Dataset của Sprint 1
+    -> Segment, Score, Insight API và Dashboard của Sprint 2
+    -> Recommendation, Customer Intelligence API và tích hợp Team C của Sprint 3
 ```
+
+- Task có phụ thuộc chưa hoàn thành giữ trạng thái `BACKLOG`.
+- Bonus Challenge giữ trạng thái `DEFERRED` và không được làm chậm task bắt buộc.
+- Các tiêu chí nghiệm thu chi tiết nằm trong tài liệu Sprint tương ứng.
+
+## Chỉ Mục Task
+
+| ID | Sprint | Epic | Owner | Priority | Deliverable | Dependency | Status |
+|---|---|---|---|---|---|---|---|
+| `S1-C360-01` | Sprint 1 | Customer 360 | Cao Đặng Quốc Vương | P0 | Phân tích API/Data Dictionary kèm sơ đồ field và ghi chú quan hệ | API contract của Team A, `GET /customers`, `GET /bookings`, Hotel API và Data Dictionary | BACKLOG |
+| `S1-C360-02` | Sprint 1 | Customer 360 | Cao Đặng Quốc Vương | P0 | Model Customer 360 và schema Customer Profile | `S1-C360-01` | BACKLOG |
+| `S1-C360-03` | Sprint 1 | Customer 360 | Cao Đặng Quốc Vương | P0 | Tài liệu Business Rule cho phân giải identity và dựng profile | `S1-C360-01`, `S1-C360-02` | BACKLOG |
+| `S1-C360-04` | Sprint 1 | Customer 360 | Cao Đặng Quốc Vương | P0 | Contract Customer Model và Feature Dataset đã review | `S1-C360-02`, `S1-ANL-02` | BACKLOG |
+| `S1-ANL-01` | Sprint 1 | Analytics | Nguyễn Tuấn Minh | P0 | Định nghĩa KPI và Business Metrics | `S1-C360-01` | BACKLOG |
+| `S1-ANL-02` | Sprint 1 | Analytics | Nguyễn Tuấn Minh | P0 | Contract Customer Feature Dataset và bảng công thức | `S1-C360-02`, `S1-ANL-01` | BACKLOG |
+| `S1-ANL-03` | Sprint 1 | Analytics | Nguyễn Tuấn Minh | P0 | Bằng chứng kiểm tra metric và nhật ký chênh lệch | `S1-ANL-01`, `S1-ANL-02`, `S1-DATA-04` | BACKLOG |
+| `S1-DATA-01` | Sprint 1 | Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P0 | Quy trình nạp API có thể tái lập và snapshot/manifest đầu vào thô | `S1-C360-01` | BACKLOG |
+| `S1-DATA-02` | Sprint 1 | Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P0 | Customer Dataset sạch và các rule chuyển đổi | `S1-DATA-01`, `S1-C360-03` | BACKLOG |
+| `S1-DATA-03` | Sprint 1 | Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P0 | Kết quả kiểm tra và các bản ghi lỗi/bị cách ly | `S1-DATA-01`, `S1-DATA-02` | BACKLOG |
+| `S1-DATA-04` | Sprint 1 | Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P0 | Customer Dataset và Customer Feature Dataset có thể tái lập | `S1-C360-04`, `S1-ANL-02`, `S1-DATA-02`, `S1-DATA-03` | BACKLOG |
+| `S1-DATA-05` | Sprint 1 | Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P0 | Data Quality Report | `S1-DATA-02`, `S1-DATA-03`, `S1-DATA-04` | BACKLOG |
+| `S1-INT-01` | Sprint 1 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Bằng chứng tích hợp đầu-cuối và bộ tài liệu demo Sprint Review | `S1-DATA-04`, `S1-DATA-05`, `S1-DOC-01` | BACKLOG |
+| `S1-DOC-01` | Sprint 1 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Customer Dictionary và Business Definition | `S1-C360-03`, `S1-ANL-02`, `S1-DATA-04` | BACKLOG |
+| `S1-DOC-02` | Sprint 1 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P1 | README bàn giao cho Sprint 2 | `S1-DATA-05`, `S1-DOC-01` | BACKLOG |
+| `S1-ANL-04` | Sprint 1 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Đặc tả feature RFM thử nghiệm và đầu ra mẫu | Sprint 1 DoD | DEFERRED |
+| `S1-ANL-05` | Sprint 1 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Định nghĩa Customer Score thử nghiệm và đầu ra mẫu | `S1-ANL-04`, Sprint 1 DoD | DEFERRED |
+| `S1-DATA-06` | Sprint 1 | Bonus Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P2 | Fixture kiểm thử tổng hợp gồm 10.000 customer, có seed | Sprint 1 DoD | DEFERRED |
+| `S1-DOC-03` | Sprint 1 | Bonus Tài liệu | Cao Đặng Quốc Vương | P2 | Tài liệu khái niệm và ánh xạ Semantic Layer | `S1-DOC-01`, Sprint 1 DoD | DEFERRED |
+| `S2-C360-01` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Segmentation Framework và ma trận precedence/fallback đã phê duyệt | Customer Profile, Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1 | BACKLOG |
+| `S2-C360-02` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Rule Definition cho sáu segment | `S2-C360-01` | BACKLOG |
+| `S2-C360-03` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Logic segmentation đã review và bộ kiểm thử rule | `S2-C360-01`, `S2-C360-02`, `S2-DATA-01` | BACKLOG |
+| `S2-C360-04` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Bộ kịch bản kiểm tra và nhật ký kết quả segmentation | `S2-C360-03`, `S2-DATA-03` | BACKLOG |
+| `S2-DATA-01` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Kết quả pre-validation và danh sách dòng đủ điều kiện xử lý | Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1; `S2-C360-01` | BACKLOG |
+| `S2-DATA-02` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Scoring pipeline có thể tái lập | `S2-DATA-01`, `S2-DOC-03` | BACKLOG |
+| `S2-DATA-03` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Customer Score Dataset đã kiểm tra và tập dòng cách ly | `S2-C360-03`, `S2-DATA-02` | BACKLOG |
+| `S2-DATA-04` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Sprint 2 Validation Report | `S2-DATA-01`, `S2-DATA-03`, `S2-ANL-04` | BACKLOG |
+| `S2-ANL-01` | Sprint 2 | Insight API, Analytics và Dashboard | Nguyễn Tuấn Minh | P0 | Customer Insight API specification | Customer Profile; `S2-C360-01`, `S2-DOC-03` | BACKLOG |
+| `S2-ANL-02` | Sprint 2 | Insight API, Analytics và Dashboard | Nguyễn Tuấn Minh | P0 | Customer Insight API chạy được | `S2-ANL-01`, `S2-DATA-03` | BACKLOG |
+| `S2-ANL-03` | Sprint 2 | Insight API, Analytics và Dashboard | Nguyễn Tuấn Minh | P0 | Dashboard đơn giản chạy được | `S2-DATA-03` | BACKLOG |
+| `S2-ANL-04` | Sprint 2 | Insight API, Analytics và Dashboard | Nguyễn Tuấn Minh | P0 | Bằng chứng đối soát API, Dashboard và dataset | `S2-ANL-02`, `S2-ANL-03` | BACKLOG |
+| `S2-INT-01` | Sprint 2 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Bằng chứng tích hợp đầu-cuối, bằng chứng Team C gọi Customer Insight API và bộ dữ liệu demo Sprint Review | `S2-C360-04`, `S2-DATA-04`, `S2-ANL-04`, `S2-DOC-01`, `S2-DOC-02`, `S2-DOC-03` | BACKLOG |
+| `S2-DOC-01` | Sprint 2 | Tích hợp và tài liệu | Nguyễn Tuấn Minh | P1 | API Usage và Dashboard Guide | `S2-ANL-01`, `S2-ANL-02`, `S2-ANL-03` | BACKLOG |
+| `S2-DOC-02` | Sprint 2 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Rule Definition đã review | `S2-C360-02`, `S2-C360-04` | BACKLOG |
+| `S2-DOC-03` | Sprint 2 | Tích hợp và tài liệu | Nguyễn Tuấn Minh | P0 | Score Formula đã review | Business Metrics của Sprint 1, `S2-C360-01` | BACKLOG |
+| `S2-ANL-05` | Sprint 2 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Báo cáo thử nghiệm K-Means và bảng so sánh | Sprint 2 DoD | DEFERRED |
+| `S2-C360-05` | Sprint 2 | Bonus Customer Segmentation | Cao Đặng Quốc Vương | P2 | Bộ persona thử nghiệm và ánh xạ feature | Sprint 2 DoD | DEFERRED |
+| `S2-ANL-06` | Sprint 2 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Công thức CLV đơn giản và đầu ra mẫu | Sprint 2 DoD | DEFERRED |
+| `S2-C360-06` | Sprint 2 | Bonus Customer Segmentation | Cao Đặng Quốc Vương | P2 | Bản thử nghiệm Rule Engine và file cấu hình mẫu | Sprint 2 DoD, `S2-DOC-02` | DEFERRED |
+| `S3-C360-01` | Sprint 3 | Recommendation Strategy và Rule Engine Design | Cao Đặng Quốc Vương | P0 | Recommendation Strategy v1.0 và ma trận persona-to-offer | Customer Profile, Customer Feature Dataset, Customer Segmentation và Customer Score của Sprint 2 | BACKLOG |
+| `S3-C360-02` | Sprint 3 | Recommendation Strategy và Rule Engine Design | Cao Đặng Quốc Vương | P0 | Rule schema, file mẫu và đặc tả precedence/fallback | `S3-C360-01`, `S2-DOC-02`, `S2-DOC-03` | BACKLOG |
+| `S3-C360-03` | Sprint 3 | Recommendation Strategy và Rule Engine Design | Cao Đặng Quốc Vương | P0 | Bộ kịch bản rule đã review và biên bản quyết định nghiệp vụ | `S3-C360-02`, `S3-DATA-03` | BACKLOG |
+| `S3-INT-01` | Sprint 3 | Recommendation Strategy và Rule Engine Design | Cao Đặng Quốc Vương | P0 | Contract v1.0 và biên bản thống nhất Team B - Team C | `S3-C360-01`, contract Customer Insight API Sprint 2 | BACKLOG |
+| `S3-DATA-01` | Sprint 3 | Recommendation Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Rule Loader, validator và Rule Processor | `S3-C360-02` | BACKLOG |
+| `S3-DATA-02` | Sprint 3 | Recommendation Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Recommendation Pipeline có thể tái lập và Recommendation Dataset | `S3-DATA-01` | BACKLOG |
+| `S3-DATA-03` | Sprint 3 | Recommendation Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Recommendation Validation Report và fixture kiểm thử | `S3-DATA-02` | BACKLOG |
+| `S3-DATA-04` | Sprint 3 | Recommendation Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Bằng chứng reload rule và so sánh output trước/sau | `S3-DATA-02`, `S3-C360-03` | BACKLOG |
+| `S3-ANL-01` | Sprint 3 | Customer Intelligence API, Dashboard và API Documentation | Nguyễn Tuấn Minh | P0 | Customer Intelligence API v1.0 specification | `S3-INT-01`, `S3-C360-02` | BACKLOG |
+| `S3-ANL-02` | Sprint 3 | Customer Intelligence API, Dashboard và API Documentation | Nguyễn Tuấn Minh | P0 | Customer Intelligence API v1.0 chạy được | `S3-ANL-01`, `S3-DATA-02` | BACKLOG |
+| `S3-ANL-03` | Sprint 3 | Customer Intelligence API, Dashboard và API Documentation | Nguyễn Tuấn Minh | P0 | Swagger/OpenAPI và API Guide v1.0 | `S3-ANL-02` | BACKLOG |
+| `S3-ANL-04` | Sprint 3 | Customer Intelligence API, Dashboard và API Documentation | Nguyễn Tuấn Minh | P0 | Dashboard Customer Intelligence v1.0 | `S3-DATA-02`, `S3-ANL-02` | BACKLOG |
+| `S3-INT-02` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Bằng chứng kiểm thử tích hợp Team C | `S3-ANL-02`, `S3-ANL-03`, `S3-INT-01`, `S3-DOC-01` | BACKLOG |
+| `S3-INT-03` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Release checklist và biên bản xác minh v1.0 | `S3-INT-02`, `S3-ANL-04`, `S3-DOC-01`, `S3-DOC-02`, `S3-DOC-03`, `S3-DOC-04`, `S3-DOC-05`, `S3-DOC-06`, `S3-DOC-07` | BACKLOG |
+| `S3-DOC-01` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Team C Integration Guide | `S3-INT-01`, `S3-ANL-03` | BACKLOG |
+| `S3-DOC-02` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Rule Document v1.0 | `S3-C360-03`, `S3-DATA-04` | BACKLOG |
+| `S3-DOC-03` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Business Definition v1.0 | `S3-C360-01`, `S3-ANL-01` | BACKLOG |
+| `S3-DOC-04` | Sprint 3 | Tích hợp Team C và phát hành | Nguyễn Tuấn Minh | P1 | README Customer Intelligence Platform v1.0 | `S3-ANL-03`, `S3-DOC-01`, `S3-DOC-02`, `S3-DOC-03` | BACKLOG |
+| `S3-DOC-05` | Sprint 3 | Tích hợp Team C và phát hành | Nguyễn Khánh Toàn | P0 | Docker packaging và hướng dẫn chạy | `S3-DATA-02`, `S3-ANL-02` | BACKLOG |
+| `S3-DOC-06` | Sprint 3 | Tích hợp Team C và phát hành | Nguyễn Tuấn Minh | P1 | Demo Video dài không quá 5 phút | `S3-INT-02`, `S3-ANL-04`, `S3-DOC-05` | BACKLOG |
+| `S3-DOC-07` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P1 | Product slides | `S3-C360-03`, `S3-INT-02`, `S3-DOC-03` | BACKLOG |
+| `S3-C360-04` | Sprint 3 | Bonus Recommendation Strategy | Cao Đặng Quốc Vương | P2 | Thiết kế thử nghiệm A/B và fixture mô phỏng | Sprint 3 DoD | DEFERRED |
+| `S3-DATA-05` | Sprint 3 | Bonus Recommendation Pipeline | Nguyễn Khánh Toàn | P2 | Schema và pipeline mẫu cho Recommendation History | Sprint 3 DoD | DEFERRED |
+| `S3-ANL-05` | Sprint 3 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Báo cáo đánh giá Recommendation mô phỏng | Sprint 3 DoD, `S3-DATA-05` | DEFERRED |
+| `S3-ANL-06` | Sprint 3 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Prototype rule-management UI | Sprint 3 DoD, `S3-C360-02` | DEFERRED |
