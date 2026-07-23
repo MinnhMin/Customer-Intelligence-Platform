@@ -1,0 +1,22 @@
+{
+  "success": true,
+  "message": "Lấy danh sách khách sạn thành công",
+  "data": {
+    "items": [
+      {
+        "id": 101,
+        "name": "Nha Trang Sea Hotel",
+        "address": "12 Trần Phú, Nha Trang",
+        "city": "Nha Trang",
+        "price_min": 500000,
+        "price_max": 1500000,
+        "rating": 4.5,
+        "review_count": 328,
+        "status": "active"
+      }
+    ],
+    "page": 1,
+    "limit": 10,
+    "total": 1
+  }
+}

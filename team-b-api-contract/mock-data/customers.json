@@ -1,0 +1,19 @@
+{
+  "success": true,
+  "message": "Lấy danh sách khách hàng thành công",
+  "data": {
+    "items": [
+      {
+        "id": 1,
+        "full_name": "Nguyễn Văn An",
+        "email": "an.nguyen@example.com",
+        "phone": "0987654321",
+        "status": "active",
+        "created_at": "2026-07-23T09:00:00Z"
+      }
+    ],
+    "page": 1,
+    "limit": 10,
+    "total": 1
+  }
+}
