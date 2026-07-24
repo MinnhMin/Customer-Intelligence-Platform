@@ -23,7 +23,9 @@ def test_sprint1_pipeline_writes_snapshots_and_datasets(tmp_path):
         with TeamAClient("http://team-a/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
-    assert result["customers"] == 1
+    assert result["customers"] == 5
+    assert result["hotels"] == 3
+    assert result["bookings"] == 4
     run_dir = tmp_path / "output" / result["run_id"]
     assert (run_dir / "customer_dataset.json").exists()
     assert (run_dir / "customer_feature_dataset.json").exists()

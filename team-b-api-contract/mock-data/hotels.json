@@ -1,22 +1,39 @@
 {
   "success": true,
-  "message": "Lấy danh sách khách sạn thành công",
-  "data": {
-    "items": [
-      {
-        "id": 101,
-        "name": "Nha Trang Sea Hotel",
-        "address": "12 Trần Phú, Nha Trang",
-        "city": "Nha Trang",
-        "price_min": 500000,
-        "price_max": 1500000,
-        "rating": 4.5,
-        "review_count": 328,
-        "status": "active"
-      }
-    ],
-    "page": 1,
-    "limit": 10,
-    "total": 1
-  }
-}
+  "message": "Hotels retrieved",
+  "data": [
+    {
+      "id": 1,
+      "name": "Saigon Riverside Hotel",
+      "address": "123 Ton Duc Thang",
+      "city": "Ho Chi Minh City",
+      "country": "Vietnam",
+      "star_rating": 4,
+      "description": "A riverside hotel in the heart of District 1, walking distance to major attractions.",
+      "created_at": "2026-07-23T00:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 2,
+      "name": "Danang Beach Resort",
+      "address": "45 Vo Nguyen Giap",
+      "city": "Da Nang",
+      "country": "Vietnam",
+      "star_rating": 5,
+      "description": "Beachfront resort with private access to My Khe beach and full spa facilities.",
+      "created_at": "2026-07-23T00:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 3,
+      "name": "Hanoi Old Quarter Inn",
+      "address": "8 Hang Bac",
+      "city": "Hanoi",
+      "country": "Vietnam",
+      "star_rating": 3,
+      "description": "A cozy boutique inn nestled in the historic Old Quarter.",
+      "created_at": "2026-07-23T00:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    }
+  ]
+} 

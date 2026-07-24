@@ -4,32 +4,58 @@ import pytest
 from customer_intelligence.clients.team_a import TeamAApiError, TeamAClient
 
 
-def test_client_reads_all_pages():
-    requested_pages = []
+def test_client_reads_record_list():
+    requested_paths = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        page = int(request.url.params["page"])
-        requested_pages.append(page)
+        requested_paths.append(request.url.path)
         item = {
-            "id": page,
-            "full_name": f"Customer {page}",
-            "email": f"customer{page}@example.com",
-            "phone": f"098765432{page}",
-            "status": "active",
+            "id": 1,
+            "full_name": "Customer 1",
+            "email": "customer1@example.com",
+            "phone": "0987654321",
+            "gender": "female",
+            "date_of_birth": "1990-01-01",
+            "nationality": "Vietnamese",
             "created_at": "2026-07-23T09:00:00Z",
+            "updated_at": "2026-07-23T09:00:00Z",
         }
         return httpx.Response(200, json={
             "success": True,
             "message": "OK",
-            "data": {"items": [item], "page": page, "limit": 1, "total": 2},
+            "data": [item],
         }, request=request)
 
     with httpx.Client(base_url="http://team-a/api/v1", transport=httpx.MockTransport(handler)) as http_client:
         with TeamAClient("http://team-a/api/v1", client=http_client) as client:
             customers = list(client.customers())
 
-    assert [customer.id for customer in customers] == [1, 2]
-    assert requested_pages == [1, 2]
+    assert [customer.id for customer in customers] == [1]
+    assert requested_paths == ["/api/v1/customers"]
+
+
+def test_client_reads_transactions():
+    transaction = {
+        "id": 1,
+        "booking_id": 1,
+        "payment_method": "credit_card",
+        "amount": 120,
+        "currency": "USD",
+        "status": "paid",
+        "provider_ref": None,
+        "created_at": "2026-07-23T09:00:00Z",
+        "updated_at": "2026-07-23T09:00:00Z",
+    }
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={
+        "success": True,
+        "message": "OK",
+        "data": [transaction],
+    }, request=request))
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            transactions = list(client.transactions())
+
+    assert transactions[0].amount == 120
 
 
 def test_client_wraps_invalid_envelope_as_team_a_error():
