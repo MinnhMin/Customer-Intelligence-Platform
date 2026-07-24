@@ -3,9 +3,10 @@ from collections.abc import Iterator
 import httpx
 
 from customer_intelligence.contracts.booking import Booking
-from customer_intelligence.contracts.common import ApiEnvelope, PageData
+from customer_intelligence.contracts.common import ApiEnvelope
 from customer_intelligence.contracts.customer import Customer
 from customer_intelligence.contracts.hotel import Hotel
+from customer_intelligence.contracts.transaction import Transaction
 
 
 class TeamAApiError(RuntimeError):
@@ -28,36 +29,30 @@ class TeamAClient:
     def __exit__(self, *_args):
         self.close()
 
-    def _pages(self, path: str, model, **filters) -> Iterator:
-        page = 1
-        limit = 100
+    def _records(self, path: str, model, **filters) -> Iterator:
         self.raw_pages[path] = []
-        while True:
-            response = self._client.get(path, params={"page": page, "limit": limit, **filters})
-            try:
-                response.raise_for_status()
-                payload = response.json()
-                self.raw_pages[path].append(payload)
-                envelope = ApiEnvelope[PageData[model]].model_validate(payload)
-                if not envelope.success or envelope.data is None:
-                    raise TeamAApiError(f"Team A returned an unsuccessful response for {path}")
-                page_data = envelope.data
-                if page_data.page != page:
-                    raise TeamAApiError(f"Team A returned page {page_data.page}, expected {page}")
-                yield from page_data.items
-                if page * page_data.limit >= page_data.total or not page_data.items:
-                    return
-                page += 1
-            except TeamAApiError:
-                raise
-            except (httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError) as exc:
-                raise TeamAApiError(f"Invalid Team A response for {path}: {exc}") from exc
+        response = self._client.get(path, params=filters or None)
+        try:
+            response.raise_for_status()
+            payload = response.json()
+            self.raw_pages[path].append(payload)
+            envelope = ApiEnvelope[list[model]].model_validate(payload)
+            if not envelope.success or envelope.data is None:
+                raise TeamAApiError(f"Team A returned an unsuccessful response for {path}")
+            yield from envelope.data
+        except TeamAApiError:
+            raise
+        except (httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError) as exc:
+            raise TeamAApiError(f"Invalid Team A response for {path}: {exc}") from exc
 
     def customers(self) -> Iterator[Customer]:
-        return self._pages("/customers", Customer)
+        return self._records("/customers", Customer)
 
     def hotels(self) -> Iterator[Hotel]:
-        return self._pages("/hotels", Hotel)
+        return self._records("/hotels", Hotel)
 
     def bookings(self) -> Iterator[Booking]:
-        return self._pages("/bookings", Booking)
+        return self._records("/bookings", Booking)
+
+    def transactions(self) -> Iterator[Transaction]:
+        return self._records("/transactions", Transaction)

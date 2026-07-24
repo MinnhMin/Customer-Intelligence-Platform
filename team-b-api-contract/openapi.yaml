@@ -22,17 +22,14 @@ tags:
   - name: Booking
     description: Quản lý đặt phòng
   - name: Transaction
-    description: Quản lý giao dịch thanh toán, không bắt buộc
+    description: Quản lý giao dịch thanh toán
 
 paths:
   /customers:
     get:
       tags: [Customer]
       summary: Lấy danh sách khách hàng
-      description: Trả về danh sách khách hàng, có hỗ trợ phân trang.
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/Limit'
+      description: Trả về danh sách khách hàng.
       responses:
         '200':
           description: Lấy danh sách khách hàng thành công
@@ -44,16 +41,15 @@ paths:
                 success: true
                 message: Lấy danh sách khách hàng thành công
                 data:
-                  items:
-                    - id: 1
-                      full_name: Nguyễn Văn An
-                      email: an.nguyen@example.com
-                      phone: "0987654321"
-                      status: active
-                      created_at: "2026-07-23T09:00:00Z"
-                  page: 1
-                  limit: 10
-                  total: 1
+                  - id: 1
+                    full_name: Nguyen Van A
+                    email: nguyen.van.a@seed.internal
+                    phone: "0910000001"
+                    gender: male
+                    date_of_birth: "1990-05-12"
+                    nationality: Vietnamese
+                    created_at: "2026-07-23T00:00:00Z"
+                    updated_at: "2026-07-23T00:00:00Z"
     post:
       tags: [Customer]
       summary: Tạo khách hàng mới
@@ -80,11 +76,14 @@ paths:
                 message: Tạo khách hàng thành công
                 data:
                   id: 1
-                  full_name: Nguyễn Văn An
-                  email: an.nguyen@example.com
-                  phone: "0987654321"
-                  status: active
-                  created_at: "2026-07-23T09:00:00Z"
+                  full_name: Nguyen Van A
+                  email: nguyen.van.a@seed.internal
+                  phone: "0910000001"
+                  gender: male
+                  date_of_birth: "1990-05-12"
+                  nationality: Vietnamese
+                  created_at: "2026-07-23T00:00:00Z"
+                  updated_at: "2026-07-23T00:00:00Z"
         '422':
           $ref: '#/components/responses/ValidationError'
 
@@ -137,7 +136,7 @@ paths:
     get:
       tags: [Hotel]
       summary: Lấy danh sách khách sạn
-      description: Hỗ trợ tìm kiếm theo tên, thành phố, khoảng giá và phân trang.
+      description: Hỗ trợ tìm kiếm theo tên và thành phố.
       parameters:
         - name: keyword
           in: query
@@ -149,20 +148,6 @@ paths:
           schema:
             type: string
           example: Nha Trang
-        - name: min_price
-          in: query
-          schema:
-            type: number
-            minimum: 0
-          example: 300000
-        - name: max_price
-          in: query
-          schema:
-            type: number
-            minimum: 0
-          example: 1500000
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: Lấy danh sách khách sạn thành công
@@ -174,19 +159,15 @@ paths:
                 success: true
                 message: Lấy danh sách khách sạn thành công
                 data:
-                  items:
-                    - id: 101
-                      name: Nha Trang Sea Hotel
-                      address: 12 Trần Phú, Nha Trang
-                      city: Nha Trang
-                      price_min: 500000
-                      price_max: 1500000
-                      rating: 4.5
-                      review_count: 328
-                      status: active
-                  page: 1
-                  limit: 10
-                  total: 1
+                  - id: 1
+                    name: Saigon Riverside Hotel
+                    address: 123 Ton Duc Thang
+                    city: Ho Chi Minh City
+                    country: Vietnam
+                    star_rating: 4
+                    description: A riverside hotel in the heart of District 1.
+                    created_at: "2026-07-23T00:00:00Z"
+                    updated_at: "2026-07-23T00:00:00Z"
     post:
       tags: [Hotel]
       summary: Tạo khách sạn mới
@@ -268,8 +249,6 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/BookingStatus'
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: Lấy danh sách booking thành công
@@ -281,20 +260,18 @@ paths:
                 success: true
                 message: Lấy danh sách booking thành công
                 data:
-                  items:
-                    - id: 5001
-                      customer_id: 1
-                      hotel_id: 101
-                      check_in: "2026-08-10"
-                      check_out: "2026-08-12"
-                      number_of_guests: 2
-                      room_type: double
-                      total_amount: 1600000
-                      status: pending
-                      created_at: "2026-07-23T09:30:00Z"
-                  page: 1
-                  limit: 10
-                  total: 1
+                  - id: 1
+                    customer_id: 1
+                    hotel_id: 1
+                    promotion_id: 1
+                    booking_date: "2026-08-01"
+                    check_in: "2026-08-10"
+                    check_out: "2026-08-12"
+                    status: confirmed
+                    total_amount: 120
+                    currency: USD
+                    created_at: "2026-07-23T00:00:00Z"
+                    updated_at: "2026-07-23T00:00:00Z"
     post:
       tags: [Booking]
       summary: Tạo đặt phòng
@@ -307,11 +284,13 @@ paths:
               $ref: '#/components/schemas/BookingCreate'
             example:
               customer_id: 1
-              hotel_id: 101
+              hotel_id: 1
+              promotion_id: 1
+              booking_date: "2026-08-01"
               check_in: "2026-08-10"
               check_out: "2026-08-12"
-              number_of_guests: 2
-              room_type: double
+              total_amount: 120
+              currency: USD
       responses:
         '201':
           description: Tạo booking thành công
@@ -323,16 +302,18 @@ paths:
                 success: true
                 message: Đặt phòng thành công
                 data:
-                  id: 5001
+                  id: 1
                   customer_id: 1
-                  hotel_id: 101
+                  hotel_id: 1
+                  promotion_id: 1
+                  booking_date: "2026-08-01"
                   check_in: "2026-08-10"
                   check_out: "2026-08-12"
-                  number_of_guests: 2
-                  room_type: double
-                  total_amount: 1600000
-                  status: pending
-                  created_at: "2026-07-23T09:30:00Z"
+                  total_amount: 120
+                  currency: USD
+                  status: confirmed
+                  created_at: "2026-07-23T00:00:00Z"
+                  updated_at: "2026-07-23T00:00:00Z"
         '404':
           description: Không tìm thấy customer hoặc hotel
           content:
@@ -401,7 +382,7 @@ paths:
     get:
       tags: [Transaction]
       summary: Lấy danh sách giao dịch
-      description: API tùy chọn, triển khai nếu Team B cần.
+      description: Trả về danh sách giao dịch.
       parameters:
         - name: booking_id
           in: query
@@ -411,8 +392,6 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/TransactionStatus'
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: Lấy danh sách giao dịch thành công
@@ -468,21 +447,6 @@ paths:
 
 components:
   parameters:
-    Page:
-      name: page
-      in: query
-      schema:
-        type: integer
-        minimum: 1
-        default: 1
-    Limit:
-      name: limit
-      in: query
-      schema:
-        type: integer
-        minimum: 1
-        maximum: 100
-        default: 10
     CustomerId:
       name: customer_id
       in: path
@@ -540,10 +504,6 @@ components:
                   message: Email không đúng định dạng
 
   schemas:
-    CustomerStatus:
-      type: string
-      enum: [active, inactive]
-
     BookingStatus:
       type: string
       enum: [pending, confirmed, cancelled, completed]
@@ -554,7 +514,7 @@ components:
 
     Customer:
       type: object
-      required: [id, full_name, email, phone, status, created_at]
+      required: [id, full_name, email, phone, gender, date_of_birth, nationality, created_at, updated_at]
       properties:
         id:
           type: integer
@@ -569,9 +529,19 @@ components:
         phone:
           type: string
           example: "0987654321"
-        status:
-          $ref: '#/components/schemas/CustomerStatus'
+        gender:
+          type: string
+          nullable: true
+        date_of_birth:
+          type: string
+          format: date
+          nullable: true
+        nationality:
+          type: string
         created_at:
+          type: string
+          format: date-time
+        updated_at:
           type: string
           format: date-time
 
@@ -593,15 +563,10 @@ components:
     CustomerUpdate:
       allOf:
         - $ref: '#/components/schemas/CustomerCreate'
-        - type: object
-          properties:
-            status:
-              $ref: '#/components/schemas/CustomerStatus'
 
     Hotel:
       type: object
-      required:
-        [id, name, address, city, price_min, price_max, rating, review_count, status]
+      required: [id, name, address, city, country, star_rating, description, created_at, updated_at]
       properties:
         id:
           type: integer
@@ -615,33 +580,24 @@ components:
         city:
           type: string
           example: Nha Trang
-        price_min:
-          type: number
-          format: double
-          minimum: 0
-          example: 500000
-        price_max:
-          type: number
-          format: double
-          minimum: 0
-          example: 1500000
-        rating:
-          type: number
-          format: float
-          minimum: 0
-          maximum: 5
-          example: 4.5
-        review_count:
-          type: integer
-          minimum: 0
-          example: 328
-        status:
+        country:
           type: string
-          enum: [active, inactive]
+        star_rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        description:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
 
     HotelCreate:
       type: object
-      required: [name, address, city, price_min, price_max]
+      required: [name, address, city]
       properties:
         name:
           type: string
@@ -649,26 +605,14 @@ components:
           type: string
         city:
           type: string
-        price_min:
-          type: number
-          minimum: 0
-        price_max:
-          type: number
-          minimum: 0
 
     HotelUpdate:
       allOf:
         - $ref: '#/components/schemas/HotelCreate'
-        - type: object
-          properties:
-            status:
-              type: string
-              enum: [active, inactive]
 
     Booking:
       type: object
-      required:
-        [id, customer_id, hotel_id, check_in, check_out, number_of_guests, room_type, total_amount, status, created_at]
+      required: [id, customer_id, hotel_id, promotion_id, booking_date, check_in, check_out, status, total_amount, currency, created_at, updated_at]
       properties:
         id:
           type: integer
@@ -679,32 +623,37 @@ components:
         hotel_id:
           type: integer
           example: 101
+        promotion_id:
+          type: integer
+          nullable: true
+        booking_date:
+          type: string
+          format: date
         check_in:
           type: string
           format: date
         check_out:
           type: string
           format: date
-        number_of_guests:
-          type: integer
-          minimum: 1
-        room_type:
-          type: string
-          example: double
         total_amount:
           type: number
           format: double
           minimum: 0
+        currency:
+          type: string
+          example: USD
         status:
           $ref: '#/components/schemas/BookingStatus'
         created_at:
           type: string
           format: date-time
+        updated_at:
+          type: string
+          format: date-time
 
     BookingCreate:
       type: object
-      required:
-        [customer_id, hotel_id, check_in, check_out, number_of_guests, room_type]
+      required: [customer_id, hotel_id, booking_date, check_in, check_out, total_amount, currency]
       properties:
         customer_id:
           type: integer
@@ -712,22 +661,27 @@ components:
         hotel_id:
           type: integer
           minimum: 1
+        promotion_id:
+          type: integer
+          nullable: true
+        booking_date:
+          type: string
+          format: date
         check_in:
           type: string
           format: date
         check_out:
           type: string
           format: date
-        number_of_guests:
-          type: integer
-          minimum: 1
-        room_type:
+        total_amount:
+          type: number
+          minimum: 0
+        currency:
           type: string
 
     Transaction:
       type: object
-      required:
-        [id, booking_id, amount, payment_method, status, transaction_time]
+      required: [id, booking_id, payment_method, amount, currency, status, provider_ref, created_at, updated_at]
       properties:
         id:
           type: integer
@@ -740,18 +694,27 @@ components:
           format: double
           minimum: 0
           example: 1600000
+        currency:
+          type: string
+          example: USD
         payment_method:
           type: string
           enum: [cash, bank_transfer, credit_card, e_wallet]
         status:
           $ref: '#/components/schemas/TransactionStatus'
-        transaction_time:
+        provider_ref:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
           type: string
           format: date-time
 
     TransactionCreate:
       type: object
-      required: [booking_id, amount, payment_method]
+      required: [booking_id, amount, currency, payment_method]
       properties:
         booking_id:
           type: integer
@@ -759,6 +722,8 @@ components:
         amount:
           type: number
           minimum: 0
+        currency:
+          type: string
         payment_method:
           type: string
           enum: [cash, bank_transfer, credit_card, e_wallet]
@@ -807,62 +772,6 @@ components:
         data:
           $ref: '#/components/schemas/Transaction'
 
-    CustomerListData:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Customer'
-        page:
-          type: integer
-        limit:
-          type: integer
-        total:
-          type: integer
-
-    HotelListData:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Hotel'
-        page:
-          type: integer
-        limit:
-          type: integer
-        total:
-          type: integer
-
-    BookingListData:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Booking'
-        page:
-          type: integer
-        limit:
-          type: integer
-        total:
-          type: integer
-
-    TransactionListData:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Transaction'
-        page:
-          type: integer
-        limit:
-          type: integer
-        total:
-          type: integer
-
     CustomerListResponse:
       type: object
       properties:
@@ -871,7 +780,9 @@ components:
         message:
           type: string
         data:
-          $ref: '#/components/schemas/CustomerListData'
+          type: array
+          items:
+            $ref: '#/components/schemas/Customer'
 
     HotelListResponse:
       type: object
@@ -881,7 +792,9 @@ components:
         message:
           type: string
         data:
-          $ref: '#/components/schemas/HotelListData'
+          type: array
+          items:
+            $ref: '#/components/schemas/Hotel'
 
     BookingListResponse:
       type: object
@@ -891,7 +804,9 @@ components:
         message:
           type: string
         data:
-          $ref: '#/components/schemas/BookingListData'
+          type: array
+          items:
+            $ref: '#/components/schemas/Booking'
 
     TransactionListResponse:
       type: object
@@ -901,7 +816,9 @@ components:
         message:
           type: string
         data:
-          $ref: '#/components/schemas/TransactionListData'
+          type: array
+          items:
+            $ref: '#/components/schemas/Transaction'
 
     ErrorResponse:
       type: object

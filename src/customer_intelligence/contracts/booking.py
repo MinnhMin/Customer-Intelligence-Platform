@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from enum import StrEnum
 
-from .common import ApiEnvelope, ContractModel, PageData
+from .common import ApiEnvelope, ContractModel
 
 
 class BookingStatus(StrEnum):
@@ -15,14 +15,16 @@ class Booking(ContractModel):
     id: int
     customer_id: int
     hotel_id: int
+    promotion_id: int | None
+    booking_date: date
     check_in: date
     check_out: date
-    number_of_guests: int
-    room_type: str
     total_amount: float
+    currency: str
     status: BookingStatus
     created_at: datetime
+    updated_at: datetime
 
 
 BookingResponse = ApiEnvelope[Booking]
-BookingListResponse = ApiEnvelope[PageData[Booking]]
+BookingListResponse = ApiEnvelope[list[Booking]]

@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import EmailStr
 
-from .common import ApiEnvelope, ContractModel, PageData
+from .common import ApiEnvelope, ContractModel
 
 
 class Customer(ContractModel):
@@ -10,9 +10,12 @@ class Customer(ContractModel):
     full_name: str
     email: EmailStr
     phone: str
-    status: str
+    gender: str | None
+    date_of_birth: date | None
+    nationality: str
     created_at: datetime
+    updated_at: datetime
 
 
 CustomerResponse = ApiEnvelope[Customer]
-CustomerListResponse = ApiEnvelope[PageData[Customer]]
+CustomerListResponse = ApiEnvelope[list[Customer]]

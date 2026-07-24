@@ -4,6 +4,7 @@ from pathlib import Path
 from customer_intelligence.contracts.booking import BookingListResponse
 from customer_intelligence.contracts.customer import CustomerListResponse
 from customer_intelligence.contracts.hotel import HotelListResponse
+from customer_intelligence.contracts.transaction import TransactionListResponse
 
 
 ROOT = Path(__file__).parents[2]
@@ -15,14 +16,19 @@ def load(name):
 
 def test_customer_fixture_matches_contract():
     response = CustomerListResponse.model_validate(load("customers.json"))
-    assert response.data.items[0].id == 1
+    assert response.data[0].gender == "male"
 
 
 def test_booking_fixture_matches_contract():
     response = BookingListResponse.model_validate(load("bookings.json"))
-    assert response.data.items[0].total_amount == 1600000
+    assert response.data[0].total_amount == 120
 
 
 def test_hotel_fixture_matches_contract():
     response = HotelListResponse.model_validate(load("hotels.json"))
-    assert response.data.items[0].city == "Nha Trang"
+    assert response.data[0].city == "Ho Chi Minh City"
+
+
+def test_transaction_fixture_matches_contract():
+    response = TransactionListResponse.model_validate(load("transactions.json"))
+    assert response.data[0].status == "paid"

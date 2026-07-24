@@ -1,4 +1,6 @@
-from .common import ApiEnvelope, ContractModel, PageData
+from datetime import datetime
+
+from .common import ApiEnvelope, ContractModel
 
 
 class Hotel(ContractModel):
@@ -6,12 +8,12 @@ class Hotel(ContractModel):
     name: str
     address: str
     city: str
-    price_min: float
-    price_max: float
-    rating: float
-    review_count: int
-    status: str
+    country: str
+    star_rating: int
+    description: str
+    created_at: datetime
+    updated_at: datetime
 
 
 HotelResponse = ApiEnvelope[Hotel]
-HotelListResponse = ApiEnvelope[PageData[Hotel]]
+HotelListResponse = ApiEnvelope[list[Hotel]]
