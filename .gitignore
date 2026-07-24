@@ -17,3 +17,6 @@ data/reports/*
 !data/raw/.gitkeep
 !data/output/.gitkeep
 !data/reports/.gitkeep
+
+# Codegraph
+.codegraph/
