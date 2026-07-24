@@ -1,2 +1,19 @@
 # Local agent planning artifacts
 docs/superpowers/
+docs/Customer_Intelligence_Task_Tracker.xlsx
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/
+
+# Local configuration and generated Sprint 1 artifacts
+.env
+data/raw/*
+data/output/*
+data/reports/*
+!data/raw/.gitkeep
+!data/output/.gitkeep
+!data/reports/.gitkeep

@@ -1,0 +1,19 @@
+{
+  "success": true,
+  "message": "Lấy danh sách giao dịch thành công",
+  "data": {
+    "items": [
+      {
+        "id": 9001,
+        "booking_id": 5001,
+        "amount": 1600000,
+        "payment_method": "bank_transfer",
+        "status": "paid",
+        "transaction_time": "2026-07-23T10:00:00Z"
+      }
+    ],
+    "page": 1,
+    "limit": 10,
+    "total": 1
+  }
+}
