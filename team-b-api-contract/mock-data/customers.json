@@ -7,8 +7,8 @@
       "full_name": "Nguyen Van A",
       "email": "nguyen.van.a@seed.internal",
       "phone": "0910000001",
-      "gender": "male",
       "date_of_birth": "1990-05-12",
+      "gender": "male",
       "nationality": "Vietnamese",
       "created_at": "2026-07-23T00:00:00Z",
       "updated_at": "2026-07-23T00:00:00Z"
@@ -18,8 +18,8 @@
       "full_name": "Tran Thi B",
       "email": "tran.thi.b@seed.internal",
       "phone": "0910000002",
-      "gender": "female",
       "date_of_birth": "1988-11-23",
+      "gender": "female",
       "nationality": "Vietnamese",
       "created_at": "2026-07-23T00:00:00Z",
       "updated_at": "2026-07-23T00:00:00Z"
@@ -29,8 +29,8 @@
       "full_name": "Le Van C",
       "email": "le.van.c@seed.internal",
       "phone": "0910000003",
-      "gender": "male",
       "date_of_birth": "1995-02-08",
+      "gender": "male",
       "nationality": "Vietnamese",
       "created_at": "2026-07-23T00:00:00Z",
       "updated_at": "2026-07-23T00:00:00Z"
@@ -40,8 +40,8 @@
       "full_name": "John Smith",
       "email": "john.smith@seed.internal",
       "phone": "0910000004",
-      "gender": "male",
       "date_of_birth": "1985-07-19",
+      "gender": "male",
       "nationality": "American",
       "created_at": "2026-07-23T00:00:00Z",
       "updated_at": "2026-07-23T00:00:00Z"
@@ -51,12 +51,11 @@
       "full_name": "Yuki Tanaka",
       "email": "yuki.tanaka@seed.internal",
       "phone": "0910000005",
-      "gender": "female",
       "date_of_birth": "1992-09-30",
+      "gender": null,
       "nationality": "Japanese",
       "created_at": "2026-07-23T00:00:00Z",
       "updated_at": "2026-07-23T00:00:00Z"
     }
   ]
 }
- 
