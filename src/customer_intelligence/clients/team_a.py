@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from datetime import datetime, timezone
 
 import httpx
 
@@ -18,6 +19,11 @@ class TeamAClient:
         self._client = client or httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout)
         self._owns_client = client is None
         self.raw_pages: dict[str, list[dict]] = {}
+        self.fetched_at: dict[str, str] = {}
+
+    @property
+    def base_url(self) -> str:
+        return str(self._client.base_url)
 
     def close(self) -> None:
         if self._owns_client:
@@ -30,7 +36,11 @@ class TeamAClient:
         self.close()
 
     def _records(self, path: str, model, **filters) -> Iterator:
+        # Team A's list endpoints have no pagination in the current contract
+        # (docs/sprint1/team_a_contract_data_dictionary.md); one GET returns
+        # the full list. Revisit this if Team A adds pagination later.
         self.raw_pages[path] = []
+        self.fetched_at[path] = datetime.now(timezone.utc).isoformat()
         response = self._client.get(path, params=filters or None)
         try:
             response.raise_for_status()
