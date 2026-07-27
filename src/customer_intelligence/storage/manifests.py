@@ -1,5 +1,4 @@
 import json
-from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -8,6 +7,7 @@ def write_manifest(
     *,
     run_id: str,
     as_of_date,
+    started_at: str,
     counts: dict,
     endpoints: list[str],
     base_url: str,
@@ -18,7 +18,7 @@ def write_manifest(
     path.write_text(json.dumps({
         "run_id": run_id,
         "as_of_date": as_of_date.isoformat(),
-        "started_at": datetime.now(timezone.utc).isoformat(),
+        "started_at": started_at,
         "base_url": base_url,
         "endpoints": endpoints,
         "fetched_at": fetched_at,

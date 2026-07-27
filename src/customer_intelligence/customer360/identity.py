@@ -52,7 +52,11 @@ def _resolve_group(customer_id: int, records: list[Customer], run_id: str, event
         by_timestamp[record.updated_at].append(record)
 
     canonical: Customer | None = None
-    previous: Customer | None = None
+    # Representative record of the most recently *resolved* timestamp cohort,
+    # updated every iteration so field_change is audited for every consecutive
+    # pair (t1->t2, t2->t3, ...), not just the last transition into canonical.
+    previous_record: Customer | None = None
+
     for updated_at in sorted(by_timestamp):
         cohort = by_timestamp[updated_at]
         is_latest = updated_at == latest_updated_at
@@ -68,6 +72,8 @@ def _resolve_group(customer_id: int, records: list[Customer], run_id: str, event
                 ))
                 if is_latest:
                     return None
+                # No single representative record for this timestamp; nothing
+                # to diff against it, leave previous_record as-is.
                 continue
             raw_sets = {tuple(sorted(_raw_values(r).items(), key=lambda kv: kv[0])) for r in cohort}
             event_type = "exact_duplicate" if len(raw_sets) == 1 else "normalization_equivalent"
@@ -77,6 +83,17 @@ def _resolve_group(customer_id: int, records: list[Customer], run_id: str, event
             ))
 
         record = cohort[0]
+
+        if previous_record is not None:
+            for field_name, old_value, new_value in _field_changes(previous_record, record):
+                events.append(_audit_event(
+                    run_id=run_id, customer_id=customer_id, event_type="field_change", event_category="audit",
+                    field_name=field_name, old_value=str(old_value) if old_value is not None else None,
+                    new_value=str(new_value) if new_value is not None else None,
+                    old_updated_at=previous_record.updated_at.isoformat(), new_updated_at=record.updated_at.isoformat(),
+                    action="replace_field",
+                ))
+
         if is_latest:
             canonical = record
         else:
@@ -85,38 +102,48 @@ def _resolve_group(customer_id: int, records: list[Customer], run_id: str, event
                 old_updated_at=updated_at.isoformat(), new_updated_at=latest_updated_at.isoformat(),
                 action="keep_history",
             ))
-            previous = record
 
-    if canonical is not None and previous is not None:
-        for field_name, old_value, new_value in _field_changes(previous, canonical):
-            events.append(_audit_event(
-                run_id=run_id, customer_id=customer_id, event_type="field_change", event_category="audit",
-                field_name=field_name, old_value=str(old_value) if old_value is not None else None,
-                new_value=str(new_value) if new_value is not None else None,
-                old_updated_at=previous.updated_at.isoformat(), new_updated_at=canonical.updated_at.isoformat(),
-                action="replace_field",
-            ))
+        previous_record = record
+
     return canonical
 
 
-def _build_profile(canonical: Customer, run_id: str, events: list[dict]) -> dict:
+def _latest_valid_value(records: list[Customer], field_name: str, exclude: Customer) -> str | None:
+    """Most recent value of `field_name` (other than `exclude`) that passes
+    normalization validity, per identity_business_rules.md section 8:
+    "Giữ giá trị hợp lệ gần nhất; nếu không có thì xuất null"."""
+    normalize = normalize_email if field_name == "email" else normalize_phone
+    candidates = sorted((r for r in records if r is not exclude), key=lambda r: r.updated_at, reverse=True)
+    for candidate in candidates:
+        normalized, valid = normalize(getattr(candidate, field_name))
+        if valid:
+            return normalized
+    return None
+
+
+def _build_profile(canonical: Customer, records: list[Customer], run_id: str, events: list[dict]) -> dict:
     profile = build_customer_dataset([canonical])[0]
     normalized_email, email_valid = normalize_email(canonical.email)
     normalized_phone, phone_valid = normalize_phone(canonical.phone)
+
     if not email_valid:
+        fallback = _latest_valid_value(records, "email", canonical)
+        profile["email"] = fallback
         events.append(_audit_event(
             run_id=run_id, customer_id=canonical.id, event_type="invalid_email", event_category="data_quality_issue",
-            field_name="email", raw_value=canonical.email, action="field_quarantine",
-            reason="Email failed normalization shape validation.",
+            field_name="email", raw_value=canonical.email, new_value=fallback,
+            action="field_fallback" if fallback else "field_quarantine",
+            reason="Latest email failed validation" + ("; fell back to last valid value." if fallback else "; no prior valid value available."),
         ))
-        profile["email"] = None
     if not phone_valid:
+        fallback = _latest_valid_value(records, "phone", canonical)
+        profile["phone"] = fallback
         events.append(_audit_event(
             run_id=run_id, customer_id=canonical.id, event_type="invalid_phone", event_category="data_quality_issue",
-            field_name="phone", raw_value=canonical.phone, action="field_quarantine",
-            reason="Phone failed normalization shape validation.",
+            field_name="phone", raw_value=canonical.phone, new_value=fallback,
+            action="field_fallback" if fallback else "field_quarantine",
+            reason="Latest phone failed validation" + ("; fell back to last valid value." if fallback else "; no prior valid value available."),
         ))
-        profile["phone"] = None
     elif normalized_phone != canonical.phone:
         events.append(_audit_event(
             run_id=run_id, customer_id=canonical.id, event_type="phone_normalized", event_category="audit",
@@ -173,7 +200,7 @@ def resolve_identities(customers: list[Customer], parse_errors: list[dict], *, r
         canonical = _resolve_group(customer_id, records, run_id, events)
         if canonical is None:
             continue
-        profiles.append(_build_profile(canonical, run_id, events))
+        profiles.append(_build_profile(canonical, records, run_id, events))
         accepted_customers.append(canonical)
 
     _detect_identity_collisions(profiles, run_id, events)

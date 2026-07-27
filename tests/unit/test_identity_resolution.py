@@ -40,6 +40,18 @@ def test_historical_record_and_field_change_for_older_record():
     assert field_change["new_value"] == "New Name"
 
 
+def test_field_change_tracked_for_every_consecutive_transition():
+    t1 = _customer(full_name="Name One", updated_at="2026-07-01T00:00:00Z")
+    t2 = _customer(full_name="Name Two", updated_at="2026-07-10T00:00:00Z")
+    t3 = _customer(full_name="Name Three", updated_at="2026-07-23T00:00:00Z")
+    resolution = resolve_identities([t1, t2, t3], [], run_id="run-1")
+
+    assert resolution.profiles[0]["name"] == "Name Three"
+    field_changes = [e for e in resolution.audit_events if e["event_type"] == "field_change" and e["field"] == "full_name"]
+    transitions = {(e["old_value"], e["new_value"]) for e in field_changes}
+    assert transitions == {("Name One", "Name Two"), ("Name Two", "Name Three")}
+
+
 def test_exact_duplicate_at_same_timestamp_keeps_one_profile():
     resolution = resolve_identities([_customer(), _customer()], [], run_id="run-1")
     assert len(resolution.profiles) == 1
@@ -105,10 +117,41 @@ def test_invalid_email_is_field_quarantined_to_null():
     assert _event_types(resolution.audit_events) == ["invalid_email"]
 
 
+def test_invalid_latest_email_falls_back_to_last_valid_value():
+    older_valid = _customer(email="valid@example.com", updated_at="2026-07-01T00:00:00Z")
+    newer_invalid = _customer(email="not an email", updated_at="2026-07-23T00:00:00Z")
+    resolution = resolve_identities([older_valid, newer_invalid], [], run_id="run-1")
+
+    assert resolution.profiles[0]["email"] == "valid@example.com"
+    event = next(e for e in resolution.audit_events if e["event_type"] == "invalid_email")
+    assert event["action"] == "field_fallback"
+    assert event["new_value"] == "valid@example.com"
+
+
+def test_invalid_latest_email_with_no_prior_valid_value_stays_null():
+    older_invalid = _customer(email="also bad", updated_at="2026-07-01T00:00:00Z")
+    newer_invalid = _customer(email="still bad", updated_at="2026-07-23T00:00:00Z")
+    resolution = resolve_identities([older_invalid, newer_invalid], [], run_id="run-1")
+
+    assert resolution.profiles[0]["email"] is None
+    event = next(e for e in resolution.audit_events if e["event_type"] == "invalid_email")
+    assert event["action"] == "field_quarantine"
+
+
 def test_invalid_phone_is_field_quarantined_to_null():
     resolution = resolve_identities([_customer(phone="abc")], [], run_id="run-1")
     assert resolution.profiles[0]["phone"] is None
     assert _event_types(resolution.audit_events) == ["invalid_phone"]
+
+
+def test_invalid_latest_phone_falls_back_to_last_valid_value():
+    older_valid = _customer(phone="0910000001", updated_at="2026-07-01T00:00:00Z")
+    newer_invalid = _customer(phone="abc", updated_at="2026-07-23T00:00:00Z")
+    resolution = resolve_identities([older_valid, newer_invalid], [], run_id="run-1")
+
+    assert resolution.profiles[0]["phone"] == "0910000001"
+    event = next(e for e in resolution.audit_events if e["event_type"] == "invalid_phone")
+    assert event["action"] == "field_fallback"
 
 
 def test_valid_phone_change_during_normalization_is_audited():

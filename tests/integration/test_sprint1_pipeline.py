@@ -59,3 +59,38 @@ def test_sprint1_pipeline_is_reproducible_for_same_input(tmp_path):
     assert first["manifest"]["base_url"] == second["manifest"]["base_url"]
     assert first["customer_dataset"] == second["customer_dataset"]
     assert first["customer_feature_dataset"] == second["customer_feature_dataset"]
+
+
+def _transport_with_structurally_broken_customer(request: httpx.Request) -> httpx.Response:
+    name = request.url.path.rsplit("/", 1)[-1] + ".json"
+    payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / name).read_text(encoding="utf-8"))
+    if name == "customers.json":
+        payload["data"].append({
+            "id": None, "full_name": "Broken", "email": "broken@example.com", "phone": "0910000099",
+            "gender": None, "date_of_birth": None, "nationality": None,
+            "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
+        })
+    return httpx.Response(200, json=payload, request=request)
+
+
+def test_sprint1_pipeline_ingests_transactions_and_counts_raw_totals(tmp_path):
+    transport = httpx.MockTransport(_transport_with_structurally_broken_customer)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    run_id = result["run_id"]
+    assert (tmp_path / "raw" / run_id / "transactions.json").exists()
+
+    manifest = json.loads((tmp_path / "raw" / run_id / "manifest.json").read_text(encoding="utf-8"))
+    assert "transactions" in manifest["snapshot_checksums"]
+    assert "/transactions" in manifest["endpoints"]
+    # Raw total includes the structurally-broken customer even though it
+    # never made it into the accepted dataset.
+    assert manifest["counts"]["customers"] == 6
+    assert result["customers"] == 6
+    assert manifest["started_at"] <= manifest["fetched_at"]["/customers"]
+
+    report = json.loads((tmp_path / "reports" / run_id / "data_quality_report.json").read_text(encoding="utf-8"))
+    assert report[0]["quarantined_customer_count"] == 1
+    assert "missing_customer_id" in report[0]["issue_summary"]
