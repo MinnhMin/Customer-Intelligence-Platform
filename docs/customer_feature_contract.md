@@ -5,6 +5,7 @@ Tối thiểu:
 ```text
 customer_id
 booking_count
+total_revenue
 avg_spending
 first_booking_date
 last_booking_date

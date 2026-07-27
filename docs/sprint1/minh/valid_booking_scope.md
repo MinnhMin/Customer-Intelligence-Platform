@@ -1,0 +1,70 @@
+# Quy tắc phạm vi Booking và Transaction
+
+| Field | Value |
+|---|---|
+| **Task** | `S1-ANL-01` — Định nghĩa Business Metrics |
+| **Owner** | Nguyễn Tuấn Minh |
+| **Reviewer** | Cao Đặng Quốc Vương |
+| **Trạng thái** | **ĐỀ XUẤT** — chờ Lead phê duyệt |
+
+Không dùng một tập `Valid Booking` chung cho mọi metric. Mỗi metric dùng phạm vi phù hợp với ý nghĩa nghiệp vụ.
+
+## 1. Booking Count Scope
+
+```text
+status ∈ {confirmed, completed}
+AND booking_date <= as_of_date
+```
+
+- `confirmed`: đã xác nhận, được tính là một lần đặt phòng.
+- `completed`: đã hoàn tất, được tính là một lần đặt phòng.
+- `pending`: chưa được xác nhận, không tính.
+- `cancelled`: đã hủy, không tính.
+- Booking có `booking_date` sau `as_of_date` không tính trong snapshot.
+
+Phạm vi này dùng cho `booking_count`, `first_booking_date` và `last_booking_date`.
+
+## 2. Completed Booking Scope
+
+```text
+status = completed
+AND booking_date <= as_of_date
+```
+
+Phạm vi này dùng cho `favorite_hotel_id`. Booking `completed` phản ánh nơi khách đã hoàn tất lưu trú; `pending` và `confirmed` không được dùng để xác định khách sạn yêu thích.
+
+## 3. Paid Transaction Scope
+
+```text
+status = paid
+AND created_at <= as_of_date
+AND currency = "USD"
+```
+
+Phạm vi này dùng cho `total_revenue` và `avg_spending`.
+
+- `pending`, `failed` và `refunded` không được cộng.
+- Transaction gắn với Booking qua `booking_id`, sau đó gắn với Customer qua `Booking.customer_id`.
+- Với contract hiện tại, `refunded` là trạng thái giao dịch và không cộng âm; không tự suy diễn lịch sử `paid` nếu API không trả event tương ứng.
+- Currency khác `USD` bị loại khỏi metric và ghi Data Quality Report.
+
+## 4. As-of Date
+
+`as_of_date` là ngày chốt của mỗi lần chạy pipeline. Dùng `booking_date` cho các metric đặt phòng và `Transaction.created_at` cho revenue. Dữ liệu sau mốc chốt không được tính.
+
+## 5. Bảng phân loại
+
+| Status | Booking Count Scope | Completed Booking Scope | Paid Transaction Scope |
+|---|:---:|:---:|:---:|
+| `pending` | Không | Không | Không |
+| `confirmed` | Có | Không | Không |
+| `completed` | Có | Có | Không áp dụng |
+| `cancelled` | Không | Không | Không áp dụng |
+
+## 6. Tiêu chí nghiệm thu
+
+- [x] Phạm vi được tách theo từng metric.
+- [x] Cả bốn Booking status được phân loại.
+- [x] Mốc `as_of_date` và field thời gian được xác định.
+- [x] Transaction status và currency được xác định cho revenue.
+- [ ] Lead phê duyệt.
