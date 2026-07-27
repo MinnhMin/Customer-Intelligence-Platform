@@ -30,7 +30,7 @@ Checklist này dùng để tick tiến độ nhanh cho 64 task của ba Sprint. 
 ### Kỹ thuật dữ liệu
 
 - [x] `S1-DATA-01` Xây dựng tích hợp API Team A — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01` — **Trạng thái:** `DONE`, bằng chứng tái lập tại `tests/integration/test_sprint1_pipeline.py::test_sprint1_pipeline_is_reproducible_for_same_input`, manifest ghi `base_url`/`fetched_at`/`snapshot_checksums`
-- [ ] `S1-DATA-02` Làm sạch và chuẩn hóa Customer Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-01`, `S1-C360-03`
+- [x] `S1-DATA-02` Làm sạch và chuẩn hóa Customer Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-01`, `S1-C360-03` — **Trạng thái:** `DONE`, bằng chứng tại `tests/unit/test_identity_resolution.py` và `tests/unit/test_team_a_client.py`
 - [ ] `S1-DATA-03` Kiểm tra booking thiếu và tham chiếu — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-01`, `S1-DATA-02`
 - [ ] `S1-DATA-04` Sinh Customer Dataset và Feature Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-C360-04`, `S1-ANL-02`, `S1-DATA-02`, `S1-DATA-03`
 - [ ] `S1-DATA-05` Phát hành Data Quality Report — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-02`, `S1-DATA-03`, `S1-DATA-04`
