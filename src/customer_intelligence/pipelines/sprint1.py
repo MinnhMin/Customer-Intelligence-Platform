@@ -1,8 +1,7 @@
 from datetime import date
 
 from customer_intelligence.clients.team_a import TeamAClient
-from customer_intelligence.customer360.identity import canonical_customers
-from customer_intelligence.datasets.customer_dataset import build_customer_dataset
+from customer_intelligence.customer360.identity import resolve_identities
 from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.datasets.feature_dataset import build_feature_dataset
 from customer_intelligence.quality.checks import orphan_bookings
@@ -12,16 +11,24 @@ from customer_intelligence.storage.snapshots import checksum_file, create_run_id
 
 def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date: date) -> dict:
     run_id = create_run_id()
+
     source_customers = list(client.customers())
+    customers_snapshot = write_snapshot(raw_dir, run_id, "customers", {"pages": client.raw_pages["/customers"]})
+
     hotels = list(client.hotels())
+    hotels_snapshot = write_snapshot(raw_dir, run_id, "hotels", {"pages": client.raw_pages["/hotels"]})
+
     bookings = list(client.bookings())
-    customers = canonical_customers(source_customers)
-    snapshot_paths = {
-        "customers": write_snapshot(raw_dir, run_id, "customers", {"pages": client.raw_pages["/customers"]}),
-        "hotels": write_snapshot(raw_dir, run_id, "hotels", {"pages": client.raw_pages["/hotels"]}),
-        "bookings": write_snapshot(raw_dir, run_id, "bookings", {"pages": client.raw_pages["/bookings"]}),
+    bookings_snapshot = write_snapshot(raw_dir, run_id, "bookings", {"pages": client.raw_pages["/bookings"]})
+
+    resolution = resolve_identities(source_customers, client.parse_errors["/customers"], run_id=run_id)
+    customers = resolution.accepted_customers
+
+    checksums = {
+        "customers": checksum_file(customers_snapshot),
+        "hotels": checksum_file(hotels_snapshot),
+        "bookings": checksum_file(bookings_snapshot),
     }
-    checksums = {name: checksum_file(path) for name, path in snapshot_paths.items()}
     counts = {"customers": len(customers), "hotels": len(hotels), "bookings": len(bookings)}
     write_manifest(
         raw_dir / run_id / "manifest.json",
@@ -34,16 +41,18 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
         checksums=checksums,
     )
     output_run_dir = output_dir / run_id
-    write_json_records(output_run_dir / "customer_dataset.json", build_customer_dataset(customers))
+    write_json_records(output_run_dir / "customer_dataset.json", resolution.profiles)
     write_json_records(output_run_dir / "customer_feature_dataset.json", build_feature_dataset(customers, hotels, bookings, as_of_date))
+    quarantined_customer_count = len({c.id for c in source_customers}) - len(customers)
     write_json_records(report_dir / run_id / "data_quality_report.json", [{
         "run_id": run_id,
         "status": "TEMPLATE_INCOMPLETE",
-        "duplicate_customer_count": len(source_customers) - len(customers),
+        "quarantined_customer_count": quarantined_customer_count,
         "orphan_booking_count": len(orphan_bookings(customers, hotels, bookings)),
+        "audit_event_count": len(resolution.audit_events),
         "known_limitations": [
-            "Email/phone/null/conflict checks and quarantine details are not yet implemented.",
-            "This template report does not satisfy the Sprint 1 Definition of Done.",
+            "Cross-run stale_update detection is deferred (no persisted prior-run state yet).",
+            "This template report does not satisfy the Sprint 1 Definition of Done; S1-DATA-05 publishes the full report.",
         ],
     }])
     return {"run_id": run_id, **counts}

@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from datetime import datetime, timezone
 
 import httpx
+from pydantic import ValidationError
 
 from customer_intelligence.contracts.booking import Booking
 from customer_intelligence.contracts.common import ApiEnvelope
@@ -20,6 +21,7 @@ class TeamAClient:
         self._owns_client = client is None
         self.raw_pages: dict[str, list[dict]] = {}
         self.fetched_at: dict[str, str] = {}
+        self.parse_errors: dict[str, list[dict]] = {}
 
     @property
     def base_url(self) -> str:
@@ -41,19 +43,29 @@ class TeamAClient:
         # the full list. Revisit this if Team A adds pagination later.
         self.raw_pages[path] = []
         self.fetched_at[path] = datetime.now(timezone.utc).isoformat()
+        self.parse_errors[path] = []
         response = self._client.get(path, params=filters or None)
         try:
             response.raise_for_status()
             payload = response.json()
             self.raw_pages[path].append(payload)
-            envelope = ApiEnvelope[list[model]].model_validate(payload)
+            # Envelope shape (success/data-is-list) is validated atomically: a
+            # malformed envelope is an infrastructure failure. Individual
+            # records are validated one at a time below so that one bad
+            # record does not discard the whole batch (identity_business_rules.md, section 11).
+            envelope = ApiEnvelope[list[dict]].model_validate(payload)
             if not envelope.success or envelope.data is None:
                 raise TeamAApiError(f"Team A returned an unsuccessful response for {path}")
-            yield from envelope.data
         except TeamAApiError:
             raise
         except (httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError) as exc:
             raise TeamAApiError(f"Invalid Team A response for {path}: {exc}") from exc
+
+        for item in envelope.data:
+            try:
+                yield model.model_validate(item)
+            except ValidationError as exc:
+                self.parse_errors[path].append({"raw": item, "error": str(exc)})
 
     def customers(self) -> Iterator[Customer]:
         return self._records("/customers", Customer)
