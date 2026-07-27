@@ -12,7 +12,7 @@ class Customer(ContractModel):
     phone: str
     gender: str | None
     date_of_birth: date | None
-    nationality: str
+    nationality: str | None
     created_at: datetime
     updated_at: datetime
 
