@@ -137,10 +137,10 @@ Khách hàng Z có các booking sau:
 
 | booking.id | status | booking_date | check_in | Booking hợp lệ? |
 |---|---|---|---|:---:|
-| 301 | completed | 01/03/2026 | 10/03/2026 | ✓ |
-| 302 | confirmed | 15/07/2026 | 20/07/2026 | ✓ |
-| 303 | cancelled | 05/02/2026 | 12/02/2026 | ✗ |
-| 304 | pending | 25/07/2026 | 05/08/2026 | ✗ |
+| 301 | completed | 01/03/2026 | 10/03/2026 | Có |
+| 302 | confirmed | 15/07/2026 | 20/07/2026 | Có |
+| 303 | cancelled | 05/02/2026 | 12/02/2026 | Không (đã hủy) |
+| 304 | pending | 25/07/2026 | 05/08/2026 | Không (check_in_tương_lai) |
 
 Chỉ hai booking `301` và `302` thuộc **Booking hợp lệ**.
 
