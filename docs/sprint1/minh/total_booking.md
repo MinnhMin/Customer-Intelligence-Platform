@@ -5,7 +5,7 @@
 | **Task** | `S1-ANL-01` — Total Booking |
 | **Owner** | Nguyễn Tuấn Minh |
 | **Reviewer** | Cao Đặng Quốc Vương |
-| **Trạng thái** | **ĐỀ XUẤT** — chờ Lead phê duyệt |
+| **Trạng thái** | **ĐÃ CHỐT** — implementation và test cần đồng bộ |
 
 ## Định nghĩa
 
@@ -54,4 +54,4 @@ Kết quả: `booking_count = 2`.
 - [x] Status và `booking_date <= as_of_date` được định nghĩa.
 - [x] Công thức đếm theo `booking.id` duy nhất được định nghĩa.
 - [x] Giá trị không có booking là `0`.
-- [ ] Lead phê duyệt.
+- [x] Lead đã phê duyệt.

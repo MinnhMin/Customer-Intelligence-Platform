@@ -5,7 +5,7 @@
 | **Task** | `S1-ANL-01` — Định nghĩa Business Metrics |
 | **Owner** | Nguyễn Tuấn Minh |
 | **Reviewer** | Cao Đặng Quốc Vương |
-| **Trạng thái** | **ĐỀ XUẤT** — chờ Lead phê duyệt |
+| **Trạng thái** | **ĐÃ CHỐT** — implementation và test cần đồng bộ |
 
 Không dùng một tập `Valid Booking` chung cho mọi metric. Mỗi metric dùng phạm vi phù hợp với ý nghĩa nghiệp vụ.
 
@@ -67,4 +67,4 @@ Phạm vi này dùng cho `total_revenue` và `avg_spending`.
 - [x] Cả bốn Booking status được phân loại.
 - [x] Mốc `as_of_date` và field thời gian được xác định.
 - [x] Transaction status và currency được xác định cho revenue.
-- [ ] Lead phê duyệt.
+- [x] Lead đã phê duyệt.

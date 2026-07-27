@@ -1,0 +1,169 @@
+# Customer Feature Dataset Contract (Schema Definition)
+
+| Field | Value |
+|---|---|
+| **Task** | `S1-ANL-02` — Đặc tả Customer Feature Dataset và công thức |
+| **Owner** | Nguyễn Tuấn Minh |
+| **Reviewer** | Cao Đặng Quốc Vương (`S1-C360-04`); Nguyễn Khánh Toàn (khả năng tái lập) |
+| **Trạng thái** | **ĐỀ XUẤT** — chờ review |
+| **Phụ thuộc** | [Business Definition](business_definition.md) (`S1-ANL-01`) · [Customer 360 Model](../vuong020304/customer_360_model.md) (`S1-C360-02`) |
+
+**Business Definition** là **single source of truth** cho toàn bộ công thức nghiệp vụ. Tài liệu này chỉ đặc tả **schema đầu ra**, **kiểu dữ liệu**, **quy tắc ánh xạ các metric vào dataset** và **các giá trị mặc định**. Mọi thay đổi về công thức phải được cập nhật trong **Business Definition** trước khi phản ánh tại tài liệu này.
+
+---
+
+# 1. Grain và khóa logic
+
+- Mỗi dòng tương ứng với **một `customer_id`** tại **một `as_of_date`** của lần chạy pipeline.
+- Mỗi Customer Profile hợp lệ có đúng **một dòng** trong Customer Feature Dataset.
+- Customer chưa có Booking vẫn có một dòng Feature Dataset (`booking_count = 0`; các metric không xác định trả `NULL`).
+- Liên kết với Customer Profile thông qua `customer_id`.
+
+```text
+Customer Profile.customer_id
+    = Customer Feature Dataset.customer_id
+```
+
+## Logical Key
+
+```text
+(customer_id, as_of_date)
+```
+
+---
+
+# 2. Phạm vi dữ liệu
+
+Dataset kế thừa trực tiếp các scope đã được chốt trong **Business Definition**.
+
+```text
+Booking Count Scope
+    = status ∈ {confirmed, completed}
+      AND booking_date <= as_of_date
+
+Completed Booking Scope
+    = status = completed
+      AND booking_date <= as_of_date
+
+Paid Transaction Scope
+    = status = paid
+      AND created_at <= as_of_date
+      AND currency = USD
+```
+
+---
+
+# 3. Schema và công thức
+
+| Feature | Nguồn / Scope | Công thức | Kiểu dữ liệu | Đơn vị | Không có dữ liệu |
+|---|---|---|---|---|---|
+| `customer_id` | Customer Profile | `Customer.id` (canonical) | Integer | - | Không `NULL` |
+| `booking_count` | Booking Count Scope | `COUNT(DISTINCT booking.id)` | Integer | booking | `0` |
+| `total_revenue` | Paid Transaction Scope | `SUM(Transaction.amount)` | Decimal | USD | `0` |
+| `avg_spending` | Paid Transaction Scope | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)` | Decimal | USD | `NULL` |
+| `first_booking_date` | Booking Count Scope | `MIN(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
+| `last_booking_date` | Booking Count Scope | `MAX(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
+| `days_since_last_booking` | Dẫn xuất | `as_of_date − last_booking_date` | Integer | ngày | `NULL` |
+| `favorite_hotel_id` | Completed Booking Scope | `hotel_id` có `COUNT(DISTINCT booking.id)` lớn nhất; đồng hạng chọn `MIN(hotel_id)` | Integer | - | `NULL` |
+| `favorite_location` | Dẫn xuất | `Hotel.city` của `favorite_hotel_id` | String | - | `NULL` |
+| `as_of_date` | Run metadata | Ngày chốt dữ liệu của lần chạy pipeline | Date | `YYYY-MM-DD` | Không `NULL` |
+| `data_version` | Run metadata | Phiên bản contract dùng để sinh dataset | String | - | Không `NULL` |
+
+---
+
+# 4. Quy tắc `NULL` và giá trị mặc định
+
+- Metric dạng **đếm/tổng** (`booking_count`, `total_revenue`) không có dữ liệu trả **`0`**.
+- Metric dạng **giá trị/ngày** (`avg_spending`, `first_booking_date`, `last_booking_date`, `days_since_last_booking`, `favorite_hotel_id`, `favorite_location`) không xác định trả **`NULL`**; không suy diễn giá trị.
+- `avg_spending` trả **`NULL`** khi không có booking nào có Transaction `paid` hợp lệ (không chia cho 0).
+
+Mỗi feature chỉ dùng bản ghi thuộc **scope của chính nó**; bản ghi ngoài scope không tham gia tính feature đó:
+
+- Booking `cancelled`/`pending` hoặc `booking_date > as_of_date` → ngoài **Booking Count Scope** → không tham gia `booking_count`, `first_booking_date`, `last_booking_date`.
+- Booking không `completed` → ngoài **Completed Booking Scope** → không tham gia `favorite_hotel_id`.
+- Transaction `pending`/`failed`/`refunded`, `created_at > as_of_date` hoặc `currency != USD` → ngoài **Paid Transaction Scope** → không tham gia `total_revenue`, `avg_spending`.
+
+Các trường hợp sau được coi là **Data Quality Issue**, phải ghi nhận trong báo cáo Data Quality và **không thay đổi công thức để che lỗi**:
+
+- `booking.id` trùng.
+- `transaction.id` trùng.
+- Transaction có currency khác `USD`.
+- `favorite_hotel_id` không ánh xạ được sang dữ liệu Hotel.
+
+Trong trường hợp không ánh xạ được Hotel:
+
+```text
+favorite_location = NULL
+```
+
+---
+
+# 5. Nguồn dữ liệu và phụ thuộc implementation
+
+| Nguồn | Sử dụng cho |
+|---|---|
+| Customer Profile (`S1-C360-02`) | `customer_id`, grain một dòng/khách |
+| Booking API | `booking_count`, `first_booking_date`, `last_booking_date`, `favorite_hotel_id` |
+| Transaction API | `total_revenue`, `avg_spending` |
+| Hotel API | `favorite_location` (`Hotel.city`) |
+
+> **Lưu ý cho `S1-DATA-04`:**
+>
+> - `total_revenue` và `avg_spending` lấy từ **Transaction**, **không** lấy từ `Booking.total_amount`.
+> - `clients/team_a.py` hiện đã hỗ trợ API `transactions()`.
+> - `pipelines/sprint1.py`, `feature_dataset.py` và `metrics.py` hiện vẫn sử dụng rule cũ (lọc theo `check_in`, tính revenue từ `Booking.total_amount`).
+> - Implementation phải được cập nhật để khớp với Business Definition và contract này trước khi triển khai production.
+
+---
+
+# 6. Ví dụ một dòng dữ liệu
+
+Dựa trên ví dụ Customer M trong **Business Definition** (`as_of_date = 2026-07-27`, `data_version = sprint1`):
+
+```json
+{
+  "customer_id": 1,
+  "booking_count": 3,
+  "total_revenue": 320.00,
+  "avg_spending": 160.00,
+  "first_booking_date": "2026-03-01",
+  "last_booking_date": "2026-07-15",
+  "days_since_last_booking": 12,
+  "favorite_hotel_id": 10,
+  "favorite_location": "Da Nang",
+  "as_of_date": "2026-07-27",
+  "data_version": "sprint1"
+}
+```
+
+Customer chưa có Booking:
+
+```json
+{
+  "customer_id": 2,
+  "booking_count": 0,
+  "total_revenue": 0,
+  "avg_spending": null,
+  "first_booking_date": null,
+  "last_booking_date": null,
+  "days_since_last_booking": null,
+  "favorite_hotel_id": null,
+  "favorite_location": null,
+  "as_of_date": "2026-07-27",
+  "data_version": "sprint1"
+}
+```
+
+---
+
+# 7. Tiêu chí nghiệm thu
+
+- [x] Đặc tả đầy đủ schema Customer Feature Dataset.
+- [x] Grain và Logical Key được xác định.
+- [x] Mỗi feature có nguồn dữ liệu, scope, công thức, kiểu dữ liệu, đơn vị và giá trị mặc định.
+- [x] Quy tắc xử lý `NULL` và Data Quality Issue được xác định.
+- [x] Kế thừa đầy đủ Business Definition đã được phê duyệt.
+- [x] Có ví dụ một dòng dữ liệu hoàn chỉnh.
+- [ ] Lead (`S1-C360-04`) phê duyệt contract.
+- [ ] Data Engineer xác nhận dataset có thể tái lập từ dữ liệu đã làm sạch.
+- [ ] Implementation và test khớp với contract trước khi phát hành.

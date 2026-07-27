@@ -5,7 +5,7 @@
 | **Task** | `S1-ANL-01` — First / Last Booking Date |
 | **Owner** | Nguyễn Tuấn Minh |
 | **Reviewer** | Cao Đặng Quốc Vương |
-| **Trạng thái** | **ĐỀ XUẤT** — chờ Lead phê duyệt |
+| **Trạng thái** | **ĐÃ CHỐT** — implementation và test cần đồng bộ |
 
 ## Định nghĩa
 
@@ -64,4 +64,4 @@ days_since_last_booking  = 12
 - [x] Dùng Booking Count Scope.
 - [x] Không có booking hợp lệ trả `null`.
 - [x] `as_of_date` và `days_since_last_booking` được định nghĩa.
-- [ ] Lead phê duyệt.
+- [x] Lead đã phê duyệt.

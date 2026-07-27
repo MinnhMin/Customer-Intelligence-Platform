@@ -5,7 +5,7 @@
 | **Task** | `S1-ANL-01` — Total Revenue |
 | **Owner** | Nguyễn Tuấn Minh |
 | **Reviewer** | Cao Đặng Quốc Vương; Nguyễn Khánh Toàn |
-| **Trạng thái** | **ĐỀ XUẤT** — chờ Lead phê duyệt |
+| **Trạng thái** | **ĐÃ CHỐT** — implementation và test cần đồng bộ |
 
 ## Định nghĩa
 
@@ -86,4 +86,4 @@ Nếu không có booking nào có Transaction `paid` hợp lệ, `avg_spending =
 - [x] Chỉ nhận USD, không quy đổi tiền tệ.
 - [x] Có quy tắc cho `pending`, `failed`, `refunded`.
 - [x] Có công thức `avg_spending` theo booking đã thanh toán.
-- [ ] Lead và Data Engineer phê duyệt.
+- [x] Lead đã phê duyệt (Data Engineer xác nhận nguồn Transaction khi triển khai).
