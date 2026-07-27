@@ -221,8 +221,8 @@ Mục này chỉ ghi nhận các khóa mà contract phơi ra. Thứ tự ưu ti�
 
 Ghi nhận về identity của Customer:
 
-- `Customer.id` là khóa duy nhất được contract bảo đảm luôn tồn tại và không `null`. Đây là canonical customer ID cho Customer Profile ở `S1-C360-02`; mọi bản ghi Team B sinh ra phải giữ lại được giá trị này.
-- `email` và `phone` bắt buộc và không `null` trong `CustomerRead`, nên dùng được làm khóa tự nhiên ứng viên. Nhưng contract **không khai báo ràng buộc unique** cho bất kỳ field nào, kể cả `id`; tính duy nhất là giả định vận hành, chưa được contract bảo đảm.
+- `Customer.id` là field bắt buộc, không `null`, và được Team B dùng làm canonical customer ID cho Customer Profile ở `S1-C360-02`; mọi bản ghi Team B sinh ra phải giữ lại được giá trị này. Tuy nhiên, contract không khai báo `id` là unique.
+- `email` và `phone` bắt buộc và không `null` trong `CustomerRead`, nên dùng được làm khóa tự nhiên ứng viên. Contract không khai báo ràng buộc unique cho `id`, `email` hoặc `phone`; tính duy nhất cần được Team B kiểm tra từ dữ liệu thực tế hoặc Team A xác nhận.
 - `email` ở chiều đọc không có format `email`, `phone` không có pattern. Hai field này phải qua chuẩn hóa trước khi dùng để đối sánh identity.
 - Contract không có field version hay etag. `updated_at` là tín hiệu duy nhất để phát hiện thay đổi giữa hai lần trích xuất.
 - Không có field nào đánh dấu bản ghi bị xóa hoặc bị hợp nhất phía Team A.

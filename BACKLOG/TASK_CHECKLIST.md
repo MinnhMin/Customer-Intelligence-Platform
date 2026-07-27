@@ -16,8 +16,8 @@ Checklist này dùng để tick tiến độ nhanh cho 64 task của ba Sprint. 
 
 ### Customer 360
 
-- [ ] `S1-C360-01` Phân tích API và Data Dictionary của Team A — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** API contract của Team A, `GET /customers`, `GET /bookings`, Hotel API và Data Dictionary — **Trạng thái:** `REVIEW`, bàn giao [Team A Contract và Data Dictionary](../docs/sprint1/team_a_contract_data_dictionary.md)
-- [ ] `S1-C360-02` Thiết kế model Customer 360 và Customer Profile — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01`
+- [x] `S1-C360-01` Phân tích API và Data Dictionary của Team A — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** API contract của Team A, `GET /customers`, `GET /bookings`, Hotel API và Data Dictionary — **Trạng thái:** `DONE`, bàn giao [Team A Contract và Data Dictionary](../docs/sprint1/team_a_contract_data_dictionary.md)
+- [x] `S1-C360-02` Thiết kế model Customer 360 và Customer Profile — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01` — **Trạng thái:** `DONE`, bàn giao [Customer 360 Model](../docs/sprint1/customer_360_model.md)
 - [ ] `S1-C360-03` Định nghĩa rule identity và Customer Profile — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01`, `S1-C360-02`
 - [ ] `S1-C360-04` Review contract Customer Model và Feature Dataset — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-02`, `S1-ANL-02`
 
