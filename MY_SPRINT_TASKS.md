@@ -3,7 +3,7 @@
 **Owner:** Cao Đặng Quốc Vương, Customer Intelligence Lead
 
 **Cập nhật:** 27/07/2026
-**Tiến độ:** 0/23 task bắt buộc hoàn thành. `S1-C360-01` đã có sản phẩm bàn giao và đang ở `REVIEW`; 22 task P0/P1 còn lại ở `BACKLOG`; 4 task P2 ở `DEFERRED`.
+**Tiến độ:** 3/23 task bắt buộc hoàn thành. `S1-C360-01`, `S1-C360-02` và `S1-C360-03` đã `DONE`; 20 task P0/P1 còn lại ở `BACKLOG`; 4 task P2 ở `DEFERRED`.
 
 ## Trạng Thái
 
@@ -23,9 +23,9 @@ Bộ trạng thái đầy đủ và Định nghĩa Hoàn thành nằm ở [READM
 
 | ID | Công việc / bàn giao | Ưu tiên | Phụ thuộc | Trạng thái |
 |---|---|---|---|---|
-| `S1-C360-01` | Phân tích API/Data Dictionary Team A, sơ đồ field và quan hệ | P0 | API contract; `GET /customers`; `GET /bookings`; Hotel API; Data Dictionary | `REVIEW` |
-| `S1-C360-02` | Model Customer 360 và schema Customer Profile | P0 | `S1-C360-01` | `BACKLOG` |
-| `S1-C360-03` | Business Rule phân giải identity và dựng profile | P0 | `S1-C360-01`, `S1-C360-02` | `BACKLOG` |
+| `S1-C360-01` | Phân tích API/Data Dictionary Team A, sơ đồ field và quan hệ | P0 | API contract; `GET /customers`; `GET /bookings`; Hotel API; Data Dictionary | `DONE` |
+| `S1-C360-02` | Model Customer 360 và schema Customer Profile | P0 | `S1-C360-01` | `DONE` |
+| `S1-C360-03` | Business Rule phân giải identity và dựng profile | P0 | `S1-C360-01`, `S1-C360-02` | `DONE` |
 | `S1-C360-04` | Contract Customer Model và Feature Dataset đã review | P0 | `S1-C360-02`, `S1-ANL-02` | `BACKLOG` |
 | `S1-DOC-01` | Customer Dictionary và Business Definition | P0 | `S1-C360-03`, `S1-ANL-02`, `S1-DATA-04` | `BACKLOG` |
 | `S1-DOC-02` | README bàn giao Sprint 2 | P1 | `S1-DATA-05`, `S1-DOC-01` | `BACKLOG` |

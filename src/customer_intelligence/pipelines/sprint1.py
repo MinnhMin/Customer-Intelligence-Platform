@@ -7,7 +7,7 @@ from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.datasets.feature_dataset import build_feature_dataset
 from customer_intelligence.quality.checks import orphan_bookings
 from customer_intelligence.storage.manifests import write_manifest
-from customer_intelligence.storage.snapshots import create_run_id, write_snapshot
+from customer_intelligence.storage.snapshots import checksum_file, create_run_id, write_snapshot
 
 
 def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date: date) -> dict:
@@ -16,9 +16,12 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
     hotels = list(client.hotels())
     bookings = list(client.bookings())
     customers = canonical_customers(source_customers)
-    write_snapshot(raw_dir, run_id, "customers", {"pages": client.raw_pages["/customers"]})
-    write_snapshot(raw_dir, run_id, "hotels", {"pages": client.raw_pages["/hotels"]})
-    write_snapshot(raw_dir, run_id, "bookings", {"pages": client.raw_pages["/bookings"]})
+    snapshot_paths = {
+        "customers": write_snapshot(raw_dir, run_id, "customers", {"pages": client.raw_pages["/customers"]}),
+        "hotels": write_snapshot(raw_dir, run_id, "hotels", {"pages": client.raw_pages["/hotels"]}),
+        "bookings": write_snapshot(raw_dir, run_id, "bookings", {"pages": client.raw_pages["/bookings"]}),
+    }
+    checksums = {name: checksum_file(path) for name, path in snapshot_paths.items()}
     counts = {"customers": len(customers), "hotels": len(hotels), "bookings": len(bookings)}
     write_manifest(
         raw_dir / run_id / "manifest.json",
@@ -26,6 +29,9 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
         as_of_date=as_of_date,
         counts=counts,
         endpoints=["/customers", "/hotels", "/bookings"],
+        base_url=client.base_url,
+        fetched_at=dict(client.fetched_at),
+        checksums=checksums,
     )
     output_run_dir = output_dir / run_id
     write_json_records(output_run_dir / "customer_dataset.json", build_customer_dataset(customers))
