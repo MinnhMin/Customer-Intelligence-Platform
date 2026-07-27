@@ -5,7 +5,7 @@
 | **Task** | `S1-ANL-01` — Favorite Hotel |
 | **Owner** | Nguyễn Tuấn Minh |
 | **Reviewer** | Cao Đặng Quốc Vương |
-| **Trạng thái** | **ĐỀ XUẤT** — chờ Lead phê duyệt |
+| **Trạng thái** | **ĐÃ CHỐT** — implementation và test cần đồng bộ |
 
 ## Định nghĩa
 
@@ -48,4 +48,4 @@ Nếu hotel `10` và `5` cùng có 2 booking completed, kết quả là `favorit
 - [x] Hòa chọn `MIN(hotel_id)`.
 - [x] Không có booking completed trả `null`.
 - [x] `favorite_location` lấy từ `Hotel.city`.
-- [ ] Lead phê duyệt.
+- [x] Lead đã phê duyệt.
