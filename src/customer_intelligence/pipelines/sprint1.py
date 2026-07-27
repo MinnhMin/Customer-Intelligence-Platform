@@ -4,7 +4,7 @@ from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.customer360.identity import resolve_identities
 from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.datasets.feature_dataset import build_feature_dataset
-from customer_intelligence.quality.checks import orphan_bookings
+from customer_intelligence.quality.checks import check_booking_references
 from customer_intelligence.storage.manifests import write_manifest
 from customer_intelligence.storage.snapshots import checksum_file, create_run_id, write_snapshot
 
@@ -24,6 +24,12 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
     resolution = resolve_identities(source_customers, client.parse_errors["/customers"], run_id=run_id)
     customers = resolution.accepted_customers
 
+    referential = check_booking_references(
+        bookings, client.parse_errors["/bookings"],
+        customer_ids={c.id for c in customers}, hotel_ids={h.id for h in hotels},
+        run_id=run_id,
+    )
+
     checksums = {
         "customers": checksum_file(customers_snapshot),
         "hotels": checksum_file(hotels_snapshot),
@@ -42,14 +48,20 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
     )
     output_run_dir = output_dir / run_id
     write_json_records(output_run_dir / "customer_dataset.json", resolution.profiles)
-    write_json_records(output_run_dir / "customer_feature_dataset.json", build_feature_dataset(customers, hotels, bookings, as_of_date))
+    write_json_records(
+        output_run_dir / "customer_feature_dataset.json",
+        build_feature_dataset(customers, hotels, referential.valid_bookings, as_of_date),
+    )
     quarantined_customer_count = len({c.id for c in source_customers}) - len(customers)
+    # Includes both referentially-invalid bookings (excluded from `bookings`) and
+    # structurally-invalid ones that never made it into `bookings` at all.
+    quarantined_booking_count = (len(bookings) - len(referential.valid_bookings)) + len(client.parse_errors["/bookings"])
     write_json_records(report_dir / run_id / "data_quality_report.json", [{
         "run_id": run_id,
         "status": "TEMPLATE_INCOMPLETE",
         "quarantined_customer_count": quarantined_customer_count,
-        "orphan_booking_count": len(orphan_bookings(customers, hotels, bookings)),
-        "audit_event_count": len(resolution.audit_events),
+        "quarantined_booking_count": quarantined_booking_count,
+        "audit_event_count": len(resolution.audit_events) + len(referential.audit_events),
         "known_limitations": [
             "Cross-run stale_update detection is deferred (no persisted prior-run state yet).",
             "This template report does not satisfy the Sprint 1 Definition of Done; S1-DATA-05 publishes the full report.",

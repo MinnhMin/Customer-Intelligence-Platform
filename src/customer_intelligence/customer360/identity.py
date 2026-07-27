@@ -1,10 +1,11 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 
 from customer_intelligence.contracts.customer import Customer
 from customer_intelligence.customer360.normalization import normalize_email, normalize_phone
 from customer_intelligence.datasets.customer_dataset import build_customer_dataset
+from customer_intelligence.quality.audit import build_audit_event as _audit_event
 
 # docs/sprint1/identity_business_rules.md, section 7: fields tracked for
 # history/field_change comparisons.
@@ -19,46 +20,6 @@ class IdentityResolution:
     # profile-level quarantine.
     accepted_customers: list[Customer] = field(default_factory=list)
     audit_events: list[dict] = field(default_factory=list)
-
-
-def _audit_event(
-    *,
-    run_id: str,
-    event_type: str,
-    event_category: str,
-    source_endpoint: str = "/customers",
-    customer_id: int | None = None,
-    related_customer_ids: list[int] | None = None,
-    source_record_id: int | None = None,
-    field_name: str | None = None,
-    raw_value=None,
-    normalized_value=None,
-    old_value=None,
-    new_value=None,
-    old_updated_at: str | None = None,
-    new_updated_at: str | None = None,
-    action: str | None = None,
-    reason: str | None = None,
-) -> dict:
-    return {
-        "run_id": run_id,
-        "source_endpoint": source_endpoint,
-        "detected_at": datetime.now(timezone.utc).isoformat(),
-        "customer_id": customer_id,
-        "related_customer_ids": related_customer_ids or [],
-        "source_record_id": source_record_id,
-        "event_type": event_type,
-        "event_category": event_category,
-        "field": field_name,
-        "raw_value": raw_value,
-        "normalized_value": normalized_value,
-        "old_value": old_value,
-        "new_value": new_value,
-        "old_updated_at": old_updated_at,
-        "new_updated_at": new_updated_at,
-        "action": action,
-        "reason": reason,
-    }
 
 
 def _raw_values(customer: Customer) -> dict:

@@ -65,7 +65,7 @@ class TeamAClient:
             try:
                 yield model.model_validate(item)
             except ValidationError as exc:
-                self.parse_errors[path].append({"raw": item, "error": str(exc)})
+                self.parse_errors[path].append({"raw": item, "error": str(exc), "errors": exc.errors()})
 
     def customers(self) -> Iterator[Customer]:
         return self._records("/customers", Customer)
