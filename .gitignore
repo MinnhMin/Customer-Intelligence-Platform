@@ -2,6 +2,10 @@
 docs/superpowers/
 docs/Customer_Intelligence_Task_Tracker.xlsx
 
+# Local personal planning docs (không đưa lên GitHub)
+sprint1.md
+TuanMinh_plan_sprint1.md
+
 # Python
 __pycache__/
 *.py[cod]
