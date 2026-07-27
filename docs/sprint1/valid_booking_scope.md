@@ -1,104 +1,170 @@
-# Định nghĩa phạm vi booking hợp lệ
+# Quy tắc phân loại booking booking hợp lệ
 
 | Field | Value |
 |---|---|
-| **Task** | `S1-ANL-01` — Định nghĩa Business Metrics (phần: phạm vi booking hợp lệ) |
+| **Task** | `S1-ANL-01` — Định nghĩa Business Metrics (phần: Booking hợp lệ) |
 | **Owner** | Nguyễn Tuấn Minh (Analytics Engineer) |
 | **Nguồn** | Sprint Book §6, §12 Demo 4 · `contracts/booking.py` · `docs/sprint1/team_a_contract_data_dictionary.md` |
 
-> Đây là **căn cứ gốc** cho toàn bộ Customer Metrics và Customer Feature Dataset. Mọi metric downstream tham chiếu định nghĩa này thay vì tự định nghĩa lại phạm vi.
+> Đây là **định nghĩa chuẩn (single source of truth)** cho toàn bộ Customer Metrics và Customer Feature Dataset. Mọi metric downstream phải tham chiếu định nghĩa này thay vì tự xây dựng quy tắc riêng.
 
 ---
 
-## 1. Đầu vào
+## 1. Nguồn dữ liệu đầu vào
 
-Enum `booking.status` do contract Team A công bố (`contracts/booking.py`, data dictionary §Booking) gồm **4 trạng thái**, không có giá trị nào khác:
+Enum `booking.status` do Team A công bố (`contracts/booking.py`, Data Dictionary §Booking) gồm **4 trạng thái** và không tồn tại giá trị nào khác:
 
 | Trạng thái | Ý nghĩa nghiệp vụ |
 |---|---|
-| `pending` | Booking đã tạo, chưa xác nhận |
-| `confirmed` | Booking đã xác nhận, chưa hoàn tất lưu trú |
-| `completed` | Đã hoàn tất lưu trú |
-| `cancelled` | Đã hủy |
+| `pending` | Booking đã được tạo, đang chờ xác nhận |
+| `confirmed` | Booking đã được xác nhận, chưa hoàn tất lưu trú |
+| `completed` | Khách đã hoàn tất kỳ lưu trú |
+| `cancelled` | Booking đã bị hủy |
 
-Các field liên quan: `status`, `check_in` (date), `check_out` (date), `booking_date` (date), `total_amount`, `currency`.
+Các field liên quan:
 
----
-
-## 2. Định nghĩa phạm vi
-
-Doanh thu và số lần đặt phòng có ngữ nghĩa khác nhau, nên phạm vi booking chia làm **hai nhóm lồng nhau**:
-
-### Booking hợp lệ — dùng cho hầu hết metric
-
-**Booking hợp lệ = booking KHÔNG bị hủy** → `status ∈ {pending, confirmed, completed}`.
-
-Dùng cho: `booking_count` (Total Booking), `first_booking_date`, `last_booking_date`, `favorite_hotel` và mọi metric đếm/thời gian.
-
-**Căn cứ:** một booking đã hủy không phản ánh hành vi lưu trú thực; nhưng pending/confirmed vẫn là ý định đặt phòng có thật của khách.
-
-### Booking tính doanh thu — tập con của booking hợp lệ
-
-**Booking tính doanh thu = booking đã hoàn tất** → `status = completed`.
-
-Dùng cho: `total_revenue`.
-
-**Căn cứ:** chỉ ghi nhận doanh thu khi lưu trú đã hoàn tất; pending/confirmed chưa chắc chắn, cancelled không phát sinh doanh thu.
-
-> Chỉ chốt booking nào đủ điều kiện tính doanh thu. Việc **lấy số tiền từ field nào** (`booking.total_amount` — giá trị booking, hay `transaction.amount` — số tiền thực thanh toán) và **quy đổi tiền tệ** thuộc phần định nghĩa Total Revenue.
+- `status`
+- `check_in`
+- `check_out`
+- `booking_date`
+- `total_amount`
+- `currency`
 
 ---
 
-## 3. Phân loại
+## 2. Định nghĩa Booking hợp lệ (Valid Booking)
 
-Bảng dưới bảo đảm tiêu chí nghiệm thu *"không tồn tại trạng thái chưa được phân loại"*:
+Một booking được coi là **Booking hợp lệ (Valid Booking)** khi **đồng thời** thỏa mãn cả hai điều kiện sau:
 
-| `status` | Đếm vào `booking_count` | Tính vào `total_revenue` | Vào first/last date & favorite hotel |
+1. `status ∈ {pending, confirmed, completed}`
+2. `check_in <= as_of_date`
+
+Trong đó:
+
+- Điều kiện trạng thái loại bỏ các booking đã bị hủy (`cancelled`).
+- Điều kiện `check_in <= as_of_date` bảo đảm chỉ xét các kỳ lưu trú đã bắt đầu tại thời điểm chụp dữ liệu.
+
+Booking hợp lệ được sử dụng cho hầu hết các Customer Metrics như:
+
+- `booking_count`
+- `first_booking_date`
+- `last_booking_date`
+- `favorite_hotel`
+
+**Cơ sở nghiệp vụ**
+
+- Booking bị hủy không phản ánh hành vi lưu trú của khách hàng.
+- Booking có kỳ lưu trú hoàn toàn nằm trong tương lai chưa nên được tính vào các metric mô tả lịch sử khách hàng.
+
+---
+
+## 3. Booking đủ điều kiện ghi nhận doanh thu (Revenue-Eligible Booking)
+
+Booking đủ điều kiện ghi nhận doanh thu (**Revenue-Eligible Booking**) là **tập con của Booking hợp lệ** và phải thỏa mãn:
+
+- `status = completed`
+
+Booking này được sử dụng cho metric:
+
+- `total_revenue`
+
+**Cơ sở nghiệp vụ**
+
+Doanh thu chỉ được ghi nhận khi khách đã hoàn tất kỳ lưu trú. Các booking ở trạng thái `pending` hoặc `confirmed` vẫn có khả năng thay đổi hoặc bị hủy, vì vậy không được tính vào doanh thu.
+
+> Tài liệu này **chỉ định nghĩa phạm vi booking được phép tính doanh thu**. Việc xác định doanh thu lấy từ `booking.total_amount` hay `transaction.amount`, cũng như quy đổi tiền tệ, sẽ được mô tả trong tài liệu định nghĩa metric **Total Revenue**.
+
+---
+
+## 4. Phân loại theo trạng thái
+
+Bảng dưới đây bảo đảm toàn bộ giá trị của `booking.status` đều được phân loại rõ ràng.
+
+| `status` | Booking hợp lệ | Revenue-Eligible Booking | Dùng cho `booking_count`, `first_booking_date`, `last_booking_date`, `favorite_hotel` |
 |---|:---:|:---:|:---:|
 | `pending` | Có | Không | Có |
 | `confirmed` | Có | Không | Có |
 | `completed` | Có | Có | Có |
 | `cancelled` | Không | Không | Không |
 
-Diễn giải:
+Tóm tắt:
+- `pending`, `confirmed`, `completed` → thuộc **Booking hợp lệ**.
+- `completed` → đồng thời thuộc **Revenue-Eligible Booking**.
+- `cancelled` → bị loại khỏi toàn bộ Customer Metrics.
 
-- `pending`, `confirmed`, `completed` -> tính vào `booking_count`, first/last date, favorite hotel.
-- `completed` -> tính thêm vào `total_revenue`.
-- `cancelled` -> không tính vào bất kỳ metric nào.
+**Trả lời câu hỏi Demo 4**
 
-**Trả lời [Demo 4] "Revenue có bao gồm booking bị hủy không?"** -> **KHÔNG.** Doanh thu chỉ tính booking `completed`; booking `cancelled` bị loại khỏi mọi metric.
+> **Revenue có bao gồm booking bị hủy không?**
 
----
+**Không.**
 
-## 4. Xử lý booking có ngày nhận phòng trong tương lai
-
-Một số booking (`pending`/`confirmed`) có `check_in > as_of_date` (kỳ lưu trú tương lai tại thời điểm chụp dữ liệu).
-
-**Đề xuất:** **loại** các booking có `check_in > as_of_date` khỏi mọi metric lịch sử.
-
-- **Căn cứ:** metric mô tả lịch sử lưu trú *đã xảy ra* tính đến `as_of_date`; một kỳ lưu trú chưa diễn ra không nên làm sai lệch `booking_count`, `last_booking_date` hay doanh thu.
-- **Khớp code hiện tại:** `src/customer_intelligence/customer360/metrics.py` đã lọc `b.check_in <= as_of_date` trước khi áp các bộ lọc trạng thái.
-- Bộ lọc `as_of_date` áp **trước**, sau đó mới áp phân loại trạng thái ở §3.
-
-> `as_of_date` là mốc chụp dữ liệu của mỗi lần chạy; định nghĩa chi tiết `as_of_date` và `days_since_last_booking` thuộc phần định nghĩa First/Last Booking Date.
+Metric `total_revenue` chỉ tính các booking có `status = completed`.
 
 ---
 
-## 5. Tiêu chí
+## 5. Quy tắc xử lý Booking trong tương lai
 
-- [x] Cả 4 trạng thái `booking.status` được phân loại dứt khoát, không còn trạng thái chưa xác định.
-- [x] Trả lời rõ câu Demo 4: revenue **không** gồm booking hủy.
-- [x] Quy tắc booking tương lai được phát biểu và khớp code hiện tại.
-- [ ] **Lead (Vương) phê duyệt** phạm vi booking và quy tắc booking tương lai.
+Một số booking ở trạng thái `pending` hoặc `confirmed` có:
+
+```
+check_in > as_of_date
+```
+
+Các booking này **không được coi là Booking hợp lệ** tại thời điểm tính toán metric và bị loại khỏi toàn bộ Customer Metrics.
+
+**Cơ sở nghiệp vụ**
+Customer Metrics phản ánh lịch sử hành vi của khách hàng tại thời điểm `as_of_date`. Một kỳ lưu trú chưa bắt đầu không nên ảnh hưởng đến:
+- `booking_count`
+- `last_booking_date`
+- `favorite_hotel`
+- `total_revenue`
+
+**Triển khai hiện tại**
+
+Code trong:
+```
+src/customer_intelligence/customer360/metrics.py
+```
+
+đã áp dụng bộ lọc:
+
+```
+check_in <= as_of_date
+```
+
+trước khi thực hiện phân loại theo `booking.status`.
+
+> `as_of_date` là thời điểm chụp dữ liệu của mỗi lần chạy pipeline. Định nghĩa chi tiết của `as_of_date` và metric `days_since_last_booking` được mô tả trong tài liệu **First/Last Booking Date**.
 
 ---
 
-## 6. Ảnh hưởng downstream
+## 6. Tiêu chí nghiệm thu
 
-| Metric nhận phạm vi | Cách dùng |
+- [x] Cả bốn trạng thái của `booking.status` được phân loại đầy đủ và không còn trạng thái chưa xác định.
+- [x] Trả lời rõ yêu cầu Demo 4: doanh thu **không** bao gồm booking bị hủy.
+- [x] Quy tắc xử lý booking trong tương lai được định nghĩa thống nhất và khớp với implementation hiện tại.
+- [ ] Leader phê duyệt định nghĩa Booking hợp lệ và Revenue-Eligible Booking.
+---
+
+## 7. Ảnh hưởng downstream
+
+| Thành phần downstream | Cách sử dụng |
 |---|---|
-| Total Booking (`booking_count`) | Đếm trên booking hợp lệ |
-| Total Revenue (`total_revenue`) | Cộng dồn trên booking tính doanh thu |
-| First / Last Booking Date | Trên booking hợp lệ |
-| Favorite Hotel | Trên booking hợp lệ |
-| Customer Feature Dataset | `booking_count` kế thừa phạm vi tương ứng |
+| `booking_count` | Đếm trên Booking hợp lệ |
+| `total_revenue` | Cộng trên Revenue-Eligible Booking |
+| `first_booking_date` | Tính trên Booking hợp lệ |
+| `last_booking_date` | Tính trên Booking hợp lệ |
+| `favorite_hotel` | Tính trên Booking hợp lệ |
+| Customer Feature Dataset | Kế thừa trực tiếp phạm vi của các metric tương ứng |
+
+## 8. Tóm tắt định nghĩa
+
+```text
+Valid Booking
+    = status ∈ {pending, confirmed, completed}
+      AND check_in <= as_of_date
+
+Revenue-Eligible Booking
+    = Valid Booking
+      AND status = completed
+```
