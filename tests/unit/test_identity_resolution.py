@@ -111,6 +111,15 @@ def test_invalid_phone_is_field_quarantined_to_null():
     assert _event_types(resolution.audit_events) == ["invalid_phone"]
 
 
+def test_valid_phone_change_during_normalization_is_audited():
+    resolution = resolve_identities([_customer(phone="091-000-0001")], [], run_id="run-1")
+    assert resolution.profiles[0]["phone"] == "0910000001"
+    assert _event_types(resolution.audit_events) == ["phone_normalized"]
+    event = resolution.audit_events[0]
+    assert event["raw_value"] == "091-000-0001"
+    assert event["normalized_value"] == "0910000001"
+
+
 def test_missing_customer_id_is_record_quarantined():
     parse_errors = [{"raw": {"full_name": "No ID"}, "error": "id: field required"}]
     resolution = resolve_identities([], parse_errors, run_id="run-1")

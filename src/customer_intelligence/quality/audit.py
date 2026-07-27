@@ -43,3 +43,16 @@ def build_audit_event(
         "action": action,
         "reason": reason,
     }
+
+
+def summarize_audit_events(events: list[dict], *, max_examples: int = 3) -> dict[str, dict]:
+    """Group audit events by `event_type` into count + example, matching the
+    "số lượng và ví dụ" (count and examples) acceptance criteria for
+    S1-DATA-02/S1-DATA-03. Feeds directly into the S1-DATA-05 report."""
+    summary: dict[str, dict] = {}
+    for event in events:
+        bucket = summary.setdefault(event["event_type"], {"count": 0, "examples": []})
+        bucket["count"] += 1
+        if len(bucket["examples"]) < max_examples:
+            bucket["examples"].append(event)
+    return summary

@@ -101,8 +101,8 @@ def _resolve_group(customer_id: int, records: list[Customer], run_id: str, event
 
 def _build_profile(canonical: Customer, run_id: str, events: list[dict]) -> dict:
     profile = build_customer_dataset([canonical])[0]
-    _, email_valid = normalize_email(canonical.email)
-    _, phone_valid = normalize_phone(canonical.phone)
+    normalized_email, email_valid = normalize_email(canonical.email)
+    normalized_phone, phone_valid = normalize_phone(canonical.phone)
     if not email_valid:
         events.append(_audit_event(
             run_id=run_id, customer_id=canonical.id, event_type="invalid_email", event_category="data_quality_issue",
@@ -117,6 +117,12 @@ def _build_profile(canonical: Customer, run_id: str, events: list[dict]) -> dict
             reason="Phone failed normalization shape validation.",
         ))
         profile["phone"] = None
+    elif normalized_phone != canonical.phone:
+        events.append(_audit_event(
+            run_id=run_id, customer_id=canonical.id, event_type="phone_normalized", event_category="audit",
+            field_name="phone", raw_value=canonical.phone, normalized_value=normalized_phone,
+            action="normalize_field", reason="Phone value changed during normalization.",
+        ))
     return profile
 
 
