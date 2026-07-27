@@ -3,7 +3,7 @@
 **Owner:** Nguyễn Khánh Toàn, Data Engineer
 
 **Cập nhật:** 27/07/2026
-**Tiến độ:** 0/14 task bắt buộc hoàn thành. `S1-DATA-01` là task duy nhất không còn phụ thuộc chặn (đầu vào `S1-C360-01` đã ở `REVIEW`) và có thể bắt đầu ngay; 13 task P0 còn lại ở `BACKLOG` do chờ phụ thuộc từ Customer 360 (Vương) hoặc Analytics (Minh); 2 task P2 ở `DEFERRED`.
+**Tiến độ:** 0/14 task bắt buộc `DONE`. `S1-DATA-01` đã có sản phẩm bàn giao (manifest ghi `base_url`/`fetched_at`/`snapshot_checksums`, test chứng minh tái lập) và đang ở `REVIEW`, chờ PR merge vào `dev`; 12 task P0 còn lại ở `BACKLOG` do chờ phụ thuộc từ Customer 360 (Vương) hoặc Analytics (Minh); 2 task P2 ở `DEFERRED`.
 
 ## Trạng Thái
 
@@ -26,7 +26,7 @@ Bộ trạng thái đầy đủ và Định nghĩa Hoàn thành nằm ở [READM
 
 | ID | Công việc / bàn giao | Ưu tiên | Phụ thuộc | Trạng thái |
 |---|---|---|---|---|
-| `S1-DATA-01` | Quy trình nạp API Team A có thể tái lập, snapshot/manifest đầu vào thô | P0 | `S1-C360-01` (REVIEW — đã có tài liệu contract, có thể bắt đầu) | `BACKLOG` |
+| `S1-DATA-01` | Quy trình nạp API Team A có thể tái lập, snapshot/manifest đầu vào thô | P0 | `S1-C360-01` (REVIEW) | `REVIEW` — bằng chứng: `tests/integration/test_sprint1_pipeline.py::test_sprint1_pipeline_is_reproducible_for_same_input` |
 | `S1-DATA-02` | Customer Dataset sạch và các rule chuyển đổi (email/phone/null/trùng) | P0 | `S1-DATA-01`, `S1-C360-03` (Business Rule identity — chưa làm, chặn bởi Vương) | `BACKLOG` |
 | `S1-DATA-03` | Kiểm tra booking thiếu và tính nhất quán tham chiếu | P0 | `S1-DATA-01`, `S1-DATA-02` | `BACKLOG` |
 | `S1-DATA-04` | Sinh Customer Dataset và Customer Feature Dataset chính thức | P0 | `S1-C360-04`, `S1-ANL-02` (chưa làm, chặn bởi Minh), `S1-DATA-02`, `S1-DATA-03` | `BACKLOG` |
