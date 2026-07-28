@@ -63,7 +63,7 @@ Sprint 1 chỉ nhận `USD`; không quy đổi sang VND và không dùng exchang
 - Amount bằng `0`: giữ là `0`.
 - Transaction có `created_at` từ `00:00:00 UTC` ngày kế tiếp `as_of_date` trở đi: không tính trong snapshot hiện tại.
 - Transaction orphan (`booking_id` không map được Booking) hoặc có Booking cha `cancelled`: không cộng revenue, ghi Data Quality Issue.
-- Mỗi `transaction.id` hợp lệ chỉ được tính một lần; nếu `transaction.id` xuất hiện nhiều lần thì ghi Data Quality Issue và không cộng lặp. <!-- [Review Vương] #3 duplicate transaction: viết rõ theo yêu cầu Leader -->
+- Trong cùng một input snapshot, `transaction.id` trùng có cùng đóng góp metric chỉ tính một lần; nếu đóng góp metric xung đột thì cách ly toàn bộ ID. Cả hai trường hợp đều ghi Data Quality Issue và không tự chọn record theo `updated_at`.
 
 ## Ví dụ
 

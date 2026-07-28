@@ -24,7 +24,7 @@ Team A API/Data Dictionary
 | `S1-C360-03` | Sprint 1 | Customer 360 | Cao Đặng Quốc Vương | P0 | Tài liệu Business Rule cho phân giải identity và dựng profile | `S1-C360-01`, `S1-C360-02` | DONE |
 | `S1-C360-04` | Sprint 1 | Customer 360 | Cao Đặng Quốc Vương | P0 | Contract Customer Model và Feature Dataset đã review | `S1-C360-02`, `S1-ANL-02` | BACKLOG |
 | `S1-ANL-01` | Sprint 1 | Analytics | Nguyễn Tuấn Minh | P0 | Định nghĩa KPI và Business Metrics | `S1-C360-01` | BACKLOG |
-| `S1-ANL-02` | Sprint 1 | Analytics | Nguyễn Tuấn Minh | P0 | Contract Customer Feature Dataset và bảng công thức | `S1-C360-02`, `S1-ANL-01` | BACKLOG |
+| `S1-ANL-02` | Sprint 1 | Analytics | Nguyễn Tuấn Minh | P0 | Contract Customer Feature Dataset và bảng công thức | `S1-C360-02`, `S1-ANL-01` | DONE |
 | `S1-ANL-03` | Sprint 1 | Analytics | Nguyễn Tuấn Minh | P0 | Bằng chứng kiểm tra metric và nhật ký chênh lệch | `S1-ANL-01`, `S1-ANL-02`, `S1-DATA-04` | BACKLOG |
 | `S1-DATA-01` | Sprint 1 | Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P0 | Quy trình nạp API có thể tái lập và snapshot/manifest đầu vào thô | `S1-C360-01` | DONE |
 | `S1-DATA-02` | Sprint 1 | Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P0 | Customer Dataset sạch và các rule chuyển đổi | `S1-DATA-01`, `S1-C360-03` | DONE |

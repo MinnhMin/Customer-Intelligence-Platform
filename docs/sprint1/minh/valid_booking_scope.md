@@ -49,7 +49,7 @@ Phạm vi này dùng cho `total_revenue` và `avg_spending`.
 - `pending`, `failed` và `refunded` không được cộng.
 - Transaction gắn với Booking qua `booking_id`, sau đó gắn với Customer qua `Booking.customer_id`.
 - Transaction orphan (`booking_id` không map được Booking) hoặc có Booking cha `cancelled`: không tính revenue và phải ghi nhận Data Quality Issue.
-- Transaction có `transaction.id` trùng không được tính lặp; mỗi transaction hợp lệ chỉ tính một lần và phải ghi nhận Data Quality Issue. <!-- [Review Vương] #3 duplicate transaction -->
+- Trong cùng một input snapshot, `transaction.id` trùng có cùng đóng góp metric chỉ tính một lần; nếu đóng góp metric xung đột thì cách ly toàn bộ ID. Cả hai trường hợp đều ghi nhận Data Quality Issue và không tự chọn record theo `updated_at`.
 - Mốc thời gian dùng biên UTC: chỉ nhận Transaction có `created_at` trước `00:00:00 UTC` của ngày kế tiếp `as_of_date`.
 - Với contract hiện tại, `refunded` là trạng thái giao dịch và không cộng âm; không tự suy diễn lịch sử `paid` nếu API không trả event tương ứng.
 - Currency khác `USD` bị loại khỏi metric và ghi nhận Data Quality Issue. <!-- [Review Vương] thống nhất thuật ngữ: từng lỗi = Data Quality Issue -->

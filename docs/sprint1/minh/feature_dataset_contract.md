@@ -5,7 +5,7 @@
 | **Task** | `S1-ANL-02` — Đặc tả Customer Feature Dataset và công thức |
 | **Owner** | Nguyễn Tuấn Minh |
 | **Reviewer** | Cao Đặng Quốc Vương (`S1-C360-04`); Nguyễn Khánh Toàn (khả năng tái lập) |
-| **Trạng thái** | **ĐỀ XUẤT** — chờ review |
+| **Trạng thái** | **ĐÃ DUYỆT** — `S1-ANL-02` hoàn tất |
 | **Phụ thuộc** | [Business Definition](business_definition.md) (`S1-ANL-01`) · [Customer 360 Model](../vuong020304/customer_360_model.md) (`S1-C360-02`) |
 
 **Business Definition** là **single source of truth** cho toàn bộ công thức nghiệp vụ. Tài liệu này chỉ đặc tả **schema đầu ra**, **kiểu dữ liệu**, **quy tắc ánh xạ các metric vào dataset** và **các giá trị mặc định**. Mọi thay đổi về công thức phải được cập nhật trong **Business Definition** trước khi phản ánh tại tài liệu này.
@@ -52,6 +52,12 @@ Paid Transaction Scope
       AND booking_id trỏ tới Booking tồn tại, không cancelled
 ```
 
+Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data Quality validation:
+
+- `amount` phải parse được thành Decimal và không âm.
+- `amount = 0` vẫn hợp lệ.
+- Transaction có `amount` không parse được hoặc âm bị loại khỏi metric và ghi nhận Data Quality Issue.
+
 ---
 
 # 3. Schema và công thức
@@ -87,7 +93,10 @@ Mỗi feature chỉ dùng bản ghi thuộc **scope của chính nó**; bản gh
 Các trường hợp sau được coi là **Data Quality Issue**, phải ghi nhận trong báo cáo Data Quality và **không thay đổi công thức để che lỗi**:
 
 - `booking.id` trùng.
-- Nếu một `transaction.id` xuất hiện nhiều hơn một lần trong dữ liệu, chỉ tính một lần vào metric và ghi nhận Data Quality Issue. <!-- [Review Vương] §6 reword duplicate transaction theo Leader -->
+- Trong cùng một input snapshot, nhóm các record theo `transaction.id`:
+  - Nếu tất cả record tạo ra cùng một đóng góp metric, chỉ tính một lần và ghi nhận Data Quality Issue.
+  - Nếu các record tạo ra đóng góp metric khác nhau do khác `booking_id`, `status`, `amount`, `currency` hoặc `created_at`, cách ly toàn bộ `transaction.id`, không tính vào `total_revenue` hoặc `avg_spending`, và ghi nhận Data Quality Issue.
+  - Không dùng `updated_at` để tự chọn record canonical khi Team A chưa xác nhận duplicate là các phiên bản của cùng Transaction.
 - `transaction.amount` không parse được hoặc âm.
 - Transaction orphan (`booking_id` không trỏ tới Booking tồn tại).
 - Transaction có Booking cha ở trạng thái `cancelled`.
@@ -163,11 +172,12 @@ Customer chưa có Booking:
 
 <!-- [Review Vương] §9 created_at sau mốc chốt = ngoài snapshot, KHÔNG phải Data Quality; thống nhất thuật ngữ "Data Quality Issue" cho từng lỗi -->
 
-Các Transaction sau **không** cộng vào `total_revenue` / `avg_spending`. Đa số là **Data Quality Issue**; riêng Transaction có `created_at` sau mốc chốt chỉ bị **loại khỏi snapshot**, không phải lỗi dữ liệu:
+Bảng sau mô tả cách xử lý các trường hợp biên trước khi tính `total_revenue` và `avg_spending`. Duplicate cùng đóng góp metric chỉ loại phần lặp; duplicate xung đột hoặc dữ liệu không hợp lệ bị loại khỏi metric. Transaction có `created_at` sau mốc chốt chỉ bị **loại khỏi snapshot**, không phải lỗi dữ liệu:
 
 | Trường hợp | Lý do | Xử lý |
 |---|---|---|
-| `transaction.id` xuất hiện nhiều lần | Duplicate | Data Quality Issue |
+| `transaction.id` trùng, cùng đóng góp metric | Duplicate trong cùng snapshot | Chỉ tính một lần; ghi Data Quality Issue |
+| `transaction.id` trùng, khác đóng góp metric | Xung đột `booking_id`, `status`, `amount`, `currency` hoặc `created_at` | Cách ly toàn bộ ID; ghi Data Quality Issue |
 | `booking_id` không tồn tại trong Booking | Orphan | Data Quality Issue |
 | Booking cha ở trạng thái `cancelled` | Ngoài Paid Transaction Scope | Data Quality Issue |
 | `currency = "VND"` | Khác USD | Data Quality Issue |
@@ -185,6 +195,9 @@ Các Transaction sau **không** cộng vào `total_revenue` / `avg_spending`. Đ
 - [x] Kế thừa đầy đủ Business Definition đã được phê duyệt.
 - [x] Có ví dụ một dòng dữ liệu hoàn chỉnh.
 - [x] Có ví dụ boundary cho transaction trùng, orphan, Booking cha bị hủy và non-USD.
-- [ ] Lead (`S1-C360-04`) phê duyệt contract.
+- [x] Lead (`S1-C360-04`) phê duyệt contract.
+
+## Gate triển khai tiếp theo
+
 - [ ] Data Engineer xác nhận dataset có thể tái lập từ dữ liệu đã làm sạch.
 - [ ] Implementation và test khớp với contract trước khi phát hành.
