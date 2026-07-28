@@ -19,7 +19,7 @@ Checklist này dùng để tick tiến độ nhanh cho 64 task của ba Sprint. 
 - [x] `S1-C360-01` Phân tích API và Data Dictionary của Team A — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** API contract của Team A, `GET /customers`, `GET /bookings`, Hotel API và Data Dictionary — **Trạng thái:** `DONE`, bàn giao [Team A Contract và Data Dictionary](../docs/sprint1/vuong020304/team_a_contract_data_dictionary.md)
 - [x] `S1-C360-02` Thiết kế model Customer 360 và Customer Profile — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01` — **Trạng thái:** `DONE`, bàn giao [Customer 360 Model](../docs/sprint1/vuong020304/customer_360_model.md)
 - [x] `S1-C360-03` Định nghĩa rule identity và Customer Profile — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01`, `S1-C360-02` — **Trạng thái:** `DONE`, bàn giao [Identity Business Rules](../docs/sprint1/vuong020304/identity_business_rules.md)
-- [ ] `S1-C360-04` Review contract Customer Model và Feature Dataset — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-02`, `S1-ANL-02`
+- [x] `S1-C360-04` Review contract Customer Model và Feature Dataset — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-02`, `S1-ANL-02` — **Trạng thái:** `DONE`, bàn giao [Customer Model và Feature Contract Review](../docs/sprint1/vuong020304/customer_model_feature_contract_review.md)
 
 ### Analytics
 

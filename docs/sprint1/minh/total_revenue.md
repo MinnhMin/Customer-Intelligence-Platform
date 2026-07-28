@@ -11,8 +11,6 @@
 
 `total_revenue` là tổng tiền thực thu của Customer từ các Transaction có:
 
-<!-- [Review Vương] #4 mốc thời gian dùng biên UTC; #1 Transaction phải trỏ Booking tồn tại/không cancelled -->
-
 ```text
 status = paid
 AND created_at < 00:00:00 UTC ngày kế tiếp as_of_date
@@ -53,11 +51,9 @@ Với contract hiện tại, `refunded` là trạng thái giao dịch và không
 
 ## Currency
 
-Sprint 1 chỉ nhận `USD`; không quy đổi sang VND và không dùng exchange rate. Transaction khác `USD` không cộng vào revenue và phải được ghi nhận Data Quality Issue. <!-- [Review Vương] thống nhất thuật ngữ: từng lỗi = Data Quality Issue -->
+Sprint 1 chỉ nhận `USD`; không quy đổi sang VND và không dùng exchange rate. Transaction khác `USD` không cộng vào revenue và phải được ghi nhận Data Quality Issue.
 
 ## Giá trị bất thường
-
-<!-- [Review Vương] #4 mốc UTC cho created_at; #1 bổ sung xử lý transaction orphan / Booking cha cancelled -->
 
 - Amount không parse được hoặc âm: không cộng, ghi Data Quality Issue.
 - Amount bằng `0`: giữ là `0`.
@@ -77,12 +73,10 @@ Customer `10` có `total_revenue = 840.00 USD` nếu cả hai Transaction nằm 
 
 ## Avg Spending
 
-<!-- [Review Vương] #2 mẫu số chỉ tính Booking completed có >=1 Transaction paid hợp lệ -->
-
 ```text
 avg_spending
     = total_revenue
-      / COUNT(DISTINCT Booking.id completed có ít nhất một Transaction paid hợp lệ)
+      / COUNT(DISTINCT booking_id có ít nhất một Transaction paid hợp lệ)
 ```
 
 Nếu không có booking nào có Transaction `paid` hợp lệ, `avg_spending = null`.
@@ -94,5 +88,5 @@ Nếu không có booking nào có Transaction `paid` hợp lệ, `avg_spending =
 - [x] Có filter thời gian theo biên UTC (`created_at < 00:00:00 UTC` ngày kế tiếp `as_of_date`).
 - [x] Chỉ nhận USD, không quy đổi tiền tệ.
 - [x] Có quy tắc cho `pending`, `failed`, `refunded`.
-- [x] Có công thức `avg_spending` theo Booking `completed` đã thanh toán.
+- [x] Có công thức `avg_spending` theo booking có Transaction `paid` hợp lệ.
 - [x] Lead đã phê duyệt (Data Engineer xác nhận nguồn Transaction khi triển khai).

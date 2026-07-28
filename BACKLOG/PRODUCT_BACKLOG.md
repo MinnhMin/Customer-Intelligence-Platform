@@ -22,7 +22,7 @@ Team A API/Data Dictionary
 | `S1-C360-01` | Sprint 1 | Customer 360 | Cao Đặng Quốc Vương | P0 | Phân tích API/Data Dictionary kèm sơ đồ field và ghi chú quan hệ | API contract của Team A, `GET /customers`, `GET /bookings`, Hotel API và Data Dictionary | DONE |
 | `S1-C360-02` | Sprint 1 | Customer 360 | Cao Đặng Quốc Vương | P0 | Model Customer 360 và schema Customer Profile | `S1-C360-01` | DONE |
 | `S1-C360-03` | Sprint 1 | Customer 360 | Cao Đặng Quốc Vương | P0 | Tài liệu Business Rule cho phân giải identity và dựng profile | `S1-C360-01`, `S1-C360-02` | DONE |
-| `S1-C360-04` | Sprint 1 | Customer 360 | Cao Đặng Quốc Vương | P0 | Contract Customer Model và Feature Dataset đã review | `S1-C360-02`, `S1-ANL-02` | BACKLOG |
+| `S1-C360-04` | Sprint 1 | Customer 360 | Cao Đặng Quốc Vương | P0 | Contract Customer Model và Feature Dataset đã review | `S1-C360-02`, `S1-ANL-02` | DONE |
 | `S1-ANL-01` | Sprint 1 | Analytics | Nguyễn Tuấn Minh | P0 | Định nghĩa KPI và Business Metrics | `S1-C360-01` | BACKLOG |
 | `S1-ANL-02` | Sprint 1 | Analytics | Nguyễn Tuấn Minh | P0 | Contract Customer Feature Dataset và bảng công thức | `S1-C360-02`, `S1-ANL-01` | DONE |
 | `S1-ANL-03` | Sprint 1 | Analytics | Nguyễn Tuấn Minh | P0 | Bằng chứng kiểm tra metric và nhật ký chênh lệch | `S1-ANL-01`, `S1-ANL-02`, `S1-DATA-04` | BACKLOG |

@@ -35,8 +35,6 @@ Phạm vi này dùng cho `favorite_hotel_id`. Booking `completed` phản ánh n�
 
 ## 3. Paid Transaction Scope
 
-<!-- [Review Vương] #4 mốc thời gian dùng biên UTC; #1 Transaction phải trỏ Booking tồn tại/không cancelled (orphan hoặc Booking cha hủy -> loại revenue + ghi DQ) -->
-
 ```text
 status = paid
 AND created_at < 00:00:00 UTC ngày kế tiếp as_of_date
@@ -52,7 +50,7 @@ Phạm vi này dùng cho `total_revenue` và `avg_spending`.
 - Trong cùng một input snapshot, `transaction.id` trùng có cùng đóng góp metric chỉ tính một lần; nếu đóng góp metric xung đột thì cách ly toàn bộ ID. Cả hai trường hợp đều ghi nhận Data Quality Issue và không tự chọn record theo `updated_at`.
 - Mốc thời gian dùng biên UTC: chỉ nhận Transaction có `created_at` trước `00:00:00 UTC` của ngày kế tiếp `as_of_date`.
 - Với contract hiện tại, `refunded` là trạng thái giao dịch và không cộng âm; không tự suy diễn lịch sử `paid` nếu API không trả event tương ứng.
-- Currency khác `USD` bị loại khỏi metric và ghi nhận Data Quality Issue. <!-- [Review Vương] thống nhất thuật ngữ: từng lỗi = Data Quality Issue -->
+- Currency khác `USD` bị loại khỏi metric và ghi nhận Data Quality Issue.
 
 ## 4. As-of Date
 

@@ -14,8 +14,6 @@ Tài liệu này là single source of truth cho Business Metrics Sprint 1.
 
 Không dùng một tập `Valid Booking` chung cho mọi metric.
 
-<!-- [Review Vương] Paid Transaction Scope: #4 biên UTC cho created_at; #1 booking_id phải trỏ Booking tồn tại/không cancelled -->
-
 ```text
 Booking Count Scope
     = status ∈ {confirmed, completed}
@@ -44,15 +42,13 @@ Paid Transaction Scope
 
 Feature dẫn xuất:
 
-<!-- [Review Vương] #2 mẫu số avg_spending chỉ tính Booking completed có Transaction paid hợp lệ -->
-
 ```text
 days_since_last_booking
     = as_of_date - last_booking_date
 
 avg_spending
     = total_revenue
-      / COUNT(DISTINCT Booking.id completed có Transaction paid hợp lệ)
+      / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)
 
 favorite_location
     = Hotel.city của favorite_hotel_id
@@ -61,8 +57,6 @@ favorite_location
 `days_since_last_booking` và `avg_spending` trả `null` khi không có mẫu số/ngày phù hợp.
 
 ## 3. Quyết định đã chốt
-
-<!-- [Review Vương] bổ sung quyết định #7 (referential), #8 (mốc UTC), #9 (mẫu số avg_spending); row #7 bỏ shorthand "ghi DQ" để biz_def thuần business rule -->
 
 | # | Quyết định | Kết quả |
 |---:|---|---|
@@ -74,7 +68,7 @@ favorite_location
 | 6 | Loyalty | Hoãn sang Sprint 2; không đặt threshold Sprint 1 |
 | 7 | Transaction hợp lệ | Phải trỏ tới Booking tồn tại, không `cancelled`; orphan/hủy → loại khỏi revenue |
 | 8 | Mốc thời gian revenue | `created_at < 00:00:00 UTC` ngày kế tiếp `as_of_date` (biên UTC) |
-| 9 | Mẫu số `avg_spending` | Chỉ Booking `completed` có ≥1 Transaction `paid` hợp lệ |
+| 9 | Mẫu số `avg_spending` | Số `booking_id` phân biệt có ≥1 Transaction `paid` hợp lệ |
 
 ## 4. Ví dụ tính thủ công
 

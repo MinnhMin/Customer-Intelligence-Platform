@@ -67,7 +67,7 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 | `customer_id` | Customer Profile | `Customer.id` (canonical) | Integer | - | Không `NULL` |
 | `booking_count` | Booking Count Scope | `COUNT(DISTINCT booking.id)` | Integer | booking | `0` |
 | `total_revenue` | Paid Transaction Scope | `SUM(Transaction.amount)` | Decimal | USD | `0` |
-| `avg_spending` | Paid Transaction Scope | `total_revenue / COUNT(DISTINCT Booking.id completed có Transaction paid hợp lệ)` | Decimal | USD | `NULL` |
+| `avg_spending` | Paid Transaction Scope | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)` | Decimal | USD | `NULL` |
 | `first_booking_date` | Booking Count Scope | `MIN(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
 | `last_booking_date` | Booking Count Scope | `MAX(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
 | `days_since_last_booking` | Dẫn xuất | `as_of_date − last_booking_date` | Integer | ngày | `NULL` |
@@ -82,7 +82,7 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 
 - Metric dạng **đếm/tổng** (`booking_count`, `total_revenue`) không có dữ liệu trả **`0`**.
 - Metric dạng **giá trị/ngày** (`avg_spending`, `first_booking_date`, `last_booking_date`, `days_since_last_booking`, `favorite_hotel_id`, `favorite_location`) không xác định trả **`NULL`**; không suy diễn giá trị.
-- `avg_spending` trả **`NULL`** khi không có Booking `completed` nào có Transaction `paid` hợp lệ (không chia cho 0).
+- `avg_spending` trả **`NULL`** khi không có `booking_id` nào có Transaction `paid` hợp lệ (không chia cho 0).
 
 Mỗi feature chỉ dùng bản ghi thuộc **scope của chính nó**; bản ghi ngoài scope không tham gia tính feature đó:
 
@@ -169,8 +169,6 @@ Customer chưa có Booking:
 ```
 
 ## Boundary — các trường hợp loại trừ
-
-<!-- [Review Vương] §9 created_at sau mốc chốt = ngoài snapshot, KHÔNG phải Data Quality; thống nhất thuật ngữ "Data Quality Issue" cho từng lỗi -->
 
 Bảng sau mô tả cách xử lý các trường hợp biên trước khi tính `total_revenue` và `avg_spending`. Duplicate cùng đóng góp metric chỉ loại phần lặp; duplicate xung đột hoặc dữ liệu không hợp lệ bị loại khỏi metric. Transaction có `created_at` sau mốc chốt chỉ bị **loại khỏi snapshot**, không phải lỗi dữ liệu:
 
