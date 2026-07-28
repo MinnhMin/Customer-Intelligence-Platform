@@ -42,7 +42,7 @@ AND currency = "USD"
 AND booking_id trỏ tới Booking tồn tại, không ở trạng thái cancelled
 ```
 
-Phạm vi này dùng cho `total_revenue` và `avg_spending`.
+Phạm vi này dùng cho `total_revenue` và `avg_spending`. Phạm vi chỉ áp dụng trên Transaction đã vượt qua validation `amount`: `amount` phải parse được thành `Decimal` và không âm; `amount = 0` hợp lệ. Transaction không đạt validation bị loại khỏi metric và ghi nhận Data Quality Issue.
 
 - `pending`, `failed` và `refunded` không được cộng.
 - Transaction gắn với Booking qua `booking_id`, sau đó gắn với Customer qua `Booking.customer_id`.

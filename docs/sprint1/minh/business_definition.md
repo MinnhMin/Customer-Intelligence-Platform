@@ -12,6 +12,21 @@ Tài liệu này là single source of truth cho Business Metrics Sprint 1.
 
 ## 1. Phạm vi dữ liệu
 
+### `as_of_date`
+
+`as_of_date` là **ngày chốt dữ liệu của một lần chạy pipeline**, kiểu `Date`, định dạng `YYYY-MM-DD`, do pipeline gán khi chạy và ghi vào Feature Dataset. Mọi scope và mọi metric trong tài liệu này đều so mốc thời gian theo `as_of_date` của cùng một lần chạy. Dữ liệu phát sinh sau mốc này không được tính vào snapshot.
+
+Hai loại mốc thời gian dùng phép so sánh khác nhau, do kiểu dữ liệu trong contract khác nhau:
+
+| Đối tượng | Field | Kiểu trong contract | Phép so sánh |
+|---|---|---|---|
+| Booking | `booking_date` | `date` | `booking_date <= as_of_date` |
+| Transaction | `created_at` | `datetime` | `created_at < 00:00:00 UTC` ngày kế tiếp `as_of_date` |
+
+`booking_date` không có phần giờ nên so sánh trực tiếp là đủ. `created_at` có phần giờ nên phải chốt biên UTC để kết quả không phụ thuộc múi giờ máy chạy.
+
+### Phạm vi theo từng metric
+
 Không dùng một tập `Valid Booking` chung cho mọi metric.
 
 ```text
@@ -29,6 +44,8 @@ Paid Transaction Scope
       AND currency = USD
       AND booking_id trỏ tới Booking tồn tại, không cancelled
 ```
+
+Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua validation `amount` (quyết định #11). Transaction trùng `transaction.id` được xử lý theo quyết định #10 trước khi cộng vào metric.
 
 ## 2. Business Metrics
 
@@ -54,7 +71,7 @@ favorite_location
     = Hotel.city của favorite_hotel_id
 ```
 
-`days_since_last_booking` và `avg_spending` trả `null` khi không có mẫu số/ngày phù hợp.
+`days_since_last_booking` và `avg_spending` trả `null` khi không có mẫu số/ngày phù hợp. `favorite_location` trả `null` khi `favorite_hotel_id` là `null`, khi không ánh xạ được sang dữ liệu Hotel, hoặc khi `Hotel.city` rỗng/`null`; hai trường hợp sau ghi Data Quality Issue. Giá trị `favorite_location` được chuẩn hóa theo quyết định #12.
 
 ## 3. Quyết định đã chốt
 
@@ -69,6 +86,10 @@ favorite_location
 | 7 | Transaction hợp lệ | Phải trỏ tới Booking tồn tại, không `cancelled`; orphan/hủy → loại khỏi revenue |
 | 8 | Mốc thời gian revenue | `created_at < 00:00:00 UTC` ngày kế tiếp `as_of_date` (biên UTC) |
 | 9 | Mẫu số `avg_spending` | Số `booking_id` phân biệt có ≥1 Transaction `paid` hợp lệ |
+| 10 | Transaction trùng `transaction.id` | Trong cùng input snapshot: các record cùng đóng góp metric chỉ tính một lần; các record khác đóng góp metric (lệch `booking_id`, `status`, `amount`, `currency` hoặc `created_at`) thì cách ly toàn bộ `transaction.id`, không tính vào `total_revenue` và `avg_spending`. Cả hai trường hợp ghi Data Quality Issue; không dùng `updated_at` để tự chọn record canonical |
+| 11 | Validation `amount` | Phải parse được `Decimal` và không âm; `amount = 0` hợp lệ và giữ nguyên `0`; không parse được hoặc âm thì loại khỏi metric và ghi Data Quality Issue |
+| 12 | Chuẩn hóa `favorite_location` | Sprint 1 chỉ `trim` khoảng trắng; giữ nguyên hoa/thường và dấu tiếng Việt; không gộp biến thể địa danh. `city` rỗng/`null` hoặc Hotel không ánh xạ được → `null` + Data Quality Issue. Chi tiết tại [Favorite Hotel](favorite_hotel.md); xem xét lại ở Sprint 2 |
+| 13 | Booking trùng `booking.id` | Nhiều record cùng `booking.id` là Data Quality Issue; `booking_count` đếm `DISTINCT booking.id` nên không cộng lặp, không đổi công thức để che lỗi |
 
 ## 4. Ví dụ tính thủ công
 
@@ -86,11 +107,12 @@ Booking của Customer M:
 
 Transaction:
 
-| Transaction | Booking | Status | Amount | Currency |
-|---:|---:|---|---:|---|
-| 901 | 501 | `paid` | 200.00 | USD |
-| 902 | 502 | `paid` | 120.00 | USD |
-| 903 | 504 | `refunded` | 50.00 | USD |
+| Transaction | Booking | Status | Amount | Currency | Ghi chú |
+|---:|---:|---|---:|---|---|
+| 901 | 501 | `paid` | 200.00 | USD | Tính |
+| 902 | 502 | `paid` | 120.00 | USD | Tính |
+| 902 | 502 | `paid` | 120.00 | USD | Trùng `transaction.id`, cùng đóng góp metric → chỉ tính một lần (quyết định #10) |
+| 903 | 504 | `refunded` | 50.00 | USD | Không tính; status khác `paid` |
 
 Kết quả:
 
@@ -102,6 +124,13 @@ last_booking_date       = 15/07/2026
 days_since_last_booking = 12
 avg_spending            = 320 / 2 = 160.00 USD
 favorite_hotel_id       = 10
+```
+
+Biến thể để đối chiếu quyết định #10: nếu bản trùng của `transaction.id = 902` ghi `amount = 90.00` thay vì `120.00` thì hai record xung đột đóng góp metric, toàn bộ `transaction.id = 902` bị cách ly và ghi Data Quality Issue:
+
+```text
+total_revenue = 200.00 USD
+avg_spending  = 200 / 1 = 200.00 USD
 ```
 
 ## 5. Câu hỏi nghiệp vụ
@@ -122,10 +151,13 @@ favorite_hotel_id       = 10
 ## 7. Tiêu chí nghiệm thu
 
 - [x] Mỗi metric có nguồn, công thức và default rõ ràng.
-- [x] Booking status và `as_of_date` được định nghĩa.
+- [x] Booking status được định nghĩa.
+- [x] `as_of_date` được định nghĩa kèm kiểu dữ liệu và phép so sánh cho từng loại mốc thời gian.
+- [x] `favorite_location` có quy tắc chuẩn hóa tên địa danh.
 - [x] Revenue dùng Transaction `paid` và USD, trỏ Booking hợp lệ, mốc thời gian theo biên UTC.
 - [x] First/Last dùng `booking_date`.
 - [x] Favorite Hotel chỉ dùng Booking `completed`.
+- [x] Có quy tắc xử lý Transaction trùng `transaction.id` và validation `amount`.
 - [x] Có ví dụ tính thủ công.
 - [x] Lead đã chốt các quyết định nghiệp vụ.
 - [ ] Implementation và test khớp tài liệu.

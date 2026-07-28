@@ -58,6 +58,8 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 - `amount = 0` vẫn hợp lệ.
 - Transaction có `amount` không parse được hoặc âm bị loại khỏi metric và ghi nhận Data Quality Issue.
 
+> **Kiểu dữ liệu `amount`:** `contracts/transaction.py` khai `amount: float` theo contract Team A. Khi tính tiền phải quy về `Decimal` trước khi cộng dồn, không cộng trực tiếp trên `float`, để tránh sai số dấu phẩy động tích lũy. Việc chuyển đổi thực hiện ở tầng tính metric; validation ở mục trên áp dụng trên giá trị sau khi chuyển đổi.
+
 ---
 
 # 3. Schema và công thức
@@ -72,7 +74,7 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 | `last_booking_date` | Booking Count Scope | `MAX(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
 | `days_since_last_booking` | Dẫn xuất | `as_of_date − last_booking_date` | Integer | ngày | `NULL` |
 | `favorite_hotel_id` | Completed Booking Scope | `hotel_id` có `COUNT(DISTINCT booking.id)` lớn nhất; đồng hạng chọn `MIN(hotel_id)` | Integer | - | `NULL` |
-| `favorite_location` | Dẫn xuất | `Hotel.city` của `favorite_hotel_id` | String | - | `NULL` |
+| `favorite_location` | Dẫn xuất | `Hotel.city` của `favorite_hotel_id`, chuẩn hóa theo quyết định #12 (Sprint 1: chỉ `trim`, giữ dấu và hoa/thường) | String | - | `NULL` |
 | `as_of_date` | Run metadata | Ngày chốt dữ liệu của lần chạy pipeline | Date | `YYYY-MM-DD` | Không `NULL` |
 | `data_version` | Run metadata | Định danh phiên bản định nghĩa/contract dùng để sinh dataset; kiểu chuỗi, Sprint 1 dùng `"sprint1"` | String | - | Không `NULL` |
 
