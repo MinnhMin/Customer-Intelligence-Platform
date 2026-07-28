@@ -14,6 +14,8 @@ Tài liệu này là single source of truth cho Business Metrics Sprint 1.
 
 Không dùng một tập `Valid Booking` chung cho mọi metric.
 
+<!-- [Review Vương] Paid Transaction Scope: #4 biên UTC cho created_at; #1 booking_id phải trỏ Booking tồn tại/không cancelled -->
+
 ```text
 Booking Count Scope
     = status ∈ {confirmed, completed}
@@ -25,8 +27,9 @@ Completed Booking Scope
 
 Paid Transaction Scope
     = status = paid
-      AND created_at <= as_of_date
+      AND created_at < 00:00:00 UTC ngày kế tiếp as_of_date
       AND currency = USD
+      AND booking_id trỏ tới Booking tồn tại, không cancelled
 ```
 
 ## 2. Business Metrics
@@ -41,13 +44,15 @@ Paid Transaction Scope
 
 Feature dẫn xuất:
 
+<!-- [Review Vương] #2 mẫu số avg_spending chỉ tính Booking completed có Transaction paid hợp lệ -->
+
 ```text
 days_since_last_booking
     = as_of_date - last_booking_date
 
 avg_spending
     = total_revenue
-      / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)
+      / COUNT(DISTINCT Booking.id completed có Transaction paid hợp lệ)
 
 favorite_location
     = Hotel.city của favorite_hotel_id
@@ -57,6 +62,8 @@ favorite_location
 
 ## 3. Quyết định đã chốt
 
+<!-- [Review Vương] bổ sung quyết định #7 (referential), #8 (mốc UTC), #9 (mẫu số avg_spending); row #7 bỏ shorthand "ghi DQ" để biz_def thuần business rule -->
+
 | # | Quyết định | Kết quả |
 |---:|---|---|
 | 1 | Booking status được đếm | Chỉ `confirmed`, `completed`; loại `pending`, `cancelled` |
@@ -65,6 +72,9 @@ favorite_location
 | 4 | First/Last date | Dùng `booking_date` |
 | 5 | Favorite Hotel | Chỉ Booking `completed`, xếp theo count, hòa chọn `MIN(hotel_id)` |
 | 6 | Loyalty | Hoãn sang Sprint 2; không đặt threshold Sprint 1 |
+| 7 | Transaction hợp lệ | Phải trỏ tới Booking tồn tại, không `cancelled`; orphan/hủy → loại khỏi revenue |
+| 8 | Mốc thời gian revenue | `created_at < 00:00:00 UTC` ngày kế tiếp `as_of_date` (biên UTC) |
+| 9 | Mẫu số `avg_spending` | Chỉ Booking `completed` có ≥1 Transaction `paid` hợp lệ |
 
 ## 4. Ví dụ tính thủ công
 
@@ -119,7 +129,7 @@ favorite_hotel_id       = 10
 
 - [x] Mỗi metric có nguồn, công thức và default rõ ràng.
 - [x] Booking status và `as_of_date` được định nghĩa.
-- [x] Revenue dùng Transaction `paid` và USD.
+- [x] Revenue dùng Transaction `paid` và USD, trỏ Booking hợp lệ, mốc thời gian theo biên UTC.
 - [x] First/Last dùng `booking_date`.
 - [x] Favorite Hotel chỉ dùng Booking `completed`.
 - [x] Có ví dụ tính thủ công.

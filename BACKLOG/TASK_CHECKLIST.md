@@ -23,8 +23,8 @@ Checklist này dùng để tick tiến độ nhanh cho 64 task của ba Sprint. 
 
 ### Analytics
 
-- [ ] `S1-ANL-01` Định nghĩa KPI và Business Metrics — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01`
-- [ ] `S1-ANL-02` Đặc tả Customer Feature Dataset và công thức — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S1-C360-02`, `S1-ANL-01`
+- [x] `S1-ANL-01` Định nghĩa KPI và Business Metrics — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S1-C360-01`
+- [x] `S1-ANL-02` Đặc tả Customer Feature Dataset và công thức — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S1-C360-02`, `S1-ANL-01`
 - [ ] `S1-ANL-03` Kiểm tra metrics bằng customer đại diện — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S1-ANL-01`, `S1-ANL-02`, `S1-DATA-04`
 
 ### Kỹ thuật dữ liệu

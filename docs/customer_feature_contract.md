@@ -1,19 +1,9 @@
 # Customer Feature Dataset Contract
 
-Tối thiểu:
+> Contract đầy đủ (schema, scope, công thức, quy tắc `NULL`/Data Quality, `data_version`) được đặc tả tại:
+>
+> **[docs/sprint1/minh/feature_dataset_contract.md](sprint1/minh/feature_dataset_contract.md)** (`S1-ANL-02`)
+>
+> Định nghĩa nghiệp vụ nguồn: **[docs/sprint1/minh/business_definition.md](sprint1/minh/business_definition.md)** (`S1-ANL-01`).
 
-```text
-customer_id
-booking_count
-total_revenue
-avg_spending
-first_booking_date
-last_booking_date
-days_since_last_booking
-favorite_hotel_id
-favorite_location
-as_of_date
-data_version
-```
-
-Mỗi dòng gắn với `customer_id` và `as_of_date` của lần chạy. Các field thiếu dữ liệu trả `null`, không tự suy diễn.
+File này chỉ giữ vai trò con trỏ; không cập nhật nội dung tại đây.
