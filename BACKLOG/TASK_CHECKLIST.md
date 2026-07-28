@@ -33,7 +33,7 @@ Checklist này dùng để tick tiến độ nhanh cho 64 task của ba Sprint. 
 - [x] `S1-DATA-02` Làm sạch và chuẩn hóa Customer Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-01`, `S1-C360-03` — **Trạng thái:** `DONE`, bằng chứng tại `tests/unit/test_identity_resolution.py` và `tests/unit/test_team_a_client.py`
 - [x] `S1-DATA-03` Kiểm tra booking thiếu và tham chiếu — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-01`, `S1-DATA-02` — **Trạng thái:** `DONE`, bằng chứng tại `tests/unit/test_referential_checks.py`
 - [x] `S1-DATA-04` Sinh Customer Dataset và Feature Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-C360-04`, `S1-ANL-02`, `S1-DATA-02`, `S1-DATA-03` — **Trạng thái:** `DONE`, bằng chứng tại `tests/unit/test_customer360.py`, `tests/unit/test_transaction_checks.py`; manifest ghi checksum đầu ra (`customer_dataset`, `customer_feature_dataset`)
-- [ ] `S1-DATA-05` Phát hành Data Quality Report — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-02`, `S1-DATA-03`, `S1-DATA-04`
+- [x] `S1-DATA-05` Phát hành Data Quality Report — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-02`, `S1-DATA-03`, `S1-DATA-04` — **Trạng thái:** `DONE`, bằng chứng: `data_quality_report.json` (`status="COMPLETE"`) sinh bởi `pipelines/sprint1.py`, đối chiếu đủ 9 mục Data Quality Checklist
 
 ### Tích hợp và tài liệu
 

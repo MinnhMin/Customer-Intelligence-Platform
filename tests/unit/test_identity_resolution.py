@@ -163,6 +163,19 @@ def test_valid_phone_change_during_normalization_is_audited():
     assert event["normalized_value"] == "0910000001"
 
 
+def test_null_optional_fields_are_profiled_as_audit_not_data_quality_issue():
+    resolution = resolve_identities([_customer(gender=None, date_of_birth=None, nationality=None)], [], run_id="run-1")
+
+    events_by_type = {e["event_type"]: e for e in resolution.audit_events}
+    assert set(events_by_type) == {"null_gender", "null_birthday", "null_nationality"}
+    assert all(e["event_category"] == "audit" for e in events_by_type.values())
+
+
+def test_customer_with_all_optional_fields_present_has_no_null_events():
+    resolution = resolve_identities([_customer()], [], run_id="run-1")
+    assert not any(e["event_type"].startswith("null_") for e in resolution.audit_events)
+
+
 def test_missing_customer_id_is_record_quarantined():
     parse_errors = [{"raw": {"full_name": "No ID"}, "error": "id: field required"}]
     resolution = resolve_identities([], parse_errors, run_id="run-1")

@@ -94,3 +94,21 @@ def test_sprint1_pipeline_ingests_transactions_and_counts_raw_totals(tmp_path):
     report = json.loads((tmp_path / "reports" / run_id / "data_quality_report.json").read_text(encoding="utf-8"))
     assert report[0]["quarantined_customer_count"] == 1
     assert "missing_customer_id" in report[0]["issue_summary"]
+
+
+def test_data_quality_report_is_complete_and_self_contained(tmp_path):
+    transport = httpx.MockTransport(fixture_transport)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    report = json.loads((tmp_path / "reports" / result["run_id"] / "data_quality_report.json").read_text(encoding="utf-8"))[0]
+
+    assert report["status"] == "COMPLETE"
+    assert report["total_input_counts"]["customers"] == 5
+    assert report["output_row_counts"]["customer_dataset"] == 5
+    assert set(report["referential_consistency"]) == {"customer_to_booking", "booking_to_hotel", "transaction_to_booking"}
+    assert "cancelled_booking_count" in report["cancelled_booking_handling"]
+    assert "automated_proof" in report["reproducibility_evidence"]
+    assert "affected_customer_count" in report
+    assert not any("TEMPLATE_INCOMPLETE" in limitation for limitation in report["known_limitations"])

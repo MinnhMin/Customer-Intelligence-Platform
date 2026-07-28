@@ -83,7 +83,7 @@ Mỗi task có đúng một người phụ trách chịu trách nhiệm chính. 
 | `S1-DATA-02` | Làm sạch và chuẩn hóa email, phone, giá trị null và bản ghi customer trùng. | Nguyễn Khánh Toàn | P0 | `S1-DATA-01`, `S1-C360-03` | Customer Dataset sạch và các rule chuyển đổi | Áp dụng cách chuẩn hóa email và phone đã được tài liệu hóa; giữ nguyên giá trị gốc khi cần khả năng kiểm toán; phân loại null; áp dụng các rule trùng/xung đột đã được phê duyệt; xuất số lượng và ví dụ cụ thể cho email không hợp lệ, thay đổi do chuẩn hóa phone, giá trị null và bản ghi customer trùng/xung đột. | DONE |
 | `S1-DATA-03` | Kiểm tra booking bị thiếu và tính nhất quán tham chiếu. | Nguyễn Khánh Toàn | P0 | `S1-DATA-01`, `S1-DATA-02` | Kết quả kiểm tra và các bản ghi lỗi/bị cách ly | Báo cáo booking có tham chiếu customer hoặc hotel bị thiếu/không xác định, customer mồ côi, ngày sai định dạng và các lỗi quan hệ khác; mỗi nhóm vấn đề đều có số lượng và ví dụ; các dòng không hợp lệ bị loại hoặc cách ly mà không âm thầm thay đổi dữ kiện nguồn. | DONE |
 | `S1-DATA-04` | Sinh Customer Dataset và Customer Feature Dataset. | Nguyễn Khánh Toàn | P0 | `S1-C360-04`, `S1-ANL-02`, `S1-DATA-02`, `S1-DATA-03` | Customer Dataset và Customer Feature Dataset có thể tái lập | Tạo Customer Dataset với một dòng canonical profile/identity cho mỗi customer được chấp nhận và Customer Feature Dataset gồm metrics/features dẫn xuất cho Sprint 2; giữ nguyên `customer_id`; bao gồm các cột/công thức profile và feature bắt buộc; có thể chạy lại quy trình sinh từ đầu vào đã khai báo; ghi lại số dòng, dòng bị loại và checksum đầu ra hoặc bằng chứng tương đương. | DONE |
-| `S1-DATA-05` | Phát hành Data Quality Report. | Nguyễn Khánh Toàn | P0 | `S1-DATA-02`, `S1-DATA-03`, `S1-DATA-04` | Data Quality Report | Đối với từng nhóm vấn đề phát sinh từ hoạt động làm sạch, kiểm tra và Data Quality Checklist, báo cáo tổng đầu vào, số dòng bị ảnh hưởng, ví dụ cụ thể, cách xử lý và giới hạn đã biết: tính hợp lệ của email, chuẩn hóa phone, bản ghi customer trùng/xung đột, giá trị null theo field, booking bị thiếu, customer mồ côi, ngày sai định dạng, lỗi tham chiếu Customer-to-Booking-to-Hotel, dòng bị loại và dòng bị cách ly. Báo cáo cũng xác nhận tính nhất quán tham chiếu, bằng chứng sinh dataset và việc mỗi vấn đề đã được sửa, hợp nhất, loại bỏ, cách ly hay chấp nhận kèm lý do. | BACKLOG |
+| `S1-DATA-05` | Phát hành Data Quality Report. | Nguyễn Khánh Toàn | P0 | `S1-DATA-02`, `S1-DATA-03`, `S1-DATA-04` | Data Quality Report | Đối với từng nhóm vấn đề phát sinh từ hoạt động làm sạch, kiểm tra và Data Quality Checklist, báo cáo tổng đầu vào, số dòng bị ảnh hưởng, ví dụ cụ thể, cách xử lý và giới hạn đã biết: tính hợp lệ của email, chuẩn hóa phone, bản ghi customer trùng/xung đột, giá trị null theo field, booking bị thiếu, customer mồ côi, ngày sai định dạng, lỗi tham chiếu Customer-to-Booking-to-Hotel, dòng bị loại và dòng bị cách ly. Báo cáo cũng xác nhận tính nhất quán tham chiếu, bằng chứng sinh dataset và việc mỗi vấn đề đã được sửa, hợp nhất, loại bỏ, cách ly hay chấp nhận kèm lý do. | DONE |
 
 **Người review:** Cao Đặng Quốc Vương review mức độ tuân thủ các rule về identity và nghiệp vụ; Nguyễn Tuấn Minh review đầu ra metric và feature.
 
@@ -99,15 +99,15 @@ Mỗi task có đúng một người phụ trách chịu trách nhiệm chính. 
 
 ## Danh sách kiểm tra Data Quality
 
-- [ ] Tính hợp lệ của email được kiểm tra; các giá trị không hợp lệ được đếm, nêu ví dụ và chỉ định cách xử lý.
-- [ ] Giá trị phone được chuẩn hóa nhất quán; các thay đổi và giá trị không thể xử lý được đếm và nêu ví dụ.
-- [ ] Bản ghi Customer trùng được phát hiện bằng các rule identity đã ghi chép; trường hợp hợp nhất và cách ly được đếm và nêu ví dụ.
-- [ ] Giá trị null được lập hồ sơ theo field; phân biệt rõ field bắt buộc bị thiếu và null tùy chọn được chấp nhận.
-- [ ] Tham chiếu Booking bị thiếu hoặc mồ côi được xác định; booking và customer bị ảnh hưởng được đếm và nêu ví dụ.
-- [ ] Tính nhất quán tham chiếu Customer-to-Booking-to-Hotel được xác nhận.
-- [ ] Cách xử lý booking đã hủy được kiểm tra theo định nghĩa metric đã phê duyệt.
-- [ ] Số dòng đã sinh, dòng bị loại/cách ly và bằng chứng khả năng tái lập được ghi lại.
-- [ ] Có thể truy vết mọi nhóm vấn đề chất lượng đến Data Quality Report.
+- [x] Tính hợp lệ của email được kiểm tra; các giá trị không hợp lệ được đếm, nêu ví dụ và chỉ định cách xử lý.
+- [x] Giá trị phone được chuẩn hóa nhất quán; các thay đổi và giá trị không thể xử lý được đếm và nêu ví dụ.
+- [x] Bản ghi Customer trùng được phát hiện bằng các rule identity đã ghi chép; trường hợp hợp nhất và cách ly được đếm và nêu ví dụ.
+- [x] Giá trị null được lập hồ sơ theo field; phân biệt rõ field bắt buộc bị thiếu và null tùy chọn được chấp nhận.
+- [x] Tham chiếu Booking bị thiếu hoặc mồ côi được xác định; booking và customer bị ảnh hưởng được đếm và nêu ví dụ.
+- [x] Tính nhất quán tham chiếu Customer-to-Booking-to-Hotel được xác nhận.
+- [x] Cách xử lý booking đã hủy được kiểm tra theo định nghĩa metric đã phê duyệt.
+- [x] Số dòng đã sinh, dòng bị loại/cách ly và bằng chứng khả năng tái lập được ghi lại.
+- [x] Có thể truy vết mọi nhóm vấn đề chất lượng đến Data Quality Report.
 
 ## Định nghĩa Hoàn thành Sprint
 

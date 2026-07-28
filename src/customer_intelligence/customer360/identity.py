@@ -150,6 +150,19 @@ def _build_profile(canonical: Customer, records: list[Customer], run_id: str, ev
             field_name="phone", raw_value=canonical.phone, normalized_value=normalized_phone,
             action="normalize_field", reason="Phone value changed during normalization.",
         ))
+
+    # Null profiling for optional profile fields (Sprint 1 Data Quality
+    # Checklist: "phân biệt rõ field bắt buộc bị thiếu và null tùy chọn được
+    # chấp nhận"). event_category="audit", not "data_quality_issue" -- these
+    # are accepted nulls per customer_360_model.md, not errors. Required
+    # fields missing entirely are already distinguished via
+    # missing_customer_id/invalid_structure (data_quality_issue).
+    for field_name in ("gender", "birthday", "nationality"):
+        if profile[field_name] is None:
+            events.append(_audit_event(
+                run_id=run_id, customer_id=canonical.id, event_type=f"null_{field_name}", event_category="audit",
+                field_name=field_name, action="accept_null", reason=f"Optional field {field_name} is null.",
+            ))
     return profile
 
 

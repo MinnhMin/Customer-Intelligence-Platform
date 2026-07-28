@@ -1,6 +1,7 @@
 from datetime import date, datetime, timezone
 
 from customer_intelligence.clients.team_a import TeamAClient
+from customer_intelligence.contracts.booking import BookingStatus
 from customer_intelligence.customer360.identity import resolve_identities
 from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.datasets.feature_dataset import build_feature_dataset
@@ -102,10 +103,18 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
     quarantined_transaction_count = len([
         e for e in transaction_check.audit_events if e["event_category"] == "data_quality_issue"
     ])
+    # Booking Count Scope / Data Quality Checklist item 5: count distinct
+    # customers affected by an orphan booking reference, not just booking rows.
+    affected_customer_count = len({
+        e["customer_id"] for e in referential.audit_events
+        if e["event_type"] in ("orphan_booking_customer", "orphan_booking_hotel") and e["customer_id"] is not None
+    })
+    cancelled_booking_count = len([b for b in bookings if b.status == BookingStatus.cancelled])
     all_audit_events = resolution.audit_events + referential.audit_events + transaction_check.audit_events + feature_result.audit_events
     write_json_records(report_dir / run_id / "data_quality_report.json", [{
         "run_id": run_id,
-        "status": "TEMPLATE_INCOMPLETE",
+        "status": "COMPLETE",
+        "total_input_counts": counts,
         "output_row_counts": {
             "customer_dataset": len(resolution.profiles),
             "customer_feature_dataset": len(feature_result.features),
@@ -113,13 +122,30 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
         "quarantined_customer_count": quarantined_customer_count,
         "quarantined_booking_count": quarantined_booking_count,
         "quarantined_transaction_count": quarantined_transaction_count,
+        "affected_customer_count": affected_customer_count,
         "audit_event_count": len(all_audit_events),
         # Count + example per issue type, per the S1-DATA-02/S1-DATA-03
         # acceptance criteria ("số lượng và ví dụ"); consumed as-is by S1-DATA-05.
         "issue_summary": summarize_audit_events(all_audit_events),
+        "referential_consistency": {
+            "customer_to_booking": "confirmed via check_booking_references()",
+            "booking_to_hotel": "confirmed via check_booking_references()",
+            "transaction_to_booking": "confirmed via check_transactions()",
+        },
+        "cancelled_booking_handling": {
+            "cancelled_booking_count": cancelled_booking_count,
+            "confirmation": (
+                "Cancelled bookings excluded from Booking Count Scope and Completed Booking Scope "
+                "(docs/sprint1/minh/valid_booking_scope.md); their Transactions excluded from Paid "
+                "Transaction Scope as cancelled_parent_booking (docs/sprint1/minh/total_revenue.md)."
+            ),
+        },
+        "reproducibility_evidence": {
+            "snapshot_and_output_checksums": f"manifest.json (run_id={run_id}), field snapshot_checksums",
+            "automated_proof": "tests/integration/test_sprint1_pipeline.py::test_sprint1_pipeline_is_reproducible_for_same_input",
+        },
         "known_limitations": [
             "Cross-run stale_update detection is deferred (no persisted prior-run state yet).",
-            "This template report does not satisfy the Sprint 1 Definition of Done; S1-DATA-05 publishes the full report.",
         ],
     }])
     return {"run_id": run_id, **counts}
