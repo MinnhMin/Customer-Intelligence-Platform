@@ -66,8 +66,8 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 |---|---|---|---|---|---|
 | `customer_id` | Customer Profile | `Customer.id` (canonical) | Integer | - | Không `NULL` |
 | `booking_count` | Booking Count Scope | `COUNT(DISTINCT booking.id)` | Integer | booking | `0` |
-| `total_revenue` | Paid Transaction Scope | `SUM(Transaction.amount)` | Decimal | USD | `0` |
-| `avg_spending` | Paid Transaction Scope | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)` | Decimal | USD | `NULL` |
+| `total_revenue` | Paid Transaction Scope | `SUM(Transaction.amount)` | Decimal (JSON: string) | USD | `"0"` |
+| `avg_spending` | Paid Transaction Scope | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)` | Decimal (JSON: string) | USD | `NULL` |
 | `first_booking_date` | Booking Count Scope | `MIN(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
 | `last_booking_date` | Booking Count Scope | `MAX(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
 | `days_since_last_booking` | Dẫn xuất | `as_of_date − last_booking_date` | Integer | ngày | `NULL` |
@@ -83,6 +83,7 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 - Metric dạng **đếm/tổng** (`booking_count`, `total_revenue`) không có dữ liệu trả **`0`**.
 - Metric dạng **giá trị/ngày** (`avg_spending`, `first_booking_date`, `last_booking_date`, `days_since_last_booking`, `favorite_hotel_id`, `favorite_location`) không xác định trả **`NULL`**; không suy diễn giá trị.
 - `avg_spending` trả **`NULL`** khi không có `booking_id` nào có Transaction `paid` hợp lệ (không chia cho 0).
+- `total_revenue` và `avg_spending` xuất ra JSON dạng **string** (vd. `"320.00"`), không phải số JSON, để bảo toàn precision và khớp cách Team A trả `amount`/`total_amount` (`implementation`: `datasets/export.py`).
 
 Mỗi feature chỉ dùng bản ghi thuộc **scope của chính nó**; bản ghi ngoài scope không tham gia tính feature đó:
 
@@ -138,8 +139,8 @@ Dựa trên ví dụ Customer M trong **Business Definition** (`as_of_date = 202
 {
   "customer_id": 1,
   "booking_count": 3,
-  "total_revenue": 320.00,
-  "avg_spending": 160.00,
+  "total_revenue": "320.00",
+  "avg_spending": "160.00",
   "first_booking_date": "2026-03-01",
   "last_booking_date": "2026-07-15",
   "days_since_last_booking": 12,
@@ -156,7 +157,7 @@ Customer chưa có Booking:
 {
   "customer_id": 2,
   "booking_count": 0,
-  "total_revenue": 0,
+  "total_revenue": "0",
   "avg_spending": null,
   "first_booking_date": null,
   "last_booking_date": null,

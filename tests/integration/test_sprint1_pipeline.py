@@ -112,3 +112,42 @@ def test_data_quality_report_is_complete_and_self_contained(tmp_path):
     assert "automated_proof" in report["reproducibility_evidence"]
     assert "affected_customer_count" in report
     assert not any("TEMPLATE_INCOMPLETE" in limitation for limitation in report["known_limitations"])
+    # Fixture data has no orphan bookings/transactions -- every referential
+    # check should report checked=True, consistent=True, issue_count=0.
+    for consistency in report["referential_consistency"].values():
+        assert consistency == {"checked": True, "consistent": True, "issue_count": 0}
+
+
+def _transport_with_hotel_orphan_booking(request: httpx.Request) -> httpx.Response:
+    name = request.url.path.rsplit("/", 1)[-1] + ".json"
+    payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / name).read_text(encoding="utf-8"))
+    if name == "bookings.json":
+        payload["data"].append({
+            "id": 999, "customer_id": 1, "hotel_id": 99999, "promotion_id": None,
+            "booking_date": "2026-07-01", "check_in": "2026-07-10", "check_out": "2026-07-12",
+            "status": "completed", "currency": "USD", "total_amount": "50.00",
+            "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
+        })
+    return httpx.Response(200, json=payload, request=request)
+
+
+def test_hotel_orphan_booking_is_kept_for_metrics_with_null_location_and_not_quarantined(tmp_path):
+    transport = httpx.MockTransport(_transport_with_hotel_orphan_booking)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    run_id = result["run_id"]
+    features = json.loads((tmp_path / "output" / run_id / "customer_feature_dataset.json").read_text(encoding="utf-8"))
+    customer_1 = next(f for f in features if f["customer_id"] == 1)
+    # Booking 999 is customer 1's only completed booking -> it must remain
+    # the favorite hotel, with only favorite_location nulled.
+    assert customer_1["favorite_hotel_id"] == 99999
+    assert customer_1["favorite_location"] is None
+
+    report = json.loads((tmp_path / "reports" / run_id / "data_quality_report.json").read_text(encoding="utf-8"))[0]
+    assert report["referential_consistency"]["booking_to_hotel"] == {
+        "checked": True, "consistent": False, "issue_count": 1,
+    }
+    # The orphan-hotel booking is retained for metrics, not quarantined.
+    assert report["quarantined_booking_count"] == 0
