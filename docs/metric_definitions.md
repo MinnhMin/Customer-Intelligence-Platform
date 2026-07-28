@@ -4,7 +4,7 @@ Business definition chính thức nằm tại [`docs/sprint1/minh/business_defin
 
 - `booking_count`: số `booking.id` duy nhất có status `confirmed` hoặc `completed` và `booking_date <= as_of_date`.
 - `total_revenue`: tổng `Transaction.amount` có status `paid`, `created_at < 00:00:00 UTC` ngày kế tiếp `as_of_date`, `currency = USD` và `booking_id` trỏ tới Booking tồn tại, không `cancelled`.
-- `avg_spending`: `total_revenue` chia số `booking_id` duy nhất có Transaction `paid` hợp lệ; không có mẫu số trả `null`.
+- `avg_spending`: `total_revenue` chia số `booking_id` duy nhất có Transaction `paid` hợp lệ, làm tròn 2 chữ số thập phân `ROUND_HALF_UP`; không có mẫu số trả `null`.
 - `first_booking_date`: `MIN(booking_date)` trên cùng phạm vi với `booking_count`.
 - `last_booking_date`: `MAX(booking_date)` trên cùng phạm vi với `booking_count`.
 - `days_since_last_booking`: số ngày từ `last_booking_date` đến `as_of_date`; không có booking trả `null`.

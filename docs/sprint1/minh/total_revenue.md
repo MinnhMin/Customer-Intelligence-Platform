@@ -79,6 +79,10 @@ avg_spending
       / COUNT(DISTINCT booking_id có ít nhất một Transaction paid hợp lệ)
 ```
 
+Kết quả được làm tròn **2 chữ số thập phân**, chế độ **`ROUND_HALF_UP`**, chỉ áp dụng ở bước cuối sau khi chia; không làm tròn tử số hoặc mẫu số trước. `total_revenue` không làm tròn.
+
+Ví dụ: `total_revenue = 100.00` trên 3 booking cho `33.333...` → `avg_spending = 33.33`. Trường hợp `5.00 / 8 = 0.625` → `0.63`; lưu ý mặc định `ROUND_HALF_EVEN` của Python `Decimal` sẽ cho `0.62`, nên implementation phải khai báo chế độ làm tròn tường minh.
+
 Nếu không có booking nào có Transaction `paid` hợp lệ, `avg_spending = null`.
 
 ## Tiêu chí nghiệm thu

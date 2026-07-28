@@ -64,12 +64,17 @@ days_since_last_booking
     = as_of_date - last_booking_date
 
 avg_spending
-    = total_revenue
-      / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)
+    = ROUND(
+        total_revenue
+          / COUNT(DISTINCT booking_id có Transaction paid hợp lệ),
+        2 chữ số thập phân, ROUND_HALF_UP
+      )
 
 favorite_location
     = Hotel.city của favorite_hotel_id
 ```
+
+Chỉ làm tròn ở **bước cuối cùng**, sau khi chia. Không làm tròn tử số hay mẫu số trước khi chia. `total_revenue` là tổng các `Decimal` nên **không** làm tròn, giữ nguyên giá trị cộng dồn.
 
 `days_since_last_booking` và `avg_spending` trả `null` khi không có mẫu số/ngày phù hợp. `favorite_location` trả `null` khi `favorite_hotel_id` là `null`, khi không ánh xạ được sang dữ liệu Hotel, hoặc khi `Hotel.city` rỗng/`null`; hai trường hợp sau ghi Data Quality Issue. Giá trị `favorite_location` được chuẩn hóa theo quyết định #12.
 
@@ -90,6 +95,7 @@ favorite_location
 | 11 | Validation `amount` | Phải parse được `Decimal` và không âm; `amount = 0` hợp lệ và giữ nguyên `0`; không parse được hoặc âm thì loại khỏi metric và ghi Data Quality Issue |
 | 12 | Chuẩn hóa `favorite_location` | Sprint 1 chỉ `trim` khoảng trắng; giữ nguyên hoa/thường và dấu tiếng Việt; không gộp biến thể địa danh. `city` rỗng/`null` hoặc Hotel không ánh xạ được → `null` + Data Quality Issue. Chi tiết tại [Favorite Hotel](favorite_hotel.md); xem xét lại ở Sprint 2 |
 | 13 | Booking trùng `booking.id` | Nhiều record cùng `booking.id` là Data Quality Issue; `booking_count` đếm `DISTINCT booking.id` nên không cộng lặp, không đổi công thức để che lỗi |
+| 14 | Làm tròn `avg_spending` | Làm tròn **2 chữ số thập phân**, chế độ **`ROUND_HALF_UP`**, áp dụng ở bước cuối sau khi chia. `total_revenue` không làm tròn. Chọn `ROUND_HALF_UP` vì đây là quy ước thông thường cho tiền tệ; lưu ý mặc định của Python `Decimal` là `ROUND_HALF_EVEN` nên implementation phải khai báo tường minh |
 
 ## 4. Ví dụ tính thủ công
 
@@ -133,6 +139,16 @@ total_revenue = 200.00 USD
 avg_spending  = 200 / 1 = 200.00 USD
 ```
 
+Ví dụ làm tròn theo quyết định #14: một Customer có `total_revenue = 100.00 USD` trên 3 `booking_id` có Transaction `paid` hợp lệ:
+
+```text
+100.00 / 3 = 33.333333...  ->  avg_spending = 33.33 USD
+
+total_revenue giữ nguyên 100.00 USD, không làm tròn
+```
+
+Trường hợp `ROUND_HALF_UP` khác kết quả với mặc định của Python: `total_revenue = 5.00` trên 8 booking cho `0.625`, làm tròn ra `0.63` (mặc định `ROUND_HALF_EVEN` sẽ ra `0.62`).
+
 ## 5. Câu hỏi nghiệp vụ
 
 | Câu hỏi | Metric trả lời |
@@ -154,6 +170,7 @@ avg_spending  = 200 / 1 = 200.00 USD
 - [x] Booking status được định nghĩa.
 - [x] `as_of_date` được định nghĩa kèm kiểu dữ liệu và phép so sánh cho từng loại mốc thời gian.
 - [x] `favorite_location` có quy tắc chuẩn hóa tên địa danh.
+- [x] `avg_spending` có quy tắc làm tròn và chế độ làm tròn xác định.
 - [x] Revenue dùng Transaction `paid` và USD, trỏ Booking hợp lệ, mốc thời gian theo biên UTC.
 - [x] First/Last dùng `booking_date`.
 - [x] Favorite Hotel chỉ dùng Booking `completed`.

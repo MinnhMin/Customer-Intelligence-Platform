@@ -69,7 +69,7 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 | `customer_id` | Customer Profile | `Customer.id` (canonical) | Integer | - | Không `NULL` |
 | `booking_count` | Booking Count Scope | `COUNT(DISTINCT booking.id)` | Integer | booking | `0` |
 | `total_revenue` | Paid Transaction Scope | `SUM(Transaction.amount)` | Decimal | USD | `0` |
-| `avg_spending` | Paid Transaction Scope | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)` | Decimal | USD | `NULL` |
+| `avg_spending` | Paid Transaction Scope | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)`, làm tròn 2 chữ số thập phân `ROUND_HALF_UP` (quyết định #14) | Decimal(2) | USD | `NULL` |
 | `first_booking_date` | Booking Count Scope | `MIN(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
 | `last_booking_date` | Booking Count Scope | `MAX(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
 | `days_since_last_booking` | Dẫn xuất | `as_of_date − last_booking_date` | Integer | ngày | `NULL` |
