@@ -42,12 +42,40 @@ def test_booking_referencing_quarantined_customer_is_orphaned():
     assert _event_types(result.audit_events) == ["orphan_booking_customer"]
 
 
-def test_booking_with_unknown_hotel_is_quarantined():
+def test_booking_with_unknown_hotel_is_retained_for_metrics():
+    # feature_dataset_contract.md section 4: booking_count/favorite_hotel_id
+    # still need this booking; only favorite_location is nulled downstream.
     booking = _booking(hotel_id=999)
     result = check_booking_references([booking], [], customer_ids={1}, hotel_ids={10}, run_id="run-1")
-    assert result.valid_bookings == []
+    assert result.valid_bookings == [booking]
     assert _event_types(result.audit_events) == ["orphan_booking_hotel"]
     assert result.audit_events[0]["raw_value"] == 999
+    assert result.audit_events[0]["action"] == "retain_for_metrics_null_location"
+
+
+def test_booking_with_unknown_customer_and_hotel_is_quarantined_not_retained():
+    booking = _booking(customer_id=99, hotel_id=999)
+    result = check_booking_references([booking], [], customer_ids={1}, hotel_ids={10}, run_id="run-1")
+    assert result.valid_bookings == []
+    assert set(_event_types(result.audit_events)) == {"orphan_booking_customer", "orphan_booking_hotel"}
+
+
+def test_duplicate_booking_id_with_same_contribution_is_deduplicated():
+    b1 = _booking(id=1)
+    b2 = _booking(id=1)
+    result = check_booking_references([b1, b2], [], customer_ids={1}, hotel_ids={10}, run_id="run-1")
+    assert result.valid_bookings == [b1]
+    assert _event_types(result.audit_events) == ["duplicate_booking_same_contribution"]
+    assert result.audit_events[0]["action"] == "deduplicate"
+
+
+def test_duplicate_booking_id_with_conflicting_contribution_is_quarantined():
+    b1 = _booking(id=1, hotel_id=10)
+    b2 = _booking(id=1, hotel_id=20)
+    result = check_booking_references([b1, b2], [], customer_ids={1}, hotel_ids={10, 20}, run_id="run-1")
+    assert result.valid_bookings == []
+    assert _event_types(result.audit_events) == ["duplicate_booking_conflicting"]
+    assert result.audit_events[0]["action"] == "record_quarantine"
 
 
 def test_parse_error_on_date_field_is_invalid_date_format():

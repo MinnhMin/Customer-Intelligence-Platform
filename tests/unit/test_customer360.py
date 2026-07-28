@@ -109,6 +109,19 @@ def test_favorite_hotel_uses_completed_scope_only():
     assert result["favorite_hotel_id"] == 10
 
 
+def test_favorite_hotel_counts_distinct_booking_id_not_records():
+    # feature_dataset_contract.md section 3: favorite_hotel_id ranks by
+    # COUNT(DISTINCT booking.id) -- a repeated booking.id must not inflate a hotel's count.
+    bookings = [
+        _booking(id=1, status="completed", hotel_id=10),
+        _booking(id=1, status="completed", hotel_id=10),  # duplicate row, same booking.id
+        _booking(id=2, status="completed", hotel_id=5),
+        _booking(id=3, status="completed", hotel_id=5),
+    ]
+    result = compute_customer_metrics(1, bookings, [], {b.id: b for b in bookings}, date(2026, 7, 23))
+    assert result["favorite_hotel_id"] == 5
+
+
 def test_feature_dataset_maps_favorite_location():
     customer = _customer()
     hotel = Hotel.model_validate({
