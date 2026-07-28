@@ -5,7 +5,7 @@ from customer_intelligence.customer360.identity import resolve_identities
 from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.datasets.feature_dataset import build_feature_dataset
 from customer_intelligence.quality.audit import summarize_audit_events
-from customer_intelligence.quality.checks import check_booking_references
+from customer_intelligence.quality.checks import check_booking_references, check_transactions
 from customer_intelligence.storage.manifests import write_manifest
 from customer_intelligence.storage.snapshots import checksum_file, create_run_id, write_snapshot
 
@@ -24,26 +24,50 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
     bookings_snapshot = write_snapshot(raw_dir, run_id, "bookings", {"pages": client.raw_pages["/bookings"]})
 
     # Transaction ingestion, needed now that Business Metrics reference
-    # Transaction data (docs/sprint1/minh/total_revenue.md). Wiring
-    # transactions into the Feature Dataset itself is S1-DATA-04's job once
-    # S1-ANL-02 approves the formula; this only makes the raw data available.
+    # Transaction data (docs/sprint1/minh/total_revenue.md).
     transactions = list(client.transactions())
     transactions_snapshot = write_snapshot(raw_dir, run_id, "transactions", {"pages": client.raw_pages["/transactions"]})
 
     resolution = resolve_identities(source_customers, client.parse_errors["/customers"], run_id=run_id)
     customers = resolution.accepted_customers
+    accepted_customer_ids = {c.id for c in customers}
 
+    # Referential quality report (S1-DATA-03): flags both customer- and
+    # hotel-orphan bookings, but its `valid_bookings` is not used for metrics
+    # below -- feature_dataset_contract.md section 4 requires favorite_hotel_id
+    # to be kept even when the hotel_id doesn't map to a Hotel record.
     referential = check_booking_references(
         bookings, client.parse_errors["/bookings"],
-        customer_ids={c.id for c in customers}, hotel_ids={h.id for h in hotels},
+        customer_ids=accepted_customer_ids, hotel_ids={h.id for h in hotels},
         run_id=run_id,
     )
+
+    bookings_by_id = {b.id: b for b in bookings}
+    transaction_check = check_transactions(
+        transactions, client.parse_errors["/transactions"], bookings_by_id, as_of_date, run_id=run_id,
+    )
+    # Metric scope per feature_dataset_contract.md: only exclude bookings whose
+    # customer was rejected by identity resolution; keep hotel-orphan bookings
+    # so booking_count/favorite_hotel_id still reflect them.
+    metric_bookings = [b for b in bookings if b.customer_id in accepted_customer_ids]
+
+    feature_result = build_feature_dataset(
+        customers, hotels, metric_bookings, transaction_check.valid_transactions, bookings_by_id,
+        run_id=run_id, as_of_date=as_of_date,
+    )
+    output_run_dir = output_dir / run_id
+    customer_dataset_path = write_json_records(output_run_dir / "customer_dataset.json", resolution.profiles)
+    feature_dataset_path = write_json_records(output_run_dir / "customer_feature_dataset.json", feature_result.features)
 
     checksums = {
         "customers": checksum_file(customers_snapshot),
         "hotels": checksum_file(hotels_snapshot),
         "bookings": checksum_file(bookings_snapshot),
         "transactions": checksum_file(transactions_snapshot),
+        # Output checksums, not just raw input -- S1-DATA-04 acceptance
+        # criteria: "checksum đầu ra hoặc bằng chứng tương đương".
+        "customer_dataset": checksum_file(customer_dataset_path),
+        "customer_feature_dataset": checksum_file(feature_dataset_path),
     }
     # Raw counts as received from Team A (structurally valid + invalid) for
     # ingestion audit purposes -- distinct from the accepted/quarantined
@@ -65,31 +89,36 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
         fetched_at=dict(client.fetched_at),
         checksums=checksums,
     )
-    output_run_dir = output_dir / run_id
-    write_json_records(output_run_dir / "customer_dataset.json", resolution.profiles)
-    write_json_records(
-        output_run_dir / "customer_feature_dataset.json",
-        build_feature_dataset(customers, hotels, referential.valid_bookings, as_of_date),
-    )
+
     quarantined_customer_count = (
         len({c.id for c in source_customers}) - len(customers)
     ) + len(client.parse_errors["/customers"])
     # Includes both referentially-invalid bookings (excluded from `bookings`) and
     # structurally-invalid ones that never made it into `bookings` at all.
     quarantined_booking_count = (len(bookings) - len(referential.valid_bookings)) + len(client.parse_errors["/bookings"])
-    all_audit_events = resolution.audit_events + referential.audit_events
+    # Unlike customer/booking, most Transaction exclusions (pending/failed/refunded
+    # status, or past the as_of_date boundary) are routine scope exclusions, not
+    # Data Quality Issues -- only count the ones that actually got a DQ event.
+    quarantined_transaction_count = len([
+        e for e in transaction_check.audit_events if e["event_category"] == "data_quality_issue"
+    ])
+    all_audit_events = resolution.audit_events + referential.audit_events + transaction_check.audit_events + feature_result.audit_events
     write_json_records(report_dir / run_id / "data_quality_report.json", [{
         "run_id": run_id,
         "status": "TEMPLATE_INCOMPLETE",
+        "output_row_counts": {
+            "customer_dataset": len(resolution.profiles),
+            "customer_feature_dataset": len(feature_result.features),
+        },
         "quarantined_customer_count": quarantined_customer_count,
         "quarantined_booking_count": quarantined_booking_count,
+        "quarantined_transaction_count": quarantined_transaction_count,
         "audit_event_count": len(all_audit_events),
         # Count + example per issue type, per the S1-DATA-02/S1-DATA-03
         # acceptance criteria ("số lượng và ví dụ"); consumed as-is by S1-DATA-05.
         "issue_summary": summarize_audit_events(all_audit_events),
         "known_limitations": [
             "Cross-run stale_update detection is deferred (no persisted prior-run state yet).",
-            "Transaction records are ingested but not yet consumed by Customer Feature Dataset; that mapping belongs to S1-DATA-04 pending S1-ANL-02.",
             "This template report does not satisfy the Sprint 1 Definition of Done; S1-DATA-05 publishes the full report.",
         ],
     }])

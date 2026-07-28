@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 
 from .common import ApiEnvelope, ContractModel
@@ -19,7 +20,7 @@ class Booking(ContractModel):
     booking_date: date
     check_in: date
     check_out: date
-    total_amount: float
+    total_amount: Decimal
     currency: str
     status: BookingStatus
     created_at: datetime

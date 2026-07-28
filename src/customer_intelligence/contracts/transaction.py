@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 
 from .common import ApiEnvelope, ContractModel
@@ -15,7 +16,7 @@ class Transaction(ContractModel):
     id: int
     booking_id: int
     payment_method: str
-    amount: float
+    amount: Decimal
     currency: str
     status: TransactionStatus
     provider_ref: str | None

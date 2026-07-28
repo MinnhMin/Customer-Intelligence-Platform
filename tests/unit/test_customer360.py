@@ -1,12 +1,45 @@
 from datetime import date
+from decimal import Decimal
 
 from customer_intelligence.contracts.booking import Booking
 from customer_intelligence.contracts.customer import Customer
+from customer_intelligence.contracts.hotel import Hotel
+from customer_intelligence.contracts.transaction import Transaction
 from customer_intelligence.customer360.metrics import compute_customer_metrics
 from customer_intelligence.customer360.normalization import normalize_customer
-from customer_intelligence.contracts.hotel import Hotel
 from customer_intelligence.datasets.customer_dataset import build_customer_dataset
 from customer_intelligence.datasets.feature_dataset import build_feature_dataset
+
+
+def _customer(**overrides) -> Customer:
+    base = {
+        "id": 1, "full_name": "A", "email": "a@example.com", "phone": "123456789",
+        "gender": "male", "date_of_birth": "1990-01-01", "nationality": "Vietnamese",
+        "created_at": "2026-07-23T09:00:00Z", "updated_at": "2026-07-23T09:00:00Z",
+    }
+    base.update(overrides)
+    return Customer.model_validate(base)
+
+
+def _booking(**overrides) -> Booking:
+    base = {
+        "id": 1, "customer_id": 1, "hotel_id": 10, "promotion_id": None,
+        "booking_date": "2026-06-01", "check_in": "2026-07-01", "check_out": "2026-07-03",
+        "total_amount": "100.00", "currency": "USD", "status": "completed",
+        "created_at": "2026-06-01T00:00:00Z", "updated_at": "2026-06-01T00:00:00Z",
+    }
+    base.update(overrides)
+    return Booking.model_validate(base)
+
+
+def _transaction(**overrides) -> Transaction:
+    base = {
+        "id": 1, "booking_id": 1, "payment_method": "credit_card", "amount": "100.00",
+        "currency": "USD", "status": "paid", "provider_ref": None,
+        "created_at": "2026-06-01T00:00:00Z", "updated_at": "2026-06-01T00:00:00Z",
+    }
+    base.update(overrides)
+    return Transaction.model_validate(base)
 
 
 def test_normalization_is_explicit_and_deterministic():
@@ -21,28 +54,85 @@ def test_normalization_is_explicit_and_deterministic():
     assert normalized.phone == "0987654321"
 
 
-def test_metrics_use_completed_revenue_and_ignore_cancelled_booking():
-    customer = Customer.model_validate({
-        "id": 1, "full_name": "A", "email": "a@example.com", "phone": "123456789",
-        "gender": "male", "date_of_birth": "1990-01-01", "nationality": "Vietnamese",
-        "created_at": "2026-07-23T09:00:00Z", "updated_at": "2026-07-23T09:00:00Z",
-    })
+def test_booking_count_uses_booking_date_and_confirmed_completed_only():
+    # docs/sprint1/minh/total_booking.md: booking_date <= as_of_date, status in {confirmed, completed}.
     bookings = [
-        Booking.model_validate({"id": 1, "customer_id": 1, "hotel_id": 10, "promotion_id": None, "booking_date": "2026-06-01", "check_in": "2026-07-01", "check_out": "2026-07-03", "total_amount": 100, "currency": "USD", "status": "completed", "created_at": "2026-06-01T00:00:00Z", "updated_at": "2026-06-01T00:00:00Z"}),
-        Booking.model_validate({"id": 2, "customer_id": 1, "hotel_id": 10, "promotion_id": None, "booking_date": "2026-06-02", "check_in": "2026-07-04", "check_out": "2026-07-05", "total_amount": 200, "currency": "USD", "status": "cancelled", "created_at": "2026-06-02T00:00:00Z", "updated_at": "2026-06-02T00:00:00Z"}),
+        # check_in is after as_of_date, but booking_date is not -- must still count (booking_date is the scope field, not check_in).
+        _booking(id=1, status="completed", booking_date="2026-06-10", check_in="2026-08-01"),
+        _booking(id=2, status="confirmed", booking_date="2026-07-20"),
+        _booking(id=3, status="cancelled", booking_date="2026-06-15"),
+        _booking(id=4, status="pending", booking_date="2026-07-05"),
     ]
-    result = compute_customer_metrics(customer.id, bookings, date(2026, 7, 23))
-    assert result["booking_count"] == 1
-    assert result["total_revenue"] == 100
+    result = compute_customer_metrics(1, bookings, [], {b.id: b for b in bookings}, date(2026, 7, 23))
+    assert result["booking_count"] == 2
+    assert result["first_booking_date"] == date(2026, 6, 10)
+    assert result["last_booking_date"] == date(2026, 7, 20)
+    assert result["days_since_last_booking"] == 3
+
+
+def test_total_revenue_comes_from_paid_transactions_not_booking_total_amount():
+    booking = _booking(id=1, status="completed", total_amount="999.00")
+    transaction = _transaction(id=1, booking_id=1, amount="120.00", status="paid")
+    result = compute_customer_metrics(1, [booking], [transaction], {booking.id: booking}, date(2026, 7, 23))
+    assert result["total_revenue"] == Decimal("120.00")
+    assert result["avg_spending"] == Decimal("120.00")
+
+
+def test_avg_spending_uses_distinct_booking_ids_with_paid_transaction():
+    b1 = _booking(id=1, status="completed")
+    b2 = _booking(id=2, status="completed")
+    t1 = _transaction(id=1, booking_id=1, amount="100.00")
+    t2 = _transaction(id=2, booking_id=1, amount="50.00")
+    t3 = _transaction(id=3, booking_id=2, amount="150.00")
+    bookings_by_id = {1: b1, 2: b2}
+    result = compute_customer_metrics(1, [b1, b2], [t1, t2, t3], bookings_by_id, date(2026, 7, 23))
+    assert result["total_revenue"] == Decimal("300.00")
+    assert result["avg_spending"] == Decimal("150.00")
+
+
+def test_no_valid_transactions_gives_zero_revenue_and_null_avg_spending():
+    booking = _booking(id=1, status="completed")
+    result = compute_customer_metrics(1, [booking], [], {1: booking}, date(2026, 7, 23))
+    assert result["total_revenue"] == Decimal("0")
+    assert result["avg_spending"] is None
+
+
+def test_favorite_hotel_uses_completed_scope_only():
+    bookings = [
+        _booking(id=1, status="completed", hotel_id=10),
+        _booking(id=2, status="completed", hotel_id=10),
+        _booking(id=3, status="confirmed", hotel_id=5),
+        _booking(id=4, status="confirmed", hotel_id=5),
+        _booking(id=5, status="confirmed", hotel_id=5),
+    ]
+    result = compute_customer_metrics(1, bookings, [], {b.id: b for b in bookings}, date(2026, 7, 23))
     assert result["favorite_hotel_id"] == 10
 
 
 def test_feature_dataset_maps_favorite_location():
-    customer = Customer.model_validate({"id": 1, "full_name": "A", "email": "a@example.com", "phone": "123456789", "gender": "male", "date_of_birth": "1990-01-01", "nationality": "Vietnamese", "created_at": "2026-07-23T09:00:00Z", "updated_at": "2026-07-23T09:00:00Z"})
-    hotel = Hotel.model_validate({"id": 10, "name": "Hotel", "address": "Address", "city": "Đà Nẵng", "country": "Vietnam", "star_rating": 4, "description": "Description", "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z"})
-    booking = Booking.model_validate({"id": 1, "customer_id": 1, "hotel_id": 10, "promotion_id": None, "booking_date": "2026-06-01", "check_in": "2026-07-01", "check_out": "2026-07-03", "total_amount": 100, "currency": "USD", "status": "completed", "created_at": "2026-06-01T00:00:00Z", "updated_at": "2026-06-01T00:00:00Z"})
-    result = build_feature_dataset([customer], [hotel], [booking], date(2026, 7, 23))
-    assert result[0]["favorite_location"] == "Đà Nẵng"
+    customer = _customer()
+    hotel = Hotel.model_validate({
+        "id": 10, "name": "Hotel", "address": "Address", "city": "Đà Nẵng", "country": "Vietnam",
+        "star_rating": 4, "description": "Description",
+        "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
+    })
+    booking = _booking()
+    result = build_feature_dataset(
+        [customer], [hotel], [booking], [], {booking.id: booking}, run_id="run-1", as_of_date=date(2026, 7, 23),
+    )
+    assert result.features[0]["favorite_location"] == "Đà Nẵng"
+    assert result.audit_events == []
+
+
+def test_favorite_hotel_kept_when_hotel_missing_and_location_nulled():
+    customer = _customer()
+    booking = _booking(hotel_id=9999)
+    result = build_feature_dataset(
+        [customer], [], [booking], [], {booking.id: booking}, run_id="run-1", as_of_date=date(2026, 7, 23),
+    )
+    assert result.features[0]["favorite_hotel_id"] == 9999
+    assert result.features[0]["favorite_location"] is None
+    assert result.audit_events[0]["event_type"] == "favorite_hotel_unmapped"
 
 
 def test_customer_dataset_maps_profile_fields_from_source():
@@ -68,26 +158,22 @@ def test_customer_dataset_maps_profile_fields_from_source():
 
 
 def test_customer_without_bookings_has_profile_and_empty_feature_metrics():
-    customer = Customer.model_validate({
-        "id": 1, "full_name": "A", "email": "a@example.com", "phone": "123456789",
-        "gender": "male", "date_of_birth": "1990-01-01", "nationality": "Vietnamese",
-        "created_at": "2026-07-23T09:00:00Z", "updated_at": "2026-07-23T09:00:00Z",
-    })
+    customer = _customer()
 
     profile = build_customer_dataset([customer])
-    features = build_feature_dataset([customer], [], [], date(2026, 7, 23))
+    result = build_feature_dataset([customer], [], [], [], {}, run_id="run-1", as_of_date=date(2026, 7, 23))
 
     assert profile[0]["customer_id"] == 1
-    assert features == [{
+    assert result.features == [{
         "customer_id": 1,
         "booking_count": 0,
-        "total_revenue": 0,
+        "total_revenue": Decimal("0"),
         "avg_spending": None,
         "first_booking_date": None,
         "last_booking_date": None,
         "days_since_last_booking": None,
         "favorite_hotel_id": None,
         "as_of_date": date(2026, 7, 23),
-        "data_version": "sprint1-draft-v0.1",
+        "data_version": "sprint1",
         "favorite_location": None,
     }]
