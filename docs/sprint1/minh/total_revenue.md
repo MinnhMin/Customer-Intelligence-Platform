@@ -53,7 +53,7 @@ Với contract hiện tại, `refunded` là trạng thái giao dịch và không
 
 ## Currency
 
-Sprint 1 chỉ nhận `USD`; không quy đổi sang VND và không dùng exchange rate. Transaction khác `USD` không cộng vào revenue và phải được ghi Data Quality Report.
+Sprint 1 chỉ nhận `USD`; không quy đổi sang VND và không dùng exchange rate. Transaction khác `USD` không cộng vào revenue và phải được ghi nhận Data Quality Issue. <!-- [Review Vương] thống nhất thuật ngữ: từng lỗi = Data Quality Issue -->
 
 ## Giá trị bất thường
 
@@ -90,7 +90,7 @@ Nếu không có booking nào có Transaction `paid` hợp lệ, `avg_spending =
 ## Tiêu chí nghiệm thu
 
 - [x] Revenue lấy từ Transaction `paid`.
-- [x] Transaction phải trỏ tới Booking tồn tại, không `cancelled`; orphan/hủy ghi Data Quality Report.
+- [x] Transaction phải trỏ tới Booking tồn tại, không `cancelled`; orphan/hủy ghi nhận Data Quality Issue.
 - [x] Có filter thời gian theo biên UTC (`created_at < 00:00:00 UTC` ngày kế tiếp `as_of_date`).
 - [x] Chỉ nhận USD, không quy đổi tiền tệ.
 - [x] Có quy tắc cho `pending`, `failed`, `refunded`.

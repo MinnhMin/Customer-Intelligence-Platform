@@ -62,7 +62,7 @@ favorite_location
 
 ## 3. Quyết định đã chốt
 
-<!-- [Review Vương] bổ sung quyết định #7 (referential), #8 (mốc UTC), #9 (mẫu số avg_spending) -->
+<!-- [Review Vương] bổ sung quyết định #7 (referential), #8 (mốc UTC), #9 (mẫu số avg_spending); row #7 bỏ shorthand "ghi DQ" để biz_def thuần business rule -->
 
 | # | Quyết định | Kết quả |
 |---:|---|---|
@@ -72,7 +72,7 @@ favorite_location
 | 4 | First/Last date | Dùng `booking_date` |
 | 5 | Favorite Hotel | Chỉ Booking `completed`, xếp theo count, hòa chọn `MIN(hotel_id)` |
 | 6 | Loyalty | Hoãn sang Sprint 2; không đặt threshold Sprint 1 |
-| 7 | Transaction hợp lệ | Phải trỏ tới Booking tồn tại, không `cancelled`; orphan/hủy → loại revenue + ghi DQ |
+| 7 | Transaction hợp lệ | Phải trỏ tới Booking tồn tại, không `cancelled`; orphan/hủy → loại khỏi revenue |
 | 8 | Mốc thời gian revenue | `created_at < 00:00:00 UTC` ngày kế tiếp `as_of_date` (biên UTC) |
 | 9 | Mẫu số `avg_spending` | Chỉ Booking `completed` có ≥1 Transaction `paid` hợp lệ |
 
