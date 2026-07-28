@@ -6,6 +6,7 @@ from customer_intelligence.contracts.booking import Booking, BookingStatus
 from customer_intelligence.contracts.transaction import Transaction, TransactionStatus
 from customer_intelligence.quality.audit import build_audit_event
 
+_VIETNAM_TZ = timezone(timedelta(hours=7))
 _DATE_FIELDS = {"booking_date", "check_in", "check_out"}
 
 
@@ -114,7 +115,7 @@ class TransactionCheckResult:
 
 
 def _next_day_utc_boundary(as_of_date: date) -> datetime:
-    return datetime.combine(as_of_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+    return datetime.combine(as_of_date + timedelta(days=1), datetime.min.time(), tzinfo=_VIETNAM_TZ)
 
 
 def _contribution(t: Transaction) -> tuple:
@@ -171,6 +172,15 @@ def check_transactions(
     boundary = _next_day_utc_boundary(as_of_date)
     valid_transactions: list[Transaction] = []
     for transaction in candidates:
+        if transaction.created_at.tzinfo is None or transaction.created_at.utcoffset() is None:
+            events.append(build_audit_event(
+                run_id=run_id, source_endpoint="/transactions", source_record_id=transaction.id,
+                event_type="invalid_timezone", event_category="data_quality_issue", field_name="created_at",
+                raw_value=transaction.created_at.isoformat(), action="record_quarantine",
+                reason="Transaction created_at must include a timezone offset.",
+            ))
+            quarantined_row_count += 1
+            continue
         if transaction.created_at >= boundary:
             # Outside the as_of_date snapshot boundary; not a Data Quality Issue.
             continue

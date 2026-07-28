@@ -3,6 +3,7 @@ from datetime import date
 from pathlib import Path
 
 import httpx
+import pytest
 
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.pipelines.sprint1 import run_sprint1
@@ -15,6 +16,17 @@ def fixture_transport(request: httpx.Request) -> httpx.Response:
     name = request.url.path.rsplit("/", 1)[-1] + ".json"
     payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / name).read_text(encoding="utf-8"))
     return httpx.Response(200, json=payload, request=request)
+
+
+def _transport_with_transaction_created_at(created_at: str):
+    def transport(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1] + ".json"
+        payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / name).read_text(encoding="utf-8"))
+        if name == "transactions.json":
+            payload["data"][0]["created_at"] = created_at
+        return httpx.Response(200, json=payload, request=request)
+
+    return transport
 
 
 def test_sprint1_pipeline_writes_snapshots_and_datasets(tmp_path):
@@ -33,6 +45,25 @@ def test_sprint1_pipeline_writes_snapshots_and_datasets(tmp_path):
     assert (tmp_path / "reports" / result["run_id"] / "data_quality_report.json").exists()
     raw = json.loads((tmp_path / "raw" / result["run_id"] / "customers.json").read_text(encoding="utf-8"))
     assert raw["pages"][0]["success"] is True
+
+
+@pytest.mark.parametrize(
+    ("created_at", "expected_revenue"),
+    [("2026-07-23T16:59:59Z", "120.00"), ("2026-07-23T17:00:00Z", "0")],
+)
+def test_pipeline_uses_vietnam_midnight_for_transaction_cutoff(tmp_path, created_at, expected_revenue):
+    transport = httpx.MockTransport(_transport_with_transaction_created_at(created_at))
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    run_id = result["run_id"]
+    features = json.loads((tmp_path / "output" / run_id / "customer_feature_dataset.json").read_text(encoding="utf-8"))
+    customer_1 = next(feature for feature in features if feature["customer_id"] == 1)
+    report = json.loads((tmp_path / "reports" / run_id / "data_quality_report.json").read_text(encoding="utf-8"))[0]
+    assert customer_1["total_revenue"] == expected_revenue
+    assert report["quarantined_transaction_count"] == 0
+    assert "created_at_after_as_of_date" not in report["issue_summary"]
 
 
 def test_sprint1_pipeline_is_reproducible_for_same_input(tmp_path):
@@ -128,6 +159,12 @@ def _transport_with_hotel_orphan_booking(request: httpx.Request) -> httpx.Respon
             "status": "completed", "currency": "USD", "total_amount": "50.00",
             "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
         })
+    if name == "transactions.json":
+        payload["data"].append({
+            "id": 999, "booking_id": 999, "payment_method": "credit_card", "amount": "50.00",
+            "currency": "USD", "status": "paid", "provider_ref": None,
+            "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
+        })
     return httpx.Response(200, json=payload, request=request)
 
 
@@ -144,6 +181,7 @@ def test_hotel_orphan_booking_is_kept_for_metrics_with_null_location_and_not_qua
     # the favorite hotel, with only favorite_location nulled.
     assert customer_1["favorite_hotel_id"] == 99999
     assert customer_1["favorite_location"] is None
+    assert customer_1["total_revenue"] == "170.00"
 
     report = json.loads((tmp_path / "reports" / run_id / "data_quality_report.json").read_text(encoding="utf-8"))[0]
     assert report["referential_consistency"]["booking_to_hotel"] == {
@@ -151,3 +189,65 @@ def test_hotel_orphan_booking_is_kept_for_metrics_with_null_location_and_not_qua
     }
     # The orphan-hotel booking is retained for metrics, not quarantined.
     assert report["quarantined_booking_count"] == 0
+    assert report["quarantined_transaction_count"] == 0
+
+
+def _transport_with_customer_orphan_booking_and_transaction(request: httpx.Request) -> httpx.Response:
+    name = request.url.path.rsplit("/", 1)[-1] + ".json"
+    payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / name).read_text(encoding="utf-8"))
+    if name == "bookings.json":
+        payload["data"].append({
+            "id": 998, "customer_id": 99999, "hotel_id": 1, "promotion_id": None,
+            "booking_date": "2026-07-01", "check_in": "2026-07-10", "check_out": "2026-07-12",
+            "status": "completed", "currency": "USD", "total_amount": "50.00",
+            "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
+        })
+    if name == "transactions.json":
+        payload["data"].append({
+            "id": 998, "booking_id": 998, "payment_method": "credit_card", "amount": "50.00",
+            "currency": "USD", "status": "paid", "provider_ref": None,
+            "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
+        })
+    return httpx.Response(200, json=payload, request=request)
+
+
+def test_customer_orphan_booking_cannot_validate_its_transaction(tmp_path):
+    transport = httpx.MockTransport(_transport_with_customer_orphan_booking_and_transaction)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    report = json.loads((tmp_path / "reports" / result["run_id"] / "data_quality_report.json").read_text(encoding="utf-8"))[0]
+    assert report["quarantined_booking_count"] == 1
+    assert report["quarantined_transaction_count"] == 1
+    assert "orphan_booking_customer" in report["issue_summary"]
+    assert "orphan_transaction_booking" in report["issue_summary"]
+
+
+def _transport_with_conflicting_duplicate_booking(request: httpx.Request) -> httpx.Response:
+    name = request.url.path.rsplit("/", 1)[-1] + ".json"
+    payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / name).read_text(encoding="utf-8"))
+    if name == "bookings.json":
+        duplicate = dict(next(booking for booking in payload["data"] if booking["id"] == 2))
+        duplicate["customer_id"] = 1
+        payload["data"].append(duplicate)
+    return httpx.Response(200, json=payload, request=request)
+
+
+def test_conflicting_duplicate_booking_cannot_contribute_transaction_revenue(tmp_path):
+    transport = httpx.MockTransport(_transport_with_conflicting_duplicate_booking)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    run_id = result["run_id"]
+    features = json.loads((tmp_path / "output" / run_id / "customer_feature_dataset.json").read_text(encoding="utf-8"))
+    customer_1 = next(feature for feature in features if feature["customer_id"] == 1)
+    customer_2 = next(feature for feature in features if feature["customer_id"] == 2)
+    assert customer_1["total_revenue"] == "120.00"
+    assert customer_2["total_revenue"] == "0"
+
+    report = json.loads((tmp_path / "reports" / run_id / "data_quality_report.json").read_text(encoding="utf-8"))[0]
+    assert report["quarantined_booking_count"] == 2
+    assert "duplicate_booking_conflicting" in report["issue_summary"]
+    assert "orphan_transaction_booking" in report["issue_summary"]

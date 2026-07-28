@@ -42,6 +42,16 @@ def build_feature_dataset(
             ))
             metrics["favorite_location"] = None
         else:
-            metrics["favorite_location"] = hotel_cities.get(favorite_hotel_id)
+            city = hotel_cities.get(favorite_hotel_id)
+            if city is not None and not city.strip():
+                events.append(build_audit_event(
+                    run_id=run_id, customer_id=customer.id, source_endpoint="/hotels",
+                    source_record_id=favorite_hotel_id, event_type="empty_hotel_city",
+                    event_category="data_quality_issue", field_name="city", raw_value=city,
+                    action="null_favorite_location", reason="Favorite hotel's city is empty after trimming.",
+                ))
+                metrics["favorite_location"] = None
+            else:
+                metrics["favorite_location"] = city.strip() if city is not None else None
         result.append(metrics)
     return FeatureDatasetResult(features=result, audit_events=events)

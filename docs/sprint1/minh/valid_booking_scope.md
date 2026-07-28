@@ -37,18 +37,19 @@ Phạm vi này dùng cho `favorite_hotel_id`. Booking `completed` phản ánh n�
 
 ```text
 status = paid
-AND created_at < 00:00:00 UTC ngày kế tiếp as_of_date
+AND created_at < 00:00:00 UTC+07:00 ngày kế tiếp as_of_date
 AND currency = "USD"
 AND booking_id trỏ tới Booking tồn tại, không ở trạng thái cancelled
 ```
 
-Phạm vi này dùng cho `total_revenue` và `avg_spending`. Phạm vi chỉ áp dụng trên Transaction đã vượt qua validation `amount`: `amount` phải parse được thành `Decimal` và không âm; `amount = 0` hợp lệ. Transaction không đạt validation bị loại khỏi metric và ghi nhận Data Quality Issue.
+Phạm vi này dùng cho `total_revenue` và `avg_spending`. Phạm vi chỉ áp dụng trên Transaction đã vượt qua validation: `amount` phải parse được thành `Decimal` và không âm; `amount = 0` hợp lệ; `created_at` phải có timezone offset. Transaction không đạt validation bị loại khỏi metric và ghi nhận Data Quality Issue.
 
 - `pending`, `failed` và `refunded` không được cộng.
 - Transaction gắn với Booking qua `booking_id`, sau đó gắn với Customer qua `Booking.customer_id`.
 - Transaction orphan (`booking_id` không map được Booking) hoặc có Booking cha `cancelled`: không tính revenue và phải ghi nhận Data Quality Issue.
 - Trong cùng một input snapshot, `transaction.id` trùng có cùng đóng góp metric chỉ tính một lần; nếu đóng góp metric xung đột thì cách ly toàn bộ ID. Cả hai trường hợp đều ghi nhận Data Quality Issue và không tự chọn record theo `updated_at`.
-- Mốc thời gian dùng biên UTC: chỉ nhận Transaction có `created_at` trước `00:00:00 UTC` của ngày kế tiếp `as_of_date`.
+- `as_of_date` là ngày Việt Nam; chỉ nhận Transaction có `created_at` trước `00:00:00 UTC+07:00` của ngày kế tiếp `as_of_date`.
+- Ví dụ `as_of_date = 2026-07-23`: cutoff là `2026-07-24T00:00:00+07:00 = 2026-07-23T17:00:00Z`.
 - Với contract hiện tại, `refunded` là trạng thái giao dịch và không cộng âm; không tự suy diễn lịch sử `paid` nếu API không trả event tương ứng.
 - Currency khác `USD` bị loại khỏi metric và ghi nhận Data Quality Issue.
 

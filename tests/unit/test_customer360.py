@@ -125,7 +125,7 @@ def test_favorite_hotel_counts_distinct_booking_id_not_records():
 def test_feature_dataset_maps_favorite_location():
     customer = _customer()
     hotel = Hotel.model_validate({
-        "id": 10, "name": "Hotel", "address": "Address", "city": "Đà Nẵng", "country": "Vietnam",
+        "id": 10, "name": "Hotel", "address": "Address", "city": "  Đà Nẵng  ", "country": "Vietnam",
         "star_rating": 4, "description": "Description",
         "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
     })
@@ -135,6 +135,24 @@ def test_feature_dataset_maps_favorite_location():
     )
     assert result.features[0]["favorite_location"] == "Đà Nẵng"
     assert result.audit_events == []
+
+
+def test_feature_dataset_nulls_empty_hotel_city_and_records_issue():
+    customer = _customer()
+    hotel = Hotel.model_validate({
+        "id": 10, "name": "Hotel", "address": "Address", "city": "   ", "country": "Vietnam",
+        "star_rating": 4, "description": "Description",
+        "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
+    })
+    booking = _booking()
+    result = build_feature_dataset(
+        [customer], [hotel], [booking], [], {booking.id: booking}, run_id="run-1", as_of_date=date(2026, 7, 23),
+    )
+    assert result.features[0]["favorite_hotel_id"] == 10
+    assert result.features[0]["favorite_location"] is None
+    assert result.audit_events[0]["event_type"] == "empty_hotel_city"
+    assert result.audit_events[0]["event_category"] == "data_quality_issue"
+    assert result.audit_events[0]["action"] == "null_favorite_location"
 
 
 def test_favorite_hotel_kept_when_hotel_missing_and_location_nulled():

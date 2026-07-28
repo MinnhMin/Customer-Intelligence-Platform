@@ -45,7 +45,7 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
         run_id=run_id,
     )
 
-    bookings_by_id = {b.id: b for b in bookings}
+    bookings_by_id = {b.id: b for b in referential.valid_bookings}
     transaction_check = check_transactions(
         transactions, client.parse_errors["/transactions"], bookings_by_id, as_of_date, run_id=run_id,
     )
