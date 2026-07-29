@@ -30,11 +30,11 @@ hoặc bằng chứng tự động: `tests/integration/test_sprint1_pipeline.py:
 | `output_row_counts` | object | Số dòng thực tế trong `customer_dataset.json` và `customer_feature_dataset.json`. |
 | `quarantined_customer_count` | integer | Customer bị loại (cấu trúc lỗi hoặc bị `S1-DATA-02` quarantine). |
 | `quarantined_booking_count` | integer | Booking bị loại (cấu trúc lỗi hoặc bị `S1-DATA-03` quarantine). |
-| `quarantined_transaction_count` | integer | Transaction bị gắn Data Quality Issue thật (không tính loại êm vì ngoài phạm vi nghiệp vụ — xem mục 4). |
+| `quarantined_transaction_count` | integer | Số raw Transaction rows thực tế bị loại do Data Quality Issue; không phải số audit event (không tính loại êm ngoài phạm vi nghiệp vụ — xem mục 4). |
 | `affected_customer_count` | integer | Số customer **riêng biệt** bị ảnh hưởng bởi booking mồ côi (không phải số booking). |
 | `audit_event_count` | integer | Tổng audit event tích lũy từ `S1-DATA-02`/`S1-DATA-03`/`S1-DATA-04`. |
 | `issue_summary` | object | Count + tối đa 3 ví dụ chi tiết theo từng `event_type` — xem mục 3 để map sang Data Quality Checklist. |
-| `referential_consistency` | object | Xác nhận đã kiểm tra tham chiếu Customer↔Booking↔Hotel↔Transaction, kèm hàm thực hiện kiểm tra. |
+| `referential_consistency` | object | Kết quả kiểm tra từng quan hệ Customer↔Booking↔Hotel↔Transaction, gồm `checked`, `consistent` và `issue_count`. |
 | `cancelled_booking_handling` | object | Số booking `cancelled` + xác nhận cách xử lý khớp Business Definition đã duyệt. |
 | `reproducibility_evidence` | object | Trỏ tới checksum trong `manifest.json` cùng `run_id` và test tự động chứng minh tái lập. |
 | `known_limitations` | array | Giới hạn đã biết — hiện tại chỉ còn: cross-run `stale_update` detection hoãn lại vì pipeline chưa persist state giữa các lần chạy (`docs/sprint1/vuong020304/identity_business_rules.md` mục 5). |
@@ -49,10 +49,11 @@ hoặc bằng chứng tự động: `tests/integration/test_sprint1_pipeline.py:
 | 4 | Null theo field, phân biệt bắt buộc-thiếu vs tùy chọn-chấp-nhận | `null_gender`, `null_birthday`, `null_nationality` (`audit`, chấp nhận) vs `missing_customer_id`, `invalid_structure` (`data_quality_issue`, lỗi) | `S1-DATA-02` |
 | 5 | Booking mồ côi — booking và customer bị ảnh hưởng | `orphan_booking_customer`, `orphan_booking_hotel` (+ field `affected_customer_count` ở gốc report) | `S1-DATA-03` |
 | — | Ngày sai định dạng / cấu trúc booking lỗi | `invalid_date_format`, `invalid_structure` | `S1-DATA-03` |
+| — | Booking trùng ID — deduplicate hoặc quarantine nhóm xung đột | `duplicate_booking_same_contribution`, `duplicate_booking_conflicting` | `S1-DATA-03` |
 | 6 | Tính nhất quán tham chiếu Customer-Booking-Hotel được xác nhận | field `referential_consistency` ở gốc report | `S1-DATA-03`/`S1-DATA-04` |
 | 7 | Cách xử lý booking hủy được kiểm tra theo metric đã duyệt | field `cancelled_booking_handling` ở gốc report | `S1-DATA-04` |
-| — | Transaction lỗi (revenue) | `invalid_amount`, `non_usd_currency`, `orphan_transaction_booking`, `cancelled_parent_booking`, `duplicate_transaction_same_contribution`, `duplicate_transaction_conflicting` | `S1-DATA-04` |
-| — | Favorite hotel không map được Hotel | `favorite_hotel_unmapped` | `S1-DATA-04` |
+| — | Transaction lỗi (revenue) | `invalid_amount`, `invalid_timezone`, `non_usd_currency`, `orphan_transaction_booking`, `cancelled_parent_booking`, `duplicate_transaction_same_contribution`, `duplicate_transaction_conflicting` | `S1-DATA-04` |
+| — | Favorite location không xác định được | `favorite_hotel_unmapped`, `empty_hotel_city` | `S1-DATA-04` |
 | 8 | Số dòng sinh/loại + bằng chứng tái lập | `output_row_counts`, `quarantined_*_count`, field `reproducibility_evidence` | Toàn pipeline |
 | 9 | Mọi nhóm vấn đề truy vết được tới report | `issue_summary` gộp cả 4 nguồn (`S1-DATA-02/03/04` + feature dataset) | Toàn pipeline |
 
@@ -64,7 +65,7 @@ Một số trường hợp bị loại khỏi dataset nhưng **không** phải l
 |---|---|
 | Booking `pending`/`cancelled` | Ngoài Booking Count Scope theo thiết kế (`docs/sprint1/minh/valid_booking_scope.md`) |
 | Transaction `pending`/`failed`/`refunded` | Ngoài Paid Transaction Scope theo thiết kế |
-| Transaction `created_at` sau mốc UTC `as_of_date` | Ngoài snapshot hiện tại, không phải lỗi (`docs/sprint1/minh/total_revenue.md`) |
+| Transaction `created_at` từ `00:00:00 UTC+07:00` ngày kế tiếp `as_of_date` | Ngoài snapshot hiện tại theo ngày Việt Nam, không phải lỗi (`docs/sprint1/minh/total_revenue.md`) |
 
 ## 5. Bản mẫu 1 — dữ liệu sạch (`team-b-api-contract/mock-data/`, `as_of_date=2026-07-23`)
 
@@ -89,9 +90,9 @@ Một số trường hợp bị loại khỏi dataset nhưng **không** phải l
     }
   },
   "referential_consistency": {
-    "customer_to_booking": "confirmed via check_booking_references()",
-    "booking_to_hotel": "confirmed via check_booking_references()",
-    "transaction_to_booking": "confirmed via check_transactions()"
+    "customer_to_booking": { "checked": true, "consistent": true, "issue_count": 0 },
+    "booking_to_hotel": { "checked": true, "consistent": true, "issue_count": 0 },
+    "transaction_to_booking": { "checked": true, "consistent": true, "issue_count": 0 }
   },
   "cancelled_booking_handling": {
     "cancelled_booking_count": 1,
@@ -118,7 +119,7 @@ Tiêm thêm vào mock-data: 1 customer email sai, 1 booking trỏ hotel không t
   "total_input_counts": { "customers": 6, "hotels": 3, "bookings": 6, "transactions": 6 },
   "output_row_counts": { "customer_dataset": 6, "customer_feature_dataset": 6 },
   "quarantined_customer_count": 0,
-  "quarantined_booking_count": 2,
+  "quarantined_booking_count": 1,
   "quarantined_transaction_count": 3,
   "affected_customer_count": 2,
   "audit_event_count": 8,
@@ -136,7 +137,7 @@ Tiêm thêm vào mock-data: 1 customer email sai, 1 booking trỏ hotel không t
       "count": 1,
       "examples": [{
         "source_record_id": 901, "customer_id": 1, "field": "hotel_id", "raw_value": 9999,
-        "action": "record_quarantine", "reason": "Booking references a hotel_id with no matching Hotel record."
+        "action": "retain_for_metrics_null_location", "reason": "Booking references a hotel_id with no matching Hotel record."
       }]
     },
     "orphan_booking_customer": {
@@ -176,9 +177,9 @@ Tiêm thêm vào mock-data: 1 customer email sai, 1 booking trỏ hotel không t
     }
   },
   "referential_consistency": {
-    "customer_to_booking": "confirmed via check_booking_references()",
-    "booking_to_hotel": "confirmed via check_booking_references()",
-    "transaction_to_booking": "confirmed via check_transactions()"
+    "customer_to_booking": { "checked": true, "consistent": false, "issue_count": 1 },
+    "booking_to_hotel": { "checked": true, "consistent": false, "issue_count": 1 },
+    "transaction_to_booking": { "checked": true, "consistent": false, "issue_count": 1 }
   },
   "cancelled_booking_handling": {
     "cancelled_booking_count": 1,
@@ -192,7 +193,7 @@ Tiêm thêm vào mock-data: 1 customer email sai, 1 booking trỏ hotel không t
 }
 ```
 
-`affected_customer_count=2` (customer `1` bị ảnh hưởng bởi booking hotel mồ côi, customer `9999` từ booking customer mồ côi) trong khi `quarantined_booking_count=2` — đúng minh họa mục 5 checklist: đếm **cả hai chiều** booking và customer, không trộn lẫn một con số.
+`affected_customer_count=2` (customer `1` bị ảnh hưởng bởi booking hotel mồ côi, customer `9999` từ booking customer mồ côi) trong khi `quarantined_booking_count=1`: booking trỏ customer không tồn tại bị quarantine; booking trỏ hotel không tồn tại được giữ cho metrics và chỉ null `favorite_location`.
 
 ## 7. Tiêu chí nghiệm thu
 

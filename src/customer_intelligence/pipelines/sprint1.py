@@ -34,23 +34,25 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
     accepted_customer_ids = {c.id for c in customers}
 
     # Referential quality report (S1-DATA-03): flags both customer- and
-    # hotel-orphan bookings, but its `valid_bookings` is not used for metrics
-    # below -- feature_dataset_contract.md section 4 requires favorite_hotel_id
-    # to be kept even when the hotel_id doesn't map to a Hotel record.
+    # hotel-orphan bookings, deduplicates repeated booking.id, and quarantines
+    # customer-orphan/conflicting-duplicate rows. Hotel-orphan bookings are
+    # kept in `valid_bookings` -- feature_dataset_contract.md section 4
+    # requires favorite_hotel_id to be kept even when the hotel_id doesn't
+    # map to a Hotel record (only favorite_location is nulled downstream).
     referential = check_booking_references(
         bookings, client.parse_errors["/bookings"],
         customer_ids=accepted_customer_ids, hotel_ids={h.id for h in hotels},
         run_id=run_id,
     )
 
-    bookings_by_id = {b.id: b for b in bookings}
+    bookings_by_id = {b.id: b for b in referential.valid_bookings}
     transaction_check = check_transactions(
         transactions, client.parse_errors["/transactions"], bookings_by_id, as_of_date, run_id=run_id,
     )
-    # Metric scope per feature_dataset_contract.md: only exclude bookings whose
-    # customer was rejected by identity resolution; keep hotel-orphan bookings
-    # so booking_count/favorite_hotel_id still reflect them.
-    metric_bookings = [b for b in bookings if b.customer_id in accepted_customer_ids]
+    # Metric scope per feature_dataset_contract.md: excludes customer-orphan
+    # and duplicate-conflicting bookings, keeps hotel-orphan bookings so
+    # booking_count/favorite_hotel_id still reflect them.
+    metric_bookings = referential.valid_bookings
 
     feature_result = build_feature_dataset(
         customers, hotels, metric_bookings, transaction_check.valid_transactions, bookings_by_id,
@@ -94,21 +96,25 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
     quarantined_customer_count = (
         len({c.id for c in source_customers}) - len(customers)
     ) + len(client.parse_errors["/customers"])
-    # Includes both referentially-invalid bookings (excluded from `bookings`) and
-    # structurally-invalid ones that never made it into `bookings` at all.
+    # Row-accurate count: `referential.valid_bookings` retains hotel-orphan
+    # bookings (kept for metrics) and dedupes same-contribution duplicates,
+    # so this only counts rows genuinely excluded -- customer-orphans,
+    # conflicting duplicates, and structurally-invalid rows.
     quarantined_booking_count = (len(bookings) - len(referential.valid_bookings)) + len(client.parse_errors["/bookings"])
-    # Unlike customer/booking, most Transaction exclusions (pending/failed/refunded
-    # status, or past the as_of_date boundary) are routine scope exclusions, not
-    # Data Quality Issues -- only count the ones that actually got a DQ event.
-    quarantined_transaction_count = len([
-        e for e in transaction_check.audit_events if e["event_category"] == "data_quality_issue"
-    ])
+    # Row-accurate count, not event count: a single duplicate-transaction.id
+    # event can represent more than one excluded row (see check_transactions()).
+    # Routine scope exclusions (pending/failed/refunded, past as_of_date) are
+    # not Data Quality Issues and are not counted here.
+    quarantined_transaction_count = transaction_check.quarantined_row_count
     # Booking Count Scope / Data Quality Checklist item 5: count distinct
     # customers affected by an orphan booking reference, not just booking rows.
     affected_customer_count = len({
         e["customer_id"] for e in referential.audit_events
         if e["event_type"] in ("orphan_booking_customer", "orphan_booking_hotel") and e["customer_id"] is not None
     })
+    customer_orphan_booking_count = len([e for e in referential.audit_events if e["event_type"] == "orphan_booking_customer"])
+    hotel_orphan_booking_count = len([e for e in referential.audit_events if e["event_type"] == "orphan_booking_hotel"])
+    orphan_transaction_count = len([e for e in transaction_check.audit_events if e["event_type"] == "orphan_transaction_booking"])
     cancelled_booking_count = len([b for b in bookings if b.status == BookingStatus.cancelled])
     all_audit_events = resolution.audit_events + referential.audit_events + transaction_check.audit_events + feature_result.audit_events
     write_json_records(report_dir / run_id / "data_quality_report.json", [{
@@ -127,10 +133,22 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
         # Count + example per issue type, per the S1-DATA-02/S1-DATA-03
         # acceptance criteria ("số lượng và ví dụ"); consumed as-is by S1-DATA-05.
         "issue_summary": summarize_audit_events(all_audit_events),
+        # Reflects what was actually found, not just that a check ran --
+        # `consistent=False` whenever check_booking_references()/check_transactions()
+        # recorded a matching orphan-reference Data Quality Issue.
         "referential_consistency": {
-            "customer_to_booking": "confirmed via check_booking_references()",
-            "booking_to_hotel": "confirmed via check_booking_references()",
-            "transaction_to_booking": "confirmed via check_transactions()",
+            "customer_to_booking": {
+                "checked": True, "consistent": customer_orphan_booking_count == 0,
+                "issue_count": customer_orphan_booking_count,
+            },
+            "booking_to_hotel": {
+                "checked": True, "consistent": hotel_orphan_booking_count == 0,
+                "issue_count": hotel_orphan_booking_count,
+            },
+            "transaction_to_booking": {
+                "checked": True, "consistent": orphan_transaction_count == 0,
+                "issue_count": orphan_transaction_count,
+            },
         },
         "cancelled_booking_handling": {
             "cancelled_booking_count": cancelled_booking_count,

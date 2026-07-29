@@ -54,17 +54,36 @@ def test_pending_failed_refunded_are_excluded_silently():
 
 def test_transaction_after_as_of_date_boundary_is_excluded_silently():
     booking = _booking()
-    transaction = _transaction(created_at="2026-07-24T00:00:00Z")
+    transaction = _transaction(created_at="2026-07-23T17:00:00Z")
     result = check_transactions([transaction], [], {booking.id: booking}, AS_OF_DATE, run_id="run-1")
     assert result.valid_transactions == []
     assert result.audit_events == []
+    assert result.quarantined_row_count == 0
 
 
 def test_transaction_just_before_boundary_is_included():
     booking = _booking()
-    transaction = _transaction(created_at="2026-07-23T23:59:59Z")
+    transaction = _transaction(created_at="2026-07-23T16:59:59Z")
     result = check_transactions([transaction], [], {booking.id: booking}, AS_OF_DATE, run_id="run-1")
     assert len(result.valid_transactions) == 1
+
+
+def test_transaction_at_vietnam_midnight_boundary_is_excluded_silently():
+    booking = _booking()
+    transaction = _transaction(created_at="2026-07-24T00:00:00+07:00")
+    result = check_transactions([transaction], [], {booking.id: booking}, AS_OF_DATE, run_id="run-1")
+    assert result.valid_transactions == []
+    assert result.audit_events == []
+    assert result.quarantined_row_count == 0
+
+
+def test_transaction_without_timezone_is_quarantined_as_data_quality_issue():
+    booking = _booking()
+    transaction = _transaction(created_at="2026-07-23T16:59:59")
+    result = check_transactions([transaction], [], {booking.id: booking}, AS_OF_DATE, run_id="run-1")
+    assert result.valid_transactions == []
+    assert _event_types(result.audit_events) == ["invalid_timezone"]
+    assert result.quarantined_row_count == 1
 
 
 def test_negative_amount_is_data_quality_issue():
@@ -73,6 +92,7 @@ def test_negative_amount_is_data_quality_issue():
     result = check_transactions([transaction], [], {booking.id: booking}, AS_OF_DATE, run_id="run-1")
     assert result.valid_transactions == []
     assert _event_types(result.audit_events) == ["invalid_amount"]
+    assert result.quarantined_row_count == 1
 
 
 def test_non_usd_currency_is_data_quality_issue():
@@ -105,6 +125,8 @@ def test_duplicate_transaction_id_with_same_contribution_is_deduplicated():
     assert len(result.valid_transactions) == 1
     assert _event_types(result.audit_events) == ["duplicate_transaction_same_contribution"]
     assert result.audit_events[0]["event_category"] == "data_quality_issue"
+    # One event, but one row (the extra duplicate) is the actual quarantined row.
+    assert result.quarantined_row_count == 1
 
 
 def test_duplicate_transaction_id_with_conflicting_contribution_is_quarantined():
@@ -116,6 +138,31 @@ def test_duplicate_transaction_id_with_conflicting_contribution_is_quarantined()
     result = check_transactions(transactions, [], {booking.id: booking}, AS_OF_DATE, run_id="run-1")
     assert result.valid_transactions == []
     assert _event_types(result.audit_events) == ["duplicate_transaction_conflicting"]
+    # One event, but both rows are isolated -- row count must reflect that.
+    assert result.quarantined_row_count == 2
+
+
+def test_quarantined_row_count_reflects_three_conflicting_duplicate_rows():
+    transactions = [
+        _transaction(id=1, amount="100.00"),
+        _transaction(id=1, amount="200.00"),
+        _transaction(id=1, amount="300.00"),
+    ]
+    result = check_transactions(transactions, [], {}, AS_OF_DATE, run_id="run-1")
+    assert result.valid_transactions == []
+    assert _event_types(result.audit_events) == ["duplicate_transaction_conflicting"]
+    assert result.quarantined_row_count == 3
+
+
+def test_quarantined_row_count_ignores_routine_scope_exclusions():
+    booking = _booking()
+    transactions = [
+        _transaction(id=1, status="pending"),
+        _transaction(id=2, created_at="2026-07-23T17:00:00Z"),
+    ]
+    result = check_transactions(transactions, [], {booking.id: booking}, AS_OF_DATE, run_id="run-1")
+    assert result.audit_events == []
+    assert result.quarantined_row_count == 0
 
 
 def test_structural_parse_error_is_record_quarantined():
@@ -124,3 +171,4 @@ def test_structural_parse_error_is_record_quarantined():
     assert result.valid_transactions == []
     assert result.audit_events[0]["event_type"] == "invalid_structure"
     assert result.audit_events[0]["source_record_id"] == 5
+    assert result.quarantined_row_count == 1

@@ -13,7 +13,7 @@
 
 ```text
 status = paid
-AND created_at < 00:00:00 UTC ngày kế tiếp as_of_date
+AND created_at < 00:00:00 UTC+07:00 ngày kế tiếp as_of_date
 AND currency = USD
 AND booking_id trỏ tới Booking tồn tại, không ở trạng thái cancelled
 ```
@@ -56,8 +56,9 @@ Sprint 1 chỉ nhận `USD`; không quy đổi sang VND và không dùng exchang
 ## Giá trị bất thường
 
 - Amount không parse được hoặc âm: không cộng, ghi Data Quality Issue.
+- `created_at` không có timezone offset: không cộng, ghi Data Quality Issue.
 - Amount bằng `0`: giữ là `0`.
-- Transaction có `created_at` từ `00:00:00 UTC` ngày kế tiếp `as_of_date` trở đi: không tính trong snapshot hiện tại.
+- Transaction có `created_at` từ `00:00:00 UTC+07:00` ngày kế tiếp `as_of_date` trở đi: không tính trong snapshot hiện tại.
 - Transaction orphan (`booking_id` không map được Booking) hoặc có Booking cha `cancelled`: không cộng revenue, ghi Data Quality Issue.
 - Trong cùng một input snapshot, `transaction.id` trùng có cùng đóng góp metric chỉ tính một lần; nếu đóng góp metric xung đột thì cách ly toàn bộ ID. Cả hai trường hợp đều ghi Data Quality Issue và không tự chọn record theo `updated_at`.
 
@@ -89,7 +90,7 @@ Nếu không có booking nào có Transaction `paid` hợp lệ, `avg_spending =
 
 - [x] Revenue lấy từ Transaction `paid`.
 - [x] Transaction phải trỏ tới Booking tồn tại, không `cancelled`; orphan/hủy ghi nhận Data Quality Issue.
-- [x] Có filter thời gian theo biên UTC (`created_at < 00:00:00 UTC` ngày kế tiếp `as_of_date`).
+- [x] Có filter thời gian theo biên UTC+07:00 (`created_at < 00:00:00 UTC+07:00` ngày kế tiếp `as_of_date`).
 - [x] Chỉ nhận USD, không quy đổi tiền tệ.
 - [x] Có quy tắc cho `pending`, `failed`, `refunded`.
 - [x] Có công thức `avg_spending` theo booking có Transaction `paid` hợp lệ.

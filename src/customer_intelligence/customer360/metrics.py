@@ -26,7 +26,10 @@ def compute_customer_metrics(
 
     # Completed Booking Scope: status == completed AND booking_date <= as_of_date.
     completed_scope = [b for b in customer_bookings if b.status == BookingStatus.completed and b.booking_date <= as_of_date]
-    hotel_counts = Counter(b.hotel_id for b in completed_scope)
+    # feature_dataset_contract.md section 3: favorite_hotel_id ranks by
+    # COUNT(DISTINCT booking.id), so a repeated booking.id must not inflate a hotel's count.
+    distinct_completed = {b.id: b for b in completed_scope}.values()
+    hotel_counts = Counter(b.hotel_id for b in distinct_completed)
     favorite_hotel_id = min(hotel_counts, key=lambda hotel_id: (-hotel_counts[hotel_id], hotel_id)) if hotel_counts else None
 
     # Paid Transaction Scope already applied by check_transactions(); attribute to

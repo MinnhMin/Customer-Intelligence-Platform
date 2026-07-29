@@ -21,9 +21,11 @@ Hai loại mốc thời gian dùng phép so sánh khác nhau, do kiểu dữ li�
 | Đối tượng | Field | Kiểu trong contract | Phép so sánh |
 |---|---|---|---|
 | Booking | `booking_date` | `date` | `booking_date <= as_of_date` |
-| Transaction | `created_at` | `datetime` | `created_at < 00:00:00 UTC` ngày kế tiếp `as_of_date` |
+| Transaction | `created_at` | `datetime` | `created_at < 00:00:00 UTC+07:00` ngày kế tiếp `as_of_date` |
 
-`booking_date` không có phần giờ nên so sánh trực tiếp là đủ. `created_at` có phần giờ nên phải chốt biên UTC để kết quả không phụ thuộc múi giờ máy chạy.
+`booking_date` không có phần giờ nên so sánh trực tiếp là đủ. `created_at` có phần giờ nên phải có timezone offset và được chốt theo ngày Việt Nam: cutoff là `00:00:00 UTC+07:00` của ngày kế tiếp `as_of_date`. Datetime không có timezone bị loại và ghi Data Quality Issue.
+
+Ví dụ: `as_of_date = 2026-07-23` có cutoff `2026-07-24T00:00:00+07:00 = 2026-07-23T17:00:00Z`.
 
 ### Phạm vi theo từng metric
 
@@ -40,7 +42,7 @@ Completed Booking Scope
 
 Paid Transaction Scope
     = status = paid
-      AND created_at < 00:00:00 UTC ngày kế tiếp as_of_date
+      AND created_at < 00:00:00 UTC+07:00 ngày kế tiếp as_of_date
       AND currency = USD
       AND booking_id trỏ tới Booking tồn tại, không cancelled
 ```
@@ -89,12 +91,12 @@ Chỉ làm tròn ở **bước cuối cùng**, sau khi chia. Không làm tròn t
 | 5 | Favorite Hotel | Chỉ Booking `completed`, xếp theo count, hòa chọn `MIN(hotel_id)` |
 | 6 | Loyalty | Hoãn sang Sprint 2; không đặt threshold Sprint 1 |
 | 7 | Transaction hợp lệ | Phải trỏ tới Booking tồn tại, không `cancelled`; orphan/hủy → loại khỏi revenue |
-| 8 | Mốc thời gian revenue | `created_at < 00:00:00 UTC` ngày kế tiếp `as_of_date` (biên UTC) |
+| 8 | Mốc thời gian revenue | `created_at` phải có timezone offset và nhỏ hơn `00:00:00 UTC+07:00` ngày kế tiếp `as_of_date` (ngày Việt Nam); datetime không có timezone bị loại và ghi Data Quality Issue |
 | 9 | Mẫu số `avg_spending` | Số `booking_id` phân biệt có ≥1 Transaction `paid` hợp lệ |
 | 10 | Transaction trùng `transaction.id` | Trong cùng input snapshot: các record cùng đóng góp metric chỉ tính một lần; các record khác đóng góp metric (lệch `booking_id`, `status`, `amount`, `currency` hoặc `created_at`) thì cách ly toàn bộ `transaction.id`, không tính vào `total_revenue` và `avg_spending`. Cả hai trường hợp ghi Data Quality Issue; không dùng `updated_at` để tự chọn record canonical |
 | 11 | Validation `amount` | Phải parse được `Decimal` và không âm; `amount = 0` hợp lệ và giữ nguyên `0`; không parse được hoặc âm thì loại khỏi metric và ghi Data Quality Issue |
 | 12 | Chuẩn hóa `favorite_location` | Sprint 1 chỉ `trim` khoảng trắng; giữ nguyên hoa/thường và dấu tiếng Việt; không gộp biến thể địa danh. `city` rỗng/`null` hoặc Hotel không ánh xạ được → `null` + Data Quality Issue. Chi tiết tại [Favorite Hotel](favorite_hotel.md); xem xét lại ở Sprint 2 |
-| 13 | Booking trùng `booking.id` | Nhiều record cùng `booking.id` là Data Quality Issue; `booking_count` đếm `DISTINCT booking.id` nên không cộng lặp, không đổi công thức để che lỗi |
+| 13 | Booking trùng `booking.id` | Trong cùng input snapshot: các record cùng đóng góp metric được deduplicate; các record khác đóng góp metric (lệch `customer_id`, `hotel_id`, `status`, `booking_date`, `total_amount` hoặc `currency`) thì cách ly toàn bộ `booking.id`. Cả hai trường hợp ghi Data Quality Issue; Booking bị cách ly không thể làm parent cho Transaction |
 | 14 | Làm tròn `avg_spending` | Làm tròn **2 chữ số thập phân**, chế độ **`ROUND_HALF_UP`**, áp dụng ở bước cuối sau khi chia. `total_revenue` không làm tròn. Chọn `ROUND_HALF_UP` vì đây là quy ước thông thường cho tiền tệ; lưu ý mặc định của Python `Decimal` là `ROUND_HALF_EVEN` nên implementation phải khai báo tường minh |
 
 ## 4. Ví dụ tính thủ công
@@ -160,9 +162,9 @@ Trường hợp `ROUND_HALF_UP` khác kết quả với mặc định của Pyth
 | Lần đặt gần nhất? | `last_booking_date`, `days_since_last_booking` |
 | Có phải khách hàng thân thiết không? | Hoãn sang Sprint 2 |
 
-## 6. Implementation Gap
+## 6. Tình trạng implementation
 
-`src/customer_intelligence/customer360/metrics.py` hiện vẫn dùng rule draft cũ: lọc theo `check_in`, tính revenue từ `Booking.total_amount` và chưa đọc Transaction. Code phải được cập nhật ở task triển khai trước khi coi metric là production-ready.
+Implementation hiện dùng `booking_date` cho các metric Booking, tính revenue từ Transaction `paid` hợp lệ và chỉ cho phép Booking đã vượt qua referential check đóng góp vào metric.
 
 ## 7. Tiêu chí nghiệm thu
 
@@ -171,7 +173,7 @@ Trường hợp `ROUND_HALF_UP` khác kết quả với mặc định của Pyth
 - [x] `as_of_date` được định nghĩa kèm kiểu dữ liệu và phép so sánh cho từng loại mốc thời gian.
 - [x] `favorite_location` có quy tắc chuẩn hóa tên địa danh.
 - [x] `avg_spending` có quy tắc làm tròn và chế độ làm tròn xác định.
-- [x] Revenue dùng Transaction `paid` và USD, trỏ Booking hợp lệ, mốc thời gian theo biên UTC.
+- [x] Revenue dùng Transaction `paid` và USD, trỏ Booking hợp lệ, mốc thời gian theo biên UTC+07:00 của ngày Việt Nam.
 - [x] First/Last dùng `booking_date`.
 - [x] Favorite Hotel chỉ dùng Booking `completed`.
 - [x] Có quy tắc xử lý Transaction trùng `transaction.id` và validation `amount`.

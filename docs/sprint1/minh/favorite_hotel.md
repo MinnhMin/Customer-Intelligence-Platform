@@ -20,7 +20,7 @@ Xếp hạng theo số lượng booking, không theo doanh thu. Nếu hòa, ch�
 
 ```text
 favorite_hotel_id
-    = hotel_id có COUNT(Booking.completed) lớn nhất
+    = hotel_id có COUNT(DISTINCT booking.id) lớn nhất trong Booking `completed`
 ```
 
 Nếu Customer không có Booking `completed` hợp lệ, trả `null`.

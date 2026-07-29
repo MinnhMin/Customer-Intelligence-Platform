@@ -47,7 +47,7 @@ Completed Booking Scope
 
 Paid Transaction Scope
     = status = paid
-      AND created_at < 00:00:00 UTC ngày kế tiếp as_of_date
+      AND created_at < 00:00:00 UTC+07:00 ngày kế tiếp as_of_date
       AND currency = USD
       AND booking_id trỏ tới Booking tồn tại, không cancelled
 ```
@@ -57,8 +57,9 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 - `amount` phải parse được thành Decimal và không âm.
 - `amount = 0` vẫn hợp lệ.
 - Transaction có `amount` không parse được hoặc âm bị loại khỏi metric và ghi nhận Data Quality Issue.
+- `Transaction.created_at` phải có timezone offset; datetime không có timezone bị loại khỏi metric và ghi nhận Data Quality Issue.
 
-> **Kiểu dữ liệu `amount`:** `contracts/transaction.py` khai `amount: float` theo contract Team A. Khi tính tiền phải quy về `Decimal` trước khi cộng dồn, không cộng trực tiếp trên `float`, để tránh sai số dấu phẩy động tích lũy. Việc chuyển đổi thực hiện ở tầng tính metric; validation ở mục trên áp dụng trên giá trị sau khi chuyển đổi.
+> **Kiểu dữ liệu `amount`:** `contracts/transaction.py` khai `amount: Decimal`. Pydantic parse trực tiếp giá trị Team A trả về thành `Decimal`; tầng metric cộng trực tiếp `Decimal`, không chuyển qua `float`, để bảo toàn precision.
 
 ---
 
@@ -68,8 +69,8 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 |---|---|---|---|---|---|
 | `customer_id` | Customer Profile | `Customer.id` (canonical) | Integer | - | Không `NULL` |
 | `booking_count` | Booking Count Scope | `COUNT(DISTINCT booking.id)` | Integer | booking | `0` |
-| `total_revenue` | Paid Transaction Scope | `SUM(Transaction.amount)` | Decimal | USD | `0` |
-| `avg_spending` | Paid Transaction Scope | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)`, làm tròn 2 chữ số thập phân `ROUND_HALF_UP` (quyết định #14) | Decimal(2) | USD | `NULL` |
+| `total_revenue` | Paid Transaction Scope | `SUM(Transaction.amount)` | Decimal (JSON: string) | USD | `"0"` |
+| `avg_spending` | Paid Transaction Scope | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)`, làm tròn 2 chữ số thập phân `ROUND_HALF_UP` (quyết định #14) | Decimal(2) (JSON: string) | USD | `NULL` |
 | `first_booking_date` | Booking Count Scope | `MIN(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
 | `last_booking_date` | Booking Count Scope | `MAX(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
 | `days_since_last_booking` | Dẫn xuất | `as_of_date − last_booking_date` | Integer | ngày | `NULL` |
@@ -85,16 +86,19 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 - Metric dạng **đếm/tổng** (`booking_count`, `total_revenue`) không có dữ liệu trả **`0`**.
 - Metric dạng **giá trị/ngày** (`avg_spending`, `first_booking_date`, `last_booking_date`, `days_since_last_booking`, `favorite_hotel_id`, `favorite_location`) không xác định trả **`NULL`**; không suy diễn giá trị.
 - `avg_spending` trả **`NULL`** khi không có `booking_id` nào có Transaction `paid` hợp lệ (không chia cho 0).
+- `total_revenue` và `avg_spending` xuất ra JSON dạng **string** (vd. `"320.00"`), không phải số JSON, để bảo toàn precision và khớp cách Team A trả `amount`/`total_amount` (`implementation`: `datasets/export.py`).
 
 Mỗi feature chỉ dùng bản ghi thuộc **scope của chính nó**; bản ghi ngoài scope không tham gia tính feature đó:
 
 - Booking `cancelled`/`pending` hoặc `booking_date > as_of_date` → ngoài **Booking Count Scope** → không tham gia `booking_count`, `first_booking_date`, `last_booking_date`.
 - Booking không `completed` → ngoài **Completed Booking Scope** → không tham gia `favorite_hotel_id`.
-- Transaction `pending`/`failed`/`refunded`, `created_at >= 00:00:00 UTC ngày kế tiếp as_of_date`, `currency != USD`, hoặc `booking_id` không trỏ tới Booking hợp lệ (orphan / Booking cha `cancelled`) → ngoài **Paid Transaction Scope** → không tham gia `total_revenue`, `avg_spending`.
+- Transaction `pending`/`failed`/`refunded`, `created_at >= 00:00:00 UTC+07:00 ngày kế tiếp as_of_date`, `currency != USD`, hoặc `booking_id` không trỏ tới Booking hợp lệ (orphan / Booking cha `cancelled`) → ngoài **Paid Transaction Scope** → không tham gia `total_revenue`, `avg_spending`.
 
 Các trường hợp sau được coi là **Data Quality Issue**, phải ghi nhận trong báo cáo Data Quality và **không thay đổi công thức để che lỗi**:
 
-- `booking.id` trùng.
+- Trong cùng một input snapshot, nhóm các record theo `booking.id`:
+  - Nếu tất cả record tạo ra cùng một đóng góp metric (`customer_id`, `hotel_id`, `status`, `booking_date`, `total_amount`, `currency`), chỉ tính một lần và ghi nhận Data Quality Issue.
+  - Nếu các record tạo ra đóng góp metric khác nhau, cách ly toàn bộ `booking.id`; Booking này không tham gia metric và không thể làm parent cho Transaction.
 - Trong cùng một input snapshot, nhóm các record theo `transaction.id`:
   - Nếu tất cả record tạo ra cùng một đóng góp metric, chỉ tính một lần và ghi nhận Data Quality Issue.
   - Nếu các record tạo ra đóng góp metric khác nhau do khác `booking_id`, `status`, `amount`, `currency` hoặc `created_at`, cách ly toàn bộ `transaction.id`, không tính vào `total_revenue` hoặc `avg_spending`, và ghi nhận Data Quality Issue.
@@ -103,7 +107,9 @@ Các trường hợp sau được coi là **Data Quality Issue**, phải ghi nh�
 - Transaction orphan (`booking_id` không trỏ tới Booking tồn tại).
 - Transaction có Booking cha ở trạng thái `cancelled`.
 - Transaction có currency khác `USD`.
+- Transaction có `created_at` không có timezone offset.
 - `favorite_hotel_id` không ánh xạ được sang dữ liệu Hotel.
+- `Hotel.city` của favorite hotel rỗng hoặc chỉ có khoảng trắng sau khi trim.
 
 Trong trường hợp không ánh xạ được Hotel:
 
@@ -122,12 +128,12 @@ favorite_location = NULL
 | Transaction API | `total_revenue`, `avg_spending` |
 | Hotel API | `favorite_location` (`Hotel.city`) |
 
-> **Lưu ý cho `S1-DATA-04`:**
+> **Tình trạng implementation `S1-DATA-04`:**
 >
 > - `total_revenue` và `avg_spending` lấy từ **Transaction**, **không** lấy từ `Booking.total_amount`.
-> - `clients/team_a.py` hiện đã hỗ trợ API `transactions()`.
-> - `pipelines/sprint1.py`, `feature_dataset.py` và `metrics.py` hiện vẫn sử dụng rule cũ (lọc theo `check_in`, tính revenue từ `Booking.total_amount`).
-> - Implementation phải được cập nhật để khớp với Business Definition và contract này trước khi triển khai production.
+> - `booking_count` và các metric ngày lọc theo `booking_date`, không dùng `check_in`.
+> - Transaction validation chỉ nhận Booking đã vượt qua referential check; Booking bị quarantine không thể đóng góp revenue.
+> - `favorite_location` trim `Hotel.city`; city rỗng trả `NULL` và tạo Data Quality Issue.
 > - `data_version` do pipeline gán theo phiên bản định nghĩa/contract (Sprint 1 = `"sprint1"`); đổi giá trị khi scope hoặc công thức thay đổi.
 
 ---
@@ -140,8 +146,8 @@ Dựa trên ví dụ Customer M trong **Business Definition** (`as_of_date = 202
 {
   "customer_id": 1,
   "booking_count": 3,
-  "total_revenue": 320.00,
-  "avg_spending": 160.00,
+  "total_revenue": "320.00",
+  "avg_spending": "160.00",
   "first_booking_date": "2026-03-01",
   "last_booking_date": "2026-07-15",
   "days_since_last_booking": 12,
@@ -158,7 +164,7 @@ Customer chưa có Booking:
 {
   "customer_id": 2,
   "booking_count": 0,
-  "total_revenue": 0,
+  "total_revenue": "0",
   "avg_spending": null,
   "first_booking_date": null,
   "last_booking_date": null,
@@ -182,7 +188,7 @@ Bảng sau mô tả cách xử lý các trường hợp biên trước khi tính
 | Booking cha ở trạng thái `cancelled` | Ngoài Paid Transaction Scope | Data Quality Issue |
 | `currency = "VND"` | Khác USD | Data Quality Issue |
 | `amount` âm hoặc không parse được | Giá trị không hợp lệ | Data Quality Issue |
-| `created_at >= 00:00:00 UTC ngày kế tiếp as_of_date` | Sau mốc chốt | Loại khỏi snapshot (không phải Data Quality) |
+| `created_at >= 00:00:00 UTC+07:00 ngày kế tiếp as_of_date` | Sau mốc chốt theo ngày Việt Nam | Loại khỏi snapshot (không phải Data Quality) |
 
 ---
 
