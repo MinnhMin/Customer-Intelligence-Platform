@@ -1,0 +1,39 @@
+{
+  "success": true,
+  "message": "ok",
+  "data": [
+    {
+      "id": 1,
+      "full_name": "Khach hang 1",
+      "email": "kh1@seed.internal",
+      "phone": "0910000001",
+      "date_of_birth": "1990-01-01",
+      "gender": "male",
+      "nationality": "Vietnamese",
+      "created_at": "2026-07-23T00:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 2,
+      "full_name": "Khach hang 2",
+      "email": "kh2@seed.internal",
+      "phone": "0910000002",
+      "date_of_birth": "1990-01-01",
+      "gender": "male",
+      "nationality": "Vietnamese",
+      "created_at": "2026-07-23T00:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 3,
+      "full_name": "Khach hang 3",
+      "email": "kh3@seed.internal",
+      "phone": "0910000003",
+      "date_of_birth": "1990-01-01",
+      "gender": "male",
+      "nationality": "Vietnamese",
+      "created_at": "2026-07-23T00:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    }
+  ]
+}

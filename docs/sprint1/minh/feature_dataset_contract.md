@@ -70,7 +70,7 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 | `customer_id` | Customer Profile | `Customer.id` (canonical) | Integer | - | Không `NULL` |
 | `booking_count` | Booking Count Scope | `COUNT(DISTINCT booking.id)` | Integer | booking | `0` |
 | `total_revenue` | Paid Transaction Scope | `SUM(Transaction.amount)` | Decimal (JSON: string) | USD | `"0"` |
-| `avg_spending` | Paid Transaction Scope | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)` | Decimal (JSON: string) | USD | `NULL` |
+| `avg_spending` | Paid Transaction Scope | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)`, làm tròn 2 chữ số thập phân `ROUND_HALF_UP` (quyết định #14) | Decimal(2) (JSON: string) | USD | `NULL` |
 | `first_booking_date` | Booking Count Scope | `MIN(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
 | `last_booking_date` | Booking Count Scope | `MAX(booking_date)` | Date | `YYYY-MM-DD` | `NULL` |
 | `days_since_last_booking` | Dẫn xuất | `as_of_date − last_booking_date` | Integer | ngày | `NULL` |
@@ -87,6 +87,7 @@ Paid Transaction Scope chỉ áp dụng trên Transaction đã vượt qua Data 
 - Metric dạng **giá trị/ngày** (`avg_spending`, `first_booking_date`, `last_booking_date`, `days_since_last_booking`, `favorite_hotel_id`, `favorite_location`) không xác định trả **`NULL`**; không suy diễn giá trị.
 - `avg_spending` trả **`NULL`** khi không có `booking_id` nào có Transaction `paid` hợp lệ (không chia cho 0).
 - `total_revenue` và `avg_spending` xuất ra JSON dạng **string** (vd. `"320.00"`), không phải số JSON, để bảo toàn precision và khớp cách Team A trả `amount`/`total_amount` (`implementation`: `datasets/export.py`).
+- Vì là string, `"0"` và `"0.00"` **không giống nhau** và mang nghĩa khác nhau: `total_revenue = "0"` là **không có** Transaction hợp lệ nào (giá trị mặc định); `total_revenue = "0.00"` là **có** Transaction hợp lệ nhưng tổng bằng `0` — giữ nguyên scale của `amount` đầu vào. Consumer so sánh chuỗi phải xử lý cả hai dạng; muốn so giá trị thì parse về `Decimal` trước.
 
 Mỗi feature chỉ dùng bản ghi thuộc **scope của chính nó**; bản ghi ngoài scope không tham gia tính feature đó:
 
@@ -108,8 +109,13 @@ Các trường hợp sau được coi là **Data Quality Issue**, phải ghi nh�
 - Transaction có Booking cha ở trạng thái `cancelled`.
 - Transaction có currency khác `USD`.
 - Transaction có `created_at` không có timezone offset.
-- `favorite_hotel_id` không ánh xạ được sang dữ liệu Hotel.
-- `Hotel.city` của favorite hotel rỗng hoặc chỉ có khoảng trắng sau khi trim.
+- Booking trỏ tới `hotel_id` không có bản ghi Hotel tương ứng (`orphan_booking_hotel`). Booking vẫn tham gia metric; chỉ `favorite_location` bị `NULL`.
+- `favorite_hotel_id` không ánh xạ được sang dữ liệu Hotel (`favorite_hotel_unmapped`).
+- `Hotel.city` của favorite hotel rỗng hoặc chỉ có khoảng trắng sau khi trim (`empty_hotel_city`).
+
+> **Một Hotel thiếu sinh hai event ở hai tầng.** Nếu Booking trỏ tới hotel không tồn tại **và** hotel đó là favorite hotel của khách, báo cáo ghi cả `orphan_booking_hotel` (tầng referential — Booking có trỏ tới Hotel có thật không) lẫn `favorite_hotel_unmapped` (tầng feature — `favorite_location` vì sao `NULL`). Đây là hành vi đúng, không phải đếm trùng: hai event trả lời hai câu hỏi khác nhau và có thể xuất hiện độc lập.
+
+**Quy ước đếm:** mỗi loại vấn đề ghi **một event cho mỗi ID bị ảnh hưởng**, không phải một event cho mỗi bản ghi. Số bản ghi bị loại đếm riêng ở `quarantined_booking_count` / `quarantined_transaction_count`. Ví dụ một `transaction.id` trùng hai bản xung đột cho `issue_summary.duplicate_transaction_conflicting = 1` và `quarantined_transaction_count = 2`.
 
 Trong trường hợp không ánh xạ được Hotel:
 

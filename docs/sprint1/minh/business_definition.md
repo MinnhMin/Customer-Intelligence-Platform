@@ -66,14 +66,19 @@ days_since_last_booking
     = as_of_date - last_booking_date
 
 avg_spending
-    = total_revenue
-      / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)
+    = ROUND(
+        total_revenue
+          / COUNT(DISTINCT booking_id có Transaction paid hợp lệ),
+        2 chữ số thập phân, ROUND_HALF_UP
+      )
 
 favorite_location
     = Hotel.city của favorite_hotel_id
 ```
 
-`days_since_last_booking` và `avg_spending` trả `null` khi không có mẫu số/ngày phù hợp. `favorite_location` trả `null` khi `favorite_hotel_id` là `null`, khi không ánh xạ được sang dữ liệu Hotel, hoặc khi `Hotel.city` rỗng/`null`; hai trường hợp sau ghi Data Quality Issue. Giá trị `favorite_location` được chuẩn hóa theo quyết định #12.
+Chỉ làm tròn ở **bước cuối cùng**, sau khi chia. Không làm tròn tử số hay mẫu số trước khi chia. `total_revenue` là tổng các `Decimal` nên **không** làm tròn, giữ nguyên giá trị cộng dồn.
+
+`days_since_last_booking` và `avg_spending` trả `null` khi không có mẫu số/ngày phù hợp. `favorite_location` trả `null` khi `favorite_hotel_id` là `null`, khi không ánh xạ được sang dữ liệu Hotel, hoặc khi `Hotel.city` rỗng sau `trim`; hai trường hợp sau ghi Data Quality Issue. Giá trị `favorite_location` được chuẩn hóa theo quyết định #12.
 
 ## 3. Quyết định đã chốt
 
@@ -88,10 +93,24 @@ favorite_location
 | 7 | Transaction hợp lệ | Phải trỏ tới Booking tồn tại, không `cancelled`; orphan/hủy → loại khỏi revenue |
 | 8 | Mốc thời gian revenue | `created_at` phải có timezone offset và nhỏ hơn `00:00:00 UTC+07:00` ngày kế tiếp `as_of_date` (ngày Việt Nam); datetime không có timezone bị loại và ghi Data Quality Issue |
 | 9 | Mẫu số `avg_spending` | Số `booking_id` phân biệt có ≥1 Transaction `paid` hợp lệ |
-| 10 | Transaction trùng `transaction.id` | Trong cùng input snapshot: các record cùng đóng góp metric chỉ tính một lần; các record khác đóng góp metric (lệch `booking_id`, `status`, `amount`, `currency` hoặc `created_at`) thì cách ly toàn bộ `transaction.id`, không tính vào `total_revenue` và `avg_spending`. Cả hai trường hợp ghi Data Quality Issue; không dùng `updated_at` để tự chọn record canonical |
+| 10 | Transaction trùng `transaction.id` | Trong cùng input snapshot: các record cùng đóng góp metric chỉ tính một lần; các record khác đóng góp metric (lệch `booking_id`, `status`, `amount`, `currency` hoặc `created_at`) thì cách ly toàn bộ `transaction.id`, không tính vào `total_revenue` và `avg_spending`. Cả hai trường hợp ghi Data Quality Issue; không dùng `updated_at` để tự chọn record canonical. **Đếm:** một event cho mỗi `transaction.id` bị ảnh hưởng, không phải một event mỗi bản ghi; số bản ghi bị loại đếm riêng ở `quarantined_transaction_count` |
 | 11 | Validation `amount` | Phải parse được `Decimal` và không âm; `amount = 0` hợp lệ và giữ nguyên `0`; không parse được hoặc âm thì loại khỏi metric và ghi Data Quality Issue |
-| 12 | Chuẩn hóa `favorite_location` | Sprint 1 chỉ `trim` khoảng trắng; giữ nguyên hoa/thường và dấu tiếng Việt; không gộp biến thể địa danh. `city` rỗng/`null` hoặc Hotel không ánh xạ được → `null` + Data Quality Issue. Chi tiết tại [Favorite Hotel](favorite_hotel.md); xem xét lại ở Sprint 2 |
-| 13 | Booking trùng `booking.id` | Trong cùng input snapshot: các record cùng đóng góp metric được deduplicate; các record khác đóng góp metric (lệch `customer_id`, `hotel_id`, `status`, `booking_date`, `total_amount` hoặc `currency`) thì cách ly toàn bộ `booking.id`. Cả hai trường hợp ghi Data Quality Issue; Booking bị cách ly không thể làm parent cho Transaction |
+| 12 | Chuẩn hóa `favorite_location` | Sprint 1 chỉ `trim` khoảng trắng; giữ nguyên hoa/thường và dấu tiếng Việt; không gộp biến thể địa danh. `city` rỗng sau `trim` hoặc Hotel không ánh xạ được → `null` + Data Quality Issue. `city = null` không thuộc phạm vi quyết định này: `contracts/hotel.py` khai `city: str` nên bản ghi thiếu `city` bị loại ngay ở tầng parse. Chi tiết tại [Favorite Hotel](favorite_hotel.md); xem xét lại ở Sprint 2 |
+| 13 | Booking trùng `booking.id` | Trong cùng input snapshot: các record cùng đóng góp metric được deduplicate; các record khác đóng góp metric (lệch `customer_id`, `hotel_id`, `status`, `booking_date`, `total_amount` hoặc `currency`) thì cách ly toàn bộ `booking.id`. Cả hai trường hợp ghi Data Quality Issue; Booking bị cách ly không thể làm parent cho Transaction. **Đếm:** một event cho mỗi `booking.id` bị ảnh hưởng; số bản ghi bị loại đếm riêng ở `quarantined_booking_count`. **Dây chuyền:** Transaction trỏ tới Booking bị cách ly sinh **thêm** một Data Quality Issue riêng — xem ghi chú bên dưới |
+| 14 | Làm tròn `avg_spending` | Làm tròn **2 chữ số thập phân**, chế độ **`ROUND_HALF_UP`**, áp dụng ở bước cuối sau khi chia. `total_revenue` không làm tròn. Chọn `ROUND_HALF_UP` vì đây là quy ước thông thường cho tiền tệ; lưu ý mặc định của Python `Decimal` là `ROUND_HALF_EVEN` nên implementation phải khai báo tường minh |
+
+### Ghi chú quyết định #13 — hiệu ứng dây chuyền
+
+Một `booking.id` bị cách ly sinh **hai** Data Quality Issue chứ không phải một:
+
+```
+duplicate_booking_conflicting    booking.id bị cách ly
+orphan_transaction_booking       Transaction con mất parent hợp lệ
+```
+
+Đây là hành vi đúng — mỗi bản ghi bị loại phải truy nguyên được. Nhưng event thứ hai hiện dùng chung `event_type` với Transaction trỏ `booking_id` thật sự không tồn tại, và lý do ghi *"references a booking_id with no matching Booking record"*. Đọc lên dễ hiểu nhầm là Team A gửi sai, trong khi `booking_id` **có tồn tại**, chỉ vừa bị pipeline cách ly ở bước trước.
+
+Đề xuất Sprint 2: tách `event_type` riêng (ví dụ `parent_booking_quarantined`) để phân biệt *parent không tồn tại* với *parent bị loại ở bước trước*. Sprint 1 giữ nguyên hành vi, chỉ ghi rõ ở đây để người đọc báo cáo không truy nhầm hướng.
 
 ## 4. Ví dụ tính thủ công
 
@@ -135,6 +154,16 @@ total_revenue = 200.00 USD
 avg_spending  = 200 / 1 = 200.00 USD
 ```
 
+Ví dụ làm tròn theo quyết định #14: một Customer có `total_revenue = 100.00 USD` trên 3 `booking_id` có Transaction `paid` hợp lệ:
+
+```text
+100.00 / 3 = 33.333333...  ->  avg_spending = 33.33 USD
+
+total_revenue giữ nguyên 100.00 USD, không làm tròn
+```
+
+Trường hợp `ROUND_HALF_UP` khác kết quả với mặc định của Python: `total_revenue = 5.00` trên 8 booking cho `0.625`, làm tròn ra `0.63` (mặc định `ROUND_HALF_EVEN` sẽ ra `0.62`).
+
 ## 5. Câu hỏi nghiệp vụ
 
 | Câu hỏi | Metric trả lời |
@@ -156,6 +185,7 @@ Implementation hiện dùng `booking_date` cho các metric Booking, tính revenu
 - [x] Booking status được định nghĩa.
 - [x] `as_of_date` được định nghĩa kèm kiểu dữ liệu và phép so sánh cho từng loại mốc thời gian.
 - [x] `favorite_location` có quy tắc chuẩn hóa tên địa danh.
+- [x] `avg_spending` có quy tắc làm tròn và chế độ làm tròn xác định.
 - [x] Revenue dùng Transaction `paid` và USD, trỏ Booking hợp lệ, mốc thời gian theo biên UTC+07:00 của ngày Việt Nam.
 - [x] First/Last dùng `booking_date`.
 - [x] Favorite Hotel chỉ dùng Booking `completed`.
