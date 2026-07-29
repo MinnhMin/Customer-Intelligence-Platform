@@ -16,17 +16,18 @@ python -m pip install -e ".[dev]"
 customer-intelligence run-sprint1 --as-of-date 2026-07-23
 ```
 
-Pipeline gọi ba API đọc của Team A:
+Pipeline gọi bốn API đọc của Team A:
 
 ```text
 GET /customers
 GET /hotels
 GET /bookings
+GET /transactions
 ```
 
-Raw response được lưu theo `run_id`; hai dataset Sprint 1 được xuất vào `data/output/<run_id>/`. Báo cáo quality dạng khung nằm tại `data/reports/<run_id>/`.
+Raw response được lưu thành bốn snapshot và `manifest.json` tại `data/raw/<run_id>/`. Hai dataset Sprint 1 được xuất vào `data/output/<run_id>/`; Data Quality Report hoàn chỉnh nằm tại `data/reports/<run_id>/data_quality_report.json` với trạng thái `COMPLETE`. Bằng chứng tích hợp đầu-cuối được ghi tại [Sprint 1 Integration Evidence](docs/sprint1/vuong020304/sprint1_integration_evidence.md).
 
-PostgreSQL trong `docker-compose.yml` và `storage/` mới là boundary chuẩn bị cho team triển khai; pipeline hiện chưa ghi database. Data Quality Report cũng được đánh dấu `TEMPLATE_INCOMPLETE` cho đến khi toàn bộ checklist Sprint 1 được triển khai.
+PostgreSQL trong `docker-compose.yml` và `storage/` mới là boundary chuẩn bị cho team triển khai; pipeline hiện chưa ghi database.
 
 ## Kiểm thử
 
@@ -34,4 +35,4 @@ PostgreSQL trong `docker-compose.yml` và `storage/` mới là boundary chuẩn 
 python -m pytest
 ```
 
-Transaction API, segmentation, scoring, recommendation, dashboard và public API chưa thuộc skeleton Sprint 1.
+Segmentation, scoring, recommendation, dashboard và public API chưa thuộc phạm vi Sprint 1.
