@@ -90,6 +90,24 @@ def test_avg_spending_uses_distinct_booking_ids_with_paid_transaction():
     assert result["avg_spending"] == Decimal("150.00")
 
 
+def test_avg_spending_rounds_half_up_to_two_decimal_places():
+    for amounts, expected in [
+        (["100.00", "0.00", "0.00"], Decimal("33.33")),
+        (["5.00"] + ["0.00"] * 7, Decimal("0.63")),
+    ]:
+        bookings = [_booking(id=index) for index in range(1, len(amounts) + 1)]
+        transactions = [
+            _transaction(id=index, booking_id=index, amount=amount)
+            for index, amount in enumerate(amounts, start=1)
+        ]
+
+        result = compute_customer_metrics(
+            1, bookings, transactions, {booking.id: booking for booking in bookings}, date(2026, 7, 23),
+        )
+
+        assert result["avg_spending"] == expected
+
+
 def test_no_valid_transactions_gives_zero_revenue_and_null_avg_spending():
     booking = _booking(id=1, status="completed")
     result = compute_customer_metrics(1, [booking], [], {1: booking}, date(2026, 7, 23))

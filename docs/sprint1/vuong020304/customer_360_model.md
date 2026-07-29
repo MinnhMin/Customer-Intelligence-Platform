@@ -72,7 +72,7 @@ Customer Profile:
 Customer Profile.customer_id = Customer Feature Dataset.customer_id
 ```
 
-Mỗi Customer Profile có một dòng Feature Dataset. Customer chưa có Booking vẫn có dòng feature với count bằng `0` và các metric không xác định bằng `null`, theo định nghĩa ở `S1-ANL-01`.
+Mỗi Customer Profile có một dòng Feature Dataset. Customer không có Booking trong Booking Count Scope vẫn có dòng feature với count bằng `0` và các metric không xác định bằng `null`, theo định nghĩa ở `S1-ANL-01`.
 
 ## Phạm vi triển khai
 

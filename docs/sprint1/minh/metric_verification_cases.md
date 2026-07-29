@@ -1,4 +1,4 @@
-# Kiểm tra metric — 16 case chi tiết
+# Kiểm tra metric — 17 case chi tiết
 
 | Field | Value |
 |---|---|
@@ -392,7 +392,7 @@ avg_spending  = 50.00 ÷ COUNT(DISTINCT booking_id{801}) = 50.00 → "50.00"
 | `days_since_last_booking` | `43` | | |
 | `favorite_hotel_id` | `10` | | |
 | `favorite_location` | `"Da Nang"` | | |
-| **DQ event** | ≥ `1` — cách ly `transaction.id = 902` · xem **Q1** | | |
+| **DQ event** | `1` — `duplicate_transaction_conflicting` cho `transaction.id = 902` | | |
 
 **Điểm mấu chốt:** so case 7, input chỉ lệch một con số nhưng `avg_spending` đổi từ `40.00` sang `50.00`. Vì cách ly làm **mất cả tử số lẫn mẫu số** — booking `802` không còn Transaction hợp lệ nào nên rời khỏi tập chia.
 
@@ -645,7 +645,7 @@ first = last = 2026-05-01 · days_since_last_booking = 83
 
 | | Kỳ vọng | Thực tế | Khớp |
 |---|---|---|---|
-| **DQ event** | `2` — customer `1` city rỗng, customer `2` hotel không ánh xạ | | |
+| **DQ event** | `3` — `empty_hotel_city`, `orphan_booking_hotel`, `favorite_hotel_unmapped` | | |
 
 **Điểm mấu chốt:** customer `2` là chỗ dễ sai nhất — `favorite_hotel_id` **vẫn giữ giá trị `7`**, chỉ `favorite_location` bị `null`. Vì booking nói rõ khách ở hotel `7`; việc thiếu bản ghi Hotel là lỗi ở bảng Hotel, không phải lý do xóa thông tin đã biết chắc.
 
@@ -764,7 +764,7 @@ favorite_location       = trim("Da Nang") = "Da Nang"
 | `days_since_last_booking` | `43` | | |
 | `favorite_hotel_id` | `10` | | |
 | `favorite_location` | `"Da Nang"` | | |
-| **DQ event** | ≥ `1` — cách ly `booking.id = 801` · xem **Q1**, **Q3** | | |
+| **DQ event** | `2` — `duplicate_booking_conflicting`, `orphan_transaction_booking` | | |
 
 **Điểm mấu chốt:** case nặng nhất — **một dòng dữ liệu hỏng làm đổi cả 8 feature**. Đáng chú ý nhất là `first_booking_date` nhảy từ `2026-05-01` sang `2026-06-10`, vì booking sớm nhất đã bị cách ly.
 
@@ -856,6 +856,58 @@ avg_spending  = 5.00 ÷ COUNT(DISTINCT{821…828})
 | C1 chuỗi dài · C2 chuỗi dài | Chưa làm tròn — **F3** |
 | C1 `"33.33"` · C2 `"0.62"` | Có làm tròn nhưng **sai chế độ** — lỗi khác hẳn |
 
-`0.625` là giá trị duy nhất trong cả 16 case phân biệt được `HALF_UP` với `HALF_EVEN`. Không có customer 2 thì không kết luận được chế độ.
+`0.625` là giá trị duy nhất trong cả 17 case phân biệt được `HALF_UP` với `HALF_EVEN`. Không có customer 2 thì không kết luận được chế độ.
+
+---
+
+## Case 17 — Booking tương lai đã thanh toán
+
+**Input:** customer `1` · hotel `10` = `"Da Nang"`
+
+| Booking | Status | Booking date | Hotel |
+|---:|---|---|---:|
+| 801 | `confirmed` | 2026-08-01 | 10 |
+
+| Transaction | Booking | Status | Amount | Created at |
+|---:|---:|---|---:|---|
+| 901 | 801 | `paid` | 120.00 USD | 2026-05-02T10:00:00+07:00 |
+
+**Lọc phạm vi:**
+
+```text
+Booking Count Scope      = {}          801 có booking_date sau as_of_date
+Completed Booking Scope  = {}          801 không completed và sau as_of_date
+Paid Transaction Scope   = {901}       paid, USD, trước cutoff, parent tồn tại và không cancelled
+```
+
+**Áp công thức:**
+
+```text
+booking_count           = COUNT{} = 0
+total_revenue           = SUM{120.00} = 120.00
+avg_spending            = 120.00 ÷ COUNT(DISTINCT booking_id{801}) = 120.00
+first_booking_date      = null
+last_booking_date       = null
+days_since_last_booking = null
+favorite_hotel_id       = null
+favorite_location       = null
+```
+
+| Feature | Kỳ vọng | Thực tế | Khớp |
+|---|---|---|---|
+| `booking_count` | `0` | | |
+| `total_revenue` | `"120.00"` | | |
+| `avg_spending` | `"120.00"` | | |
+| `first_booking_date` | `null` | | |
+| `last_booking_date` | `null` | | |
+| `days_since_last_booking` | `null` | | |
+| `favorite_hotel_id` | `null` | | |
+| `favorite_location` | `null` | | |
+| **DQ event** | `0` | | |
+
+**Điểm mấu chốt:** Booking Count Scope và Paid Transaction Scope độc lập.
+`booking_count = 0` chỉ nói rằng Customer chưa có Booking
+`confirmed`/`completed` được tính đến `as_of_date`; không nói Customer chưa
+từng đặt phòng.
 
 ---

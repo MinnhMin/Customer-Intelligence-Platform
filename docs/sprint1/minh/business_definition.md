@@ -169,13 +169,18 @@ Trường hợp `ROUND_HALF_UP` khác kết quả với mặc định của Pyth
 | Câu hỏi | Metric trả lời |
 |---|---|
 | Khách hàng là ai? | Customer Profile (`S1-C360-02`) |
-| Đã từng đặt phòng chưa? | `booking_count > 0` |
+| Có Booking `confirmed`/`completed` được tính đến `as_of_date` không? | `booking_count > 0` |
 | Hay đến khách sạn nào? | `favorite_hotel_id`, `favorite_location` |
 | Tổng doanh thu thực thu? | `total_revenue` |
 | Lần đặt gần nhất? | `last_booking_date`, `days_since_last_booking` |
 | Có phải khách hàng thân thiết không? | Hoãn sang Sprint 2 |
 
 ## 6. Tình trạng implementation
+
+Booking Count Scope và Paid Transaction Scope độc lập: một Booking tương lai
+đã được thanh toán trước cutoff có thể tạo `booking_count = 0` nhưng
+`total_revenue > 0`. Vì vậy `booking_count = 0` không có nghĩa Customer chưa
+từng đặt phòng.
 
 Implementation hiện dùng `booking_date` cho các metric Booking, tính revenue từ Transaction `paid` hợp lệ và chỉ cho phép Booking đã vượt qua referential check đóng góp vào metric.
 

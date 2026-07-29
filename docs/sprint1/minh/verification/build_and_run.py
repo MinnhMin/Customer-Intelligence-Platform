@@ -1,6 +1,9 @@
-"""Sinh fixture 16 case của S1-ANL-03 và chạy pipeline lấy giá trị thực tế.
+"""Sinh fixture 17 case của S1-ANL-03 và chạy pipeline lấy giá trị thực tế.
 
-Chạy:  python docs/sprint1/minh/verification/build_and_run.py [case_id ...]
+PowerShell:
+    $env:PYTHONPATH = "src"
+    python docs/sprint1/minh/verification/build_and_run.py [case_id ...]
+    Remove-Item Env:PYTHONPATH
 
 Fixture ghi ra docs/sprint1/minh/verification/case-NN/ để reviewer chạy lại được.
 Output pipeline ghi vào thư mục tạm, không đụng output/ của repo.
@@ -181,6 +184,11 @@ CASES = {
         ] + [tx(920 + i, 820 + i, "1.00") for i in range(1, 5)]
           + [tx(920 + i, 820 + i, "0.25") for i in range(5, 9)],
     },
+    17: {
+        "customers": [1], "hotels": [(10, DN)],
+        "bookings": [booking(801, 1, 10, "confirmed", "2026-08-01")],
+        "transactions": [tx(901, 801, "120.00")],
+    },
 }
 
 
@@ -226,11 +234,68 @@ FIELDS = ["booking_count", "total_revenue", "avg_spending", "first_booking_date"
           "last_booking_date", "days_since_last_booking", "favorite_hotel_id", "favorite_location"]
 
 
+def expected(booking_count, total_revenue, avg_spending, first, last, days, hotel_id, location):
+    return (booking_count, total_revenue, avg_spending, first, last, days, hotel_id, location)
+
+
+EXPECTED = {
+    1: {1: expected(0, "0", None, None, None, None, None, None), "issues": {}},
+    2: {1: expected(1, "50.00", "50.00", "2026-05-01", "2026-05-01", 83, 10, DN), "issues": {}},
+    3: {1: expected(3, "120.00", "40.00", "2026-05-01", "2026-07-20", 3, 10, DN), "issues": {}},
+    4: {1: expected(1, "50.00", "50.00", "2026-05-01", "2026-05-01", 83, 10, DN), "issues": {"cancelled_parent_booking": 1}},
+    5: {1: expected(2, "0", None, "2026-05-01", "2026-06-10", 43, 5, HN), "issues": {}},
+    6: {1: expected(1, "50.00", "50.00", "2026-05-01", "2026-05-01", 83, 10, DN), "issues": {"non_usd_currency": 1}},
+    7: {1: expected(2, "80.00", "40.00", "2026-05-01", "2026-06-10", 43, 10, DN), "issues": {"duplicate_transaction_same_contribution": 1}},
+    8: {1: expected(2, "50.00", "50.00", "2026-05-01", "2026-06-10", 43, 10, DN), "issues": {"duplicate_transaction_conflicting": 1}},
+    9: {1: expected(2, "0.00", "0.00", "2026-05-01", "2026-06-10", 43, 10, DN), "issues": {"invalid_amount": 1}},
+    10: {1: expected(1, "50.00", "50.00", "2026-05-01", "2026-05-01", 83, 10, DN), "issues": {"orphan_transaction_booking": 1}},
+    11: {1: expected(2, "50.00", "50.00", "2026-05-01", "2026-06-10", 43, 10, DN), "issues": {}},
+    12: {1: expected(1, "50.00", "50.00", "2026-05-01", "2026-05-01", 83, 10, DN), "issues": {"invalid_timezone": 1}},
+    13: {
+        1: expected(1, "0", None, "2026-05-01", "2026-05-01", 83, 10, None),
+        2: expected(1, "0", None, "2026-05-01", "2026-05-01", 83, 7, None),
+        3: expected(1, "0", None, "2026-05-01", "2026-05-01", 83, 5, HN),
+        "issues": {"empty_hotel_city": 1, "orphan_booking_hotel": 1, "favorite_hotel_unmapped": 1},
+    },
+    14: {1: expected(2, "50.00", "50.00", "2026-05-01", "2026-06-10", 43, 10, DN), "issues": {"duplicate_booking_same_contribution": 1}},
+    15: {1: expected(1, "30.00", "30.00", "2026-06-10", "2026-06-10", 43, 10, DN), "issues": {"duplicate_booking_conflicting": 1, "orphan_transaction_booking": 1}},
+    16: {
+        1: expected(3, "100.00", "33.33", "2026-05-01", "2026-07-20", 3, 10, DN),
+        2: expected(8, "5.00", "0.63", "2026-06-10", "2026-06-10", 43, 10, DN),
+        "issues": {},
+    },
+    17: {1: expected(0, "120.00", "120.00", None, None, None, None, None), "issues": {}},
+}
+
+
+def assert_expected(case_id, features, report):
+    expected_case = EXPECTED[case_id]
+    actual_features = {
+        row["customer_id"]: tuple(row[field] for field in FIELDS)
+        for row in features
+    }
+    expected_features = {
+        customer_id: values
+        for customer_id, values in expected_case.items()
+        if customer_id != "issues"
+    }
+    assert actual_features == expected_features, f"Case {case_id} feature mismatch"
+
+    report_row = report[0] if isinstance(report, list) else report
+    actual_issues = {
+        event_type: details["count"]
+        for event_type, details in report_row["issue_summary"].items()
+    }
+    assert actual_issues == expected_case["issues"], f"Case {case_id} DQ mismatch"
+    assert report_row["audit_event_count"] == sum(expected_case["issues"].values())
+
+
 def main():
     ids = [int(a) for a in sys.argv[1:]] or sorted(CASES)
     for case_id in ids:
         case_dir = write_fixture(case_id)
         features, report = run_case(case_dir)
+        assert_expected(case_id, features, report)
         print(f"\n===== CASE {case_id} =====")
         for row in features:
             vals = " | ".join(f"{f}={row.get(f)!r}" for f in FIELDS)

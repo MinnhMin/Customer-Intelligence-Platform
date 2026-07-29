@@ -21,7 +21,7 @@ Quan hệ:
 Customer Dataset.customer_id = Customer Feature Dataset.customer_id
 ```
 
-Customer chưa có Booking vẫn xuất hiện trong cả hai dataset.
+Customer không có Booking trong Booking Count Scope vẫn xuất hiện trong cả hai dataset.
 
 ## 2. Customer Dataset
 
@@ -54,7 +54,7 @@ Chi tiết: [Identity Business Rules](sprint1/vuong020304/identity_business_rule
 | `customer_id` | ID nối về Customer Dataset | Customer Profile | integer | - | Không `null` | `5` |
 | `booking_count` | `COUNT(DISTINCT booking.id)` trong Booking Count Scope | Booking | integer | booking | `0` | `3` |
 | `total_revenue` | Tổng `Transaction.amount` trong Paid Transaction Scope | Transaction | decimal string | USD | `"0"` | `"320.00"` |
-| `avg_spending` | Revenue / số `booking_id` riêng biệt có paid Transaction hợp lệ | Booking + Transaction | decimal string | USD | `null` | `"160.00"` |
+| `avg_spending` | Revenue / số `booking_id` riêng biệt có paid Transaction hợp lệ, làm tròn 2 chữ số `ROUND_HALF_UP` | Booking + Transaction | decimal string | USD | `null` | `"160.00"` |
 | `first_booking_date` | `MIN(booking_date)` trong Booking Count Scope | Booking | string `YYYY-MM-DD` | ngày | `null` | `"2026-03-01"` |
 | `last_booking_date` | `MAX(booking_date)` trong Booking Count Scope | Booking | string `YYYY-MM-DD` | ngày | `null` | `"2026-07-15"` |
 | `days_since_last_booking` | `as_of_date - last_booking_date` | Dẫn xuất | integer | ngày | `null` | `12` |
@@ -78,8 +78,12 @@ Paid Transaction Scope
     = status = paid
       AND created_at < 00:00:00 UTC+07:00 ngày kế tiếp as_of_date
       AND currency = USD
-      AND booking_id trỏ tới Booking đã vượt qua referential check, không cancelled
+       AND booking_id trỏ tới Booking đã vượt qua referential check, không cancelled
 ```
+
+Hai scope độc lập: Booking tương lai không thuộc Booking Count Scope có thể
+vẫn đóng góp Paid Transaction Scope nếu Transaction được thanh toán trước
+cutoff. Vì vậy `booking_count = 0` không có nghĩa Customer chưa từng đặt phòng.
 
 `Transaction.created_at` phải có timezone offset. Datetime không có offset, amount invalid/âm, non-USD, orphan Transaction và Transaction thuộc Booking cancelled bị loại khỏi metric và ghi Data Quality Issue.
 

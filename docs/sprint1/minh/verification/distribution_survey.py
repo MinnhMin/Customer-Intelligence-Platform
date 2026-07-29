@@ -1,6 +1,9 @@
-"""Bước 6 của S1-ANL-03 — khảo sát phân bố dữ liệu thật.
+"""Bước 6 của S1-ANL-03 — khảo sát phân bố dữ liệu mock.
 
-Chạy:  PYTHONPATH=src python docs/sprint1/minh/verification/distribution_survey.py
+PowerShell:
+    $env:PYTHONPATH = "src"
+    python docs/sprint1/minh/verification/distribution_survey.py
+    Remove-Item Env:PYTHONPATH
 
 Hai mục tiêu:
   1. Phân bố Hotel.city — căn cứ siết quy tắc chuẩn hóa #12 ở Sprint 2.
@@ -9,6 +12,7 @@ Hai mục tiêu:
 
 import json
 import shutil
+import sys
 import tempfile
 import unicodedata
 from collections import Counter
@@ -38,6 +42,7 @@ def transport(request):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")
     hotels = json.loads((MOCK / "hotels.json").read_text(encoding="utf-8"))["data"]
 
     print("=== 1. Phân bố Hotel.city ===")

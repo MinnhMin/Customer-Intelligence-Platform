@@ -1,6 +1,6 @@
 from collections import Counter
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from customer_intelligence.contracts.booking import Booking, BookingStatus
 from customer_intelligence.contracts.transaction import Transaction
@@ -40,7 +40,10 @@ def compute_customer_metrics(
     ]
     total_revenue = sum((t.amount for t in revenue_transactions), start=Decimal("0"))
     paid_booking_ids = {t.booking_id for t in revenue_transactions}
-    avg_spending = total_revenue / len(paid_booking_ids) if paid_booking_ids else None
+    avg_spending = (
+        (total_revenue / len(paid_booking_ids)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if paid_booking_ids else None
+    )
 
     return {
         "customer_id": customer_id,

@@ -13,7 +13,13 @@ Hai mục tiêu:
 
 Chạy trên `team-b-api-contract/mock-data`: 5 customer, 3 hotel, 4 booking, 3 transaction.
 
-**Tái lập:** `PYTHONPATH=src python docs/sprint1/minh/verification/distribution_survey.py`
+**Tái lập (PowerShell):**
+
+```powershell
+$env:PYTHONPATH = "src"
+python docs/sprint1/minh/verification/distribution_survey.py
+Remove-Item Env:PYTHONPATH
+```
 
 ---
 
@@ -57,9 +63,9 @@ Phân bố quá thưa để đặt ngưỡng segmentation. **Chưa đủ căn c�
 
 ---
 
-# 3. Chênh lệch D3 — customer có doanh thu nhưng `booking_count = 0`
+# 3. D3 đã chốt — customer có doanh thu nhưng `booking_count = 0`
 
-Khảo sát lộ ra một tổ hợp giá trị mà **cả 16 case đều không chạm tới**:
+Khảo sát lộ ra tổ hợp giá trị đã được bổ sung vào case 17:
 
 | customer | `booking_count` | `total_revenue` | `avg_spending` | `first_booking_date` | `favorite_hotel_id` |
 |---:|---:|---|---|---|---|
@@ -84,17 +90,14 @@ Hai phạm vi dùng hai điều kiện thời gian độc lập:
 
 Paid Transaction Scope chỉ đòi Booking cha **tồn tại và không `cancelled`** — **không** đòi Booking cha phải nằm trong Booking Count Scope. Nên một booking đặt trước cho tương lai, đã thanh toán, sẽ đóng góp doanh thu trong khi bản thân nó chưa được đếm.
 
-## 3.2 Vì sao đây là vấn đề
+## 3.2 Diễn giải nghiệp vụ
 
-Code làm **đúng y tài liệu**. Vấn đề nằm ở chỗ tài liệu chưa lường tổ hợp này, và kết quả mâu thuẫn với chính bảng câu hỏi nghiệp vụ §5 Business Definition:
+Code làm **đúng** theo scope. Tài liệu cũ diễn đạt sai ý nghĩa của
+`booking_count`: customer 1 chưa có Booking `confirmed`/`completed` được tính
+đến `as_of_date`, nhưng đã đặt phòng và trả 120 USD. Dashboard không được suy
+diễn từ `booking_count = 0` rằng khách chưa từng đặt phòng.
 
-> | Đã từng đặt phòng chưa? | `booking_count > 0` |
-
-Với customer 1, câu trả lời theo bảng đó là **"chưa"** — trong khi khách đã đặt phòng và đã trả 120 USD. Một dashboard đọc feature này sẽ hiển thị "khách chưa từng đặt phòng, doanh thu 120 USD".
-
-## 3.3 Ba hướng xử lý
-
-Cần Lead quyết vì đụng định nghĩa nghiệp vụ.
+## 3.3 Quyết định hướng B
 
 | Hướng | Nội dung | Đánh đổi |
 |---|---|---|
@@ -102,12 +105,18 @@ Cần Lead quyết vì đụng định nghĩa nghiệp vụ.
 | **B** | Giữ số liệu, ghi rõ trong tài liệu rằng `booking_count = 0` **không** đồng nghĩa "chưa từng đặt phòng"; sửa bảng §5 | Rẻ nhất, không đổi số liệu giữa sprint; câu hỏi nghiệp vụ phải diễn đạt lại |
 | C | Thêm feature riêng cho booking tương lai (`future_booking_count`) | Rõ nghĩa nhất, nhưng mở rộng contract đã bàn giao |
 
-**Đề xuất hướng B cho Sprint 1** — không đổi số liệu giữa sprint, chỉ sửa câu chữ; cân nhắc C ở Sprint 2 khi contract được phép mở rộng.
+**ĐÃ CHỐT — hướng B.** Giữ số liệu hiện tại và sửa câu hỏi nghiệp vụ thành
+"Có Booking `confirmed`/`completed` được tính đến `as_of_date` không?".
+`booking_count = 0` không đồng nghĩa Customer chưa từng đặt phòng. Cân nhắc
+hướng C (`future_booking_count`) ở Sprint 2 khi contract được phép mở rộng.
 
 ## 3.4 Bài học về bộ case
 
-Cả 16 case đều đặt `booking_date ≤ as_of_date` nên không case nào chạm tổ hợp này.
+Bộ case trước case 17 đều đặt `booking_date ≤ as_of_date` nên không case nào
+chạm tổ hợp này.
 
 Bộ case xây từ bảng quyết định chỉ phủ được điều tài liệu **đã nói**; tổ hợp mà tài liệu **chưa nghĩ tới** phải nhờ dữ liệu thật mới lộ ra. Đây chính là lý do bước khảo sát tồn tại — nếu bỏ qua, D3 sẽ đi thẳng vào Sprint 2 mà không ai biết.
 
-**Đề xuất case 17** cho lần kiểm sau: Booking `confirmed` có `booking_date` sau `as_of_date`, kèm Transaction `paid` trước cutoff.
+Case 17 đã bổ sung để kiểm tổ hợp này: Booking `confirmed` có `booking_date`
+sau `as_of_date`, kèm Transaction `paid` trước cutoff. Kỳ vọng
+`booking_count=0`, `total_revenue="120.00"`, `avg_spending="120.00"`.

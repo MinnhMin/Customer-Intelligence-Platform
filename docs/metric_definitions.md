@@ -13,4 +13,7 @@ Business Definition chính thức nằm tại [`docs/sprint1/minh/business_defin
 
 `total_revenue` và `avg_spending` dùng Decimal trong pipeline và xuất JSON dạng string để giữ precision. `Transaction.created_at` không có timezone offset bị quarantine và ghi Data Quality Issue.
 
-Implementation trong `customer360/metrics.py` chưa đồng bộ hoàn toàn với các định nghĩa này: `avg_spending` hiện chia `Decimal` thuần, chưa áp dụng quy tắc làm tròn ở trên.
+Booking Count Scope và Paid Transaction Scope độc lập. Booking tương lai có thể
+không tăng `booking_count` nhưng Transaction `paid` trước cutoff của Booking đó
+vẫn đóng góp revenue; `booking_count = 0` không có nghĩa Customer chưa từng đặt
+phòng.

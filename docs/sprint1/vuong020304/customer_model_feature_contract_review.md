@@ -68,11 +68,15 @@ Kết luận: tên field, kiểu logic, nullable/default và output boundary nh�
 | `last_booking_date` | `MAX(booking_date)` trên Booking Count Scope |
 | `favorite_hotel_id` | Booking `completed`, xếp theo count, hòa chọn `MIN(hotel_id)` |
 | `total_revenue` | Transaction `paid`, trước biên UTC ngày kế tiếp, USD, Booking tồn tại và không `cancelled` |
-| `avg_spending` | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)` |
+| `avg_spending` | `total_revenue / COUNT(DISTINCT booking_id có Transaction paid hợp lệ)`, làm tròn 2 chữ số `ROUND_HALF_UP` |
 | `days_since_last_booking` | `as_of_date - last_booking_date` |
 | `favorite_location` | `Hotel.city` của `favorite_hotel_id` |
 
 Booking `pending` và `cancelled` không tính `booking_count`. Transaction `pending`, `failed`, `refunded`, non-USD, orphan hoặc thuộc Booking `cancelled` không tính revenue.
+
+Booking Count Scope và Paid Transaction Scope độc lập: Booking tương lai có thể
+không được đếm nhưng Transaction `paid` trước cutoff vẫn đóng góp revenue. Vì
+vậy `booking_count = 0` không có nghĩa Customer chưa từng đặt phòng.
 
 ## 5. Các finding đã xử lý
 
@@ -81,22 +85,18 @@ Booking `pending` và `cancelled` không tính `booking_count`. Transaction `pen
 | `avg_spending` khác mẫu số giữa Business Definition và Feature Contract | Dùng số `booking_id` phân biệt có Transaction `paid` hợp lệ | Resolved |
 | Chưa rõ Transaction thuộc Booking `cancelled` | Loại khỏi revenue, ghi Data Quality Issue | Resolved |
 | Chưa rõ biên `as_of_date` của Transaction | Dùng `created_at < 00:00 UTC` ngày kế tiếp | Resolved |
-| `data_version` khác giữa contract và code | Contract chính thức là `"sprint1"`; code cần cập nhật | Resolved as contract, implementation pending |
-| Tài liệu cũ dùng Booking `total_amount` cho revenue | Đổi nguồn chính thức sang Transaction `paid` | Resolved as contract, implementation pending |
+| `data_version` khác giữa contract và code | Sprint 1 dùng `"sprint1"` | Resolved |
+| Tài liệu cũ dùng Booking `total_amount` cho revenue | Đổi nguồn chính thức sang Transaction `paid` | Resolved |
 
-## 6. Implementation gaps
+## 6. Implementation
 
-Các gap này không chặn việc review contract nhưng phải xử lý trước `S1-DATA-04`/production:
+Các gap lịch sử ở review này đã được đóng bởi `S1-DATA-04`/`S1-DATA-05`:
 
-- `run_sprint1()` chưa gọi `client.transactions()`.
-- Manifest chưa khai báo `/transactions`.
-- `build_feature_dataset()` chưa nhận Transaction input.
-- `compute_customer_metrics()` vẫn lọc theo `check_in` và tính revenue từ `Booking.total_amount`.
-- `data_version` trong code vẫn là `sprint1-draft-v0.1`.
-- Transaction validation, orphan/cancelled parent và non-USD quarantine chưa triển khai.
-- `docs/metric_definitions.md` đã trỏ về Business Definition mới; code vẫn cần đồng bộ.
-
-Handoff: `S1-DATA-04` cập nhật pipeline/dataset; `S1-DATA-05` cập nhật Data Quality Report; `S1-ANL-03` đối soát giá trị kỳ vọng với output hệ thống.
+- `run_sprint1()` gọi cả bốn API và manifest ghi `/transactions`.
+- Feature Dataset nhận Transaction đã qua validation; revenue không dùng `Booking.total_amount`.
+- Booking orphan/cancelled parent, non-USD và Transaction invalid được quarantine và ghi Data Quality Report.
+- `data_version` của Sprint 1 là `"sprint1"`.
+- `S1-ANL-03` đối soát feature output với metric expectation, gồm rounding và Booking tương lai đã thanh toán.
 
 ## 7. Evidence
 
@@ -104,8 +104,8 @@ Handoff: `S1-DATA-04` cập nhật pipeline/dataset; `S1-DATA-05` cập nhật D
 - Customer không có Booking vẫn có Feature row với `booking_count = 0` và metric không xác định là `null`.
 - Feature Contract có schema, scope, công thức, default và boundary cases.
 - Business Definition và metric detail documents cùng dùng các scope đã chốt.
-- Full test suite hiện tại: `15 passed`.
+- Full test suite và bằng chứng kiểm tra metric được cập nhật tại `S1-ANL-03`.
 
 ## 8. Kết luận
 
-Customer Model và Feature Dataset Contract đã nhất quán về schema, grain, logical key, null/default và công thức nghiệp vụ. Task đã được phê duyệt và chuyển `DONE`; không mở rộng Task này để triển khai `canonical_customers()`, Transaction ingestion hoặc metric pipeline.
+Customer Model và Feature Dataset Contract đã nhất quán về schema, grain, logical key, null/default và công thức nghiệp vụ. Task đã được phê duyệt và chuyển `DONE`; không mở rộng Task này sang feature Sprint 2 như `future_booking_count`.

@@ -5,14 +5,14 @@
 | **Task** | `S1-ANL-03` — Kiểm tra metric bằng customer đại diện |
 | **Owner** | Nguyễn Tuấn Minh |
 | **Reviewer** | Cao Đặng Quốc Vương (nghiệp vụ) · Nguyễn Khánh Toàn (tái lập) |
-| **Trạng thái** | **CHỜ REVIEW 29/07** — 16/16 case đã chạy; 3 chênh lệch: D2 đã sửa, D1 và D3 cần xử |
+| **Trạng thái** | **ĐÃ HOÀN TẤT 29/07** — 17/17 case khớp; D1, D2, D3 đã đóng |
 
 Bộ tài liệu gồm 3 file:
 
 | File | Nội dung |
 |---|---|
 | **`metric_verification_log.md`** (file này) | Công thức · kết quả đối chiếu · chênh lệch · tóm tắt gửi review |
-| [`metric_verification_cases.md`](metric_verification_cases.md) | 16 case chi tiết: input, lọc phạm vi, phép thế vào công thức |
+| [`metric_verification_cases.md`](metric_verification_cases.md) | 17 case chi tiết: input, lọc phạm vi, phép thế vào công thức |
 | [`metric_verification_survey.md`](metric_verification_survey.md) | Khảo sát phân bố dữ liệu (bước 6) và chênh lệch D3 |
 
 Dữ liệu đầu vào dạng JSON nằm ở `verification/case-NN/`.
@@ -21,12 +21,18 @@ Giá trị **kỳ vọng** tính tay chỉ từ tài liệu và chốt vào git 
 
 **Tái lập:**
 
-```
-PYTHONPATH=src python docs/sprint1/minh/verification/build_and_run.py       # 16 case
-PYTHONPATH=src python docs/sprint1/minh/verification/distribution_survey.py # khảo sát
+```powershell
+$env:PYTHONPATH = "src"
+python docs/sprint1/minh/verification/build_and_run.py       # 17 case
+python docs/sprint1/minh/verification/distribution_survey.py # khảo sát
+Remove-Item Env:PYTHONPATH
 ```
 
 Cả hai chạy vào thư mục tạm, không đụng `output/` của repo.
+
+**Kết quả verification 29/07/2026:** bộ 17 case và khảo sát chạy thành công;
+`pytest tests/unit/test_customer360.py -v` đạt `13 passed`; `pytest -v` đạt
+`80 passed`; `git diff --check` không có lỗi.
 
 ---
 
@@ -144,7 +150,9 @@ Ba khoảng ngày dùng lại:
 
 # Phần 2 — Kết quả đối chiếu
 
-Chạy 29/07/2026 trên commit `d68f2a8`, nhánh `feature/sprint1-metric-verification`.
+Chạy 29/07/2026 trên nhánh `dev`, HEAD `8923579`. Worktree có các thay đổi
+`S1-ANL-03` chưa commit; các kết quả dưới đây là bằng chứng cho worktree đó,
+không khẳng định các thay đổi chưa commit thuộc HEAD.
 
 Bảng ghi **giá trị kỳ vọng**. Thực tế trùng kỳ vọng ở mọi ô, **trừ những ô in đậm** có ghi giá trị thực tế kèm theo. Chi tiết cách tính từng case xem [`metric_verification_cases.md`](metric_verification_cases.md).
 
@@ -164,13 +172,14 @@ Bảng ghi **giá trị kỳ vọng**. Thực tế trùng kỳ vọng ở mọi 
 | 12 | 1 | `"50.00"` | `"50.00"` | 05-01 | 05-01 | 83 | 10 | `"Da Nang"` | 1 |
 | 13 · KH1 | 1 | `"0"` | `null` | 05-01 | 05-01 | 83 | 10 | `null` | — |
 | 13 · KH2 | 1 | `"0"` | `null` | 05-01 | 05-01 | 83 | 7 | `null` | — |
-| 13 · KH3 | 1 | `"0"` | `null` | 05-01 | 05-01 | 83 | 5 | `"Ha Noi"` | **2 → thực tế 3** |
+| 13 · KH3 | 1 | `"0"` | `null` | 05-01 | 05-01 | 83 | 5 | `"Ha Noi"` | 3 |
 | 14 | 2 | `"50.00"` | `"50.00"` | 05-01 | 06-10 | 43 | 10 | `"Da Nang"` | 1 |
 | 15 | 1 | `"30.00"` | `"30.00"` | 06-10 | 06-10 | 43 | 10 | `"Da Nang"` | 2 |
-| 16 · KH1 | 3 | `"100.00"` | **`"33.33"` → `"33.33333333333333333333333333"`** | 05-01 | 07-20 | 3 | 10 | `"Da Nang"` | 0 |
-| 16 · KH2 | 8 | `"5.00"` | **`"0.63"` → `"0.625"`** | 06-10 | 06-10 | 43 | 10 | `"Da Nang"` | 0 |
+| 16 · KH1 | 3 | `"100.00"` | `"33.33"` | 05-01 | 07-20 | 3 | 10 | `"Da Nang"` | 0 |
+| 16 · KH2 | 8 | `"5.00"` | `"0.63"` | 06-10 | 06-10 | 43 | 10 | `"Da Nang"` | 0 |
+| 17 | 0 | `"120.00"` | `"120.00"` | `null` | `null` | `null` | `null` | `null` | 0 |
 
-**15/16 case khớp toàn bộ 8 feature.** Chỉ case 16 lệch giá trị; chỉ case 13 lệch số event.
+**17/17 case khớp toàn bộ 8 feature và DQ event expectation.**
 
 Loại DQ event thực tế:
 
@@ -232,21 +241,24 @@ Quyết định #10 và #13 mỗi cái có **hai nhánh** chạy qua hai đườ
 
 | # | Nguồn | Đối tượng | Kỳ vọng | Thực tế | Loại | Xử lý | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| **D1** | case 16 | `avg_spending` | `"33.33"` / `"0.63"` | `"33.333…"` / `"0.625"` | Implementation | Toàn thêm `quantize` | **MỞ** |
-| **D2** | case 13 | Số DQ event | `2` | `3` | Tài liệu | Bổ sung Contract §4 | **ĐÃ SỬA** |
-| **D3** | khảo sát | `booking_count` vs `total_revenue` | — | `bc = 0` mà `rev = "120.00"` | Tài liệu | Vương chốt A/B/C | **MỞ** |
+| **D1** | case 16 | `avg_spending` | `"33.33"` / `"0.63"` | `"33.33"` / `"0.63"` | Implementation | `quantize(..., ROUND_HALF_UP)` | **ĐÃ ĐÓNG** |
+| **D2** | case 13 | Số DQ event | `3` sau khi sửa tài liệu | `3` | Tài liệu | Bổ sung Contract §4 | **ĐÃ ĐÓNG** |
+| **D3** | case 17 | `booking_count` vs `total_revenue` | `bc = 0`, `rev = "120.00"` | `bc = 0`, `rev = "120.00"` | Tài liệu | Đã chốt hướng B | **ĐÃ ĐÓNG** |
 
 Không có chênh lệch nào thuộc loại *chấp thuận có lý do*.
 
 ## 4.1 D1 — `avg_spending` không làm tròn
 
-`metrics.py` chia `Decimal` thuần rồi trả thẳng, không `quantize`, không khai báo rounding mode. `export.py` dùng `str(Decimal)` nên toàn bộ chữ số lộ ra file bàn giao.
+`metrics.py` đã quantize sau phép chia bằng
+`quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)`. `total_revenue` giữ
+nguyên Decimal, không làm tròn.
 
-KH2 cho biết thêm điều KH1 không cho biết: kết quả là `0.625` **nguyên vẹn**, không phải `0.62`. Nghĩa là code **không làm tròn gì cả**, chứ không phải làm tròn sai chế độ — hai lỗi khác nhau, cần hai test khác nhau.
+KH1 chứng minh làm tròn hai chữ số; KH2 chứng minh chế độ `ROUND_HALF_UP`,
+không phải `ROUND_HALF_EVEN`.
 
-Sửa: `quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)` áp ở bước cuối sau phép chia, không đụng `total_revenue`.
+Case 16 và unit test đều đạt với hai giá trị `"33.33"` và `"0.63"`.
 
-Đây là **F3** đã dự đoán trước khi chạy. Nguyên nhân gốc không phải Toàn làm sai — quyết định #14 chốt 28/07 trên nhánh này và **chưa bao giờ vào `dev`**, nên cả Toàn lẫn Vương đều không biết nó tồn tại.
+**D1 đã đóng.**
 
 ## 4.2 D2 — thiếu một event trong danh mục tài liệu · ĐÃ SỬA
 
@@ -263,11 +275,12 @@ Sau khi sửa, kỳ vọng của case 13 đổi thành **`3`** event. Con số `
 
 ## 4.3 D3 — customer có doanh thu nhưng `booking_count = 0`
 
-Phát hiện ở bước khảo sát, không phải từ 16 case. Chi tiết đầy đủ ở [`metric_verification_survey.md`](metric_verification_survey.md) §3.
+Phát hiện ở bước khảo sát, sau đó được đưa vào case 17. Chi tiết ở [`metric_verification_survey.md`](metric_verification_survey.md) §3.
 
 Tóm tắt: Paid Transaction Scope chỉ đòi Booking cha **tồn tại và không `cancelled`**, **không** đòi Booking cha nằm trong Booking Count Scope. Nên một booking đặt trước cho tương lai, đã thanh toán, đóng góp doanh thu trong khi bản thân nó chưa được đếm. Kết quả mâu thuẫn với bảng câu hỏi nghiệp vụ §5 Business Definition.
 
-Cần Lead quyết vì đụng định nghĩa nghiệp vụ. Ba hướng A/B/C, đề xuất **B**.
+Đã chốt **hướng B**: giữ dữ liệu hiện tại và mô tả đúng ý nghĩa
+`booking_count`; không sửa scope hoặc schema trong Sprint 1.
 
 ## 4.4 Ba chỗ tài liệu thiếu, phát hiện khi tính tay · ĐÃ SỬA
 
@@ -298,33 +311,29 @@ Ba trong bốn đã được Vương đóng ở `46e882a` trước khi chạy. D
 
 | | |
 |---|---|
-| Case đã chạy | 16/16 |
-| Case khớp toàn bộ 8 feature | **15/16** |
+| Case đã chạy | 17/17 |
+| Case khớp toàn bộ 8 feature | **17/17** |
 | Quyết định nghiệp vụ được phủ | **14/14** |
-| Chênh lệch | **3** — D2 đã đóng, D1 và D3 còn mở |
+| Chênh lệch | **0** — D1, D2, D3 đã đóng |
 
 ## 5.1 Toàn xử lý — D1
 
-`metrics.py` chia `Decimal` thuần, chưa làm tròn theo quyết định #14:
+`metrics.py` áp dụng quy tắc làm tròn #14 ở bước cuối sau phép chia:
 
 ```
-"33.33333333333333333333333333"   thay vì   "33.33"
-"0.625"                            thay vì   "0.63"
+"33.33"   cho   100.00 / 3
+"0.63"    cho   5.00 / 8
 ```
 
-Sửa bằng `quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)` ở bước cuối sau phép chia. Fixture chứng minh: `verification/case-16/`. Cần test cho **cả hai** customer — KH1 bắt lỗi *thiếu làm tròn*, KH2 bắt lỗi *sai chế độ*.
+`quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)` không áp lên
+`total_revenue`. Fixture `verification/case-16/` và unit test kiểm cả hai
+customer. **D1 đã đóng.**
 
 ## 5.2 Vương quyết — D3 và quyết định #14
 
-**D3** — chi tiết ở [`metric_verification_survey.md`](metric_verification_survey.md) §3, ba hướng A/B/C, đề xuất **B**. Đây là chỗ duy nhất trong cả đợt kiểm mà code làm đúng tài liệu nhưng kết quả mâu thuẫn với ý nghĩa nghiệp vụ, nên phải Lead quyết chứ không tự sửa.
+**D3** — chi tiết ở [`metric_verification_survey.md`](metric_verification_survey.md) §3. Lead đã chốt hướng **B**: `booking_count = 0` chỉ nói rằng không có Booking `confirmed`/`completed` được tính đến `as_of_date`, không nói Customer chưa từng đặt phòng. Case 17 kiểm tổ hợp này.
 
-**Quyết định #14 chưa vào `dev`.** Chốt 28/07 trên nhánh này, nên khi Vương review `S1-DATA-04`/`S1-DATA-05` ngày 29/07 đã không biết nó tồn tại. Hệ quả:
-
-- `metrics.py` không có làm tròn → thành D1
-- `business_definition.md` tick *"Implementation và test khớp tài liệu"* trong khi #14 chưa được implement
-- `customer_dictionary.md:57` mô tả `avg_spending` không nhắc quy tắc làm tròn
-
-Cả ba tự hết khi nhánh này merge về `dev` và D1 được sửa.
+Quyết định #14 hiện đã được implementation và documentation đồng bộ.
 
 ## 5.3 Đã tự xử lý, chỉ báo lại
 
@@ -335,4 +344,3 @@ Quyết định #12 (bỏ vế `null`), #10 và #13 (quy ước đếm event, hi
 - Chạy lại khảo sát `Hotel.city` trên dữ liệu thật trước khi siết quy tắc gộp (#12)
 - Phân bố `booking_count`/`total_revenue` chưa đủ đặt ngưỡng segmentation — điều kiện tiên quyết cho `B-02` Customer Score
 - Tách `event_type` riêng cho Transaction mất parent do cách ly
-- Bổ sung case 17 (booking tương lai đã thanh toán) vào bộ case

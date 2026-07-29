@@ -48,6 +48,10 @@ Kết quả: `booking_count = 2`.
 - `first_booking_date` và `last_booking_date` dùng cùng Booking Count Scope.
 - `favorite_hotel_id` dùng Completed Booking Scope, không dùng toàn bộ Booking Count Scope.
 - `total_revenue` dùng Paid Transaction Scope, không lấy từ `Booking.total_amount`.
+- Booking Count Scope độc lập với Paid Transaction Scope. Booking có
+  `booking_date > as_of_date` không tăng `booking_count`, nhưng Transaction
+  `paid` trước cutoff của Booking đó vẫn có thể đóng góp revenue nếu Booking
+  tồn tại, không `cancelled` và qua referential check.
 
 ## Tiêu chí nghiệm thu
 

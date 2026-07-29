@@ -16,7 +16,7 @@
 
 - Mỗi dòng tương ứng với **một `customer_id`** tại **một `as_of_date`** của lần chạy pipeline.
 - Mỗi Customer Profile hợp lệ có đúng **một dòng** trong Customer Feature Dataset.
-- Customer chưa có Booking vẫn có một dòng Feature Dataset (`booking_count = 0`; các metric không xác định trả `NULL`).
+- Customer không có Booking trong Booking Count Scope vẫn có một dòng Feature Dataset (`booking_count = 0`; các metric không xác định trả `NULL`).
 - Liên kết với Customer Profile thông qua `customer_id`.
 
 ```text
@@ -94,6 +94,13 @@ Mỗi feature chỉ dùng bản ghi thuộc **scope của chính nó**; bản gh
 - Booking `cancelled`/`pending` hoặc `booking_date > as_of_date` → ngoài **Booking Count Scope** → không tham gia `booking_count`, `first_booking_date`, `last_booking_date`.
 - Booking không `completed` → ngoài **Completed Booking Scope** → không tham gia `favorite_hotel_id`.
 - Transaction `pending`/`failed`/`refunded`, `created_at >= 00:00:00 UTC+07:00 ngày kế tiếp as_of_date`, `currency != USD`, hoặc `booking_id` không trỏ tới Booking hợp lệ (orphan / Booking cha `cancelled`) → ngoài **Paid Transaction Scope** → không tham gia `total_revenue`, `avg_spending`.
+
+> **Độc lập scope:** Booking Count Scope và Paid Transaction Scope không suy
+> diễn lẫn nhau. Booking `confirmed`/`completed` có `booking_date > as_of_date`
+> không đóng góp `booking_count`, nhưng Transaction `paid` của Booking đó vẫn
+> có thể đóng góp `total_revenue` và `avg_spending` nếu Transaction trước cutoff
+> và Booking cha tồn tại, không `cancelled`, qua referential check. Do đó
+> `booking_count = 0` không đồng nghĩa Customer chưa từng đặt phòng.
 
 Các trường hợp sau được coi là **Data Quality Issue**, phải ghi nhận trong báo cáo Data Quality và **không thay đổi công thức để che lỗi**:
 
