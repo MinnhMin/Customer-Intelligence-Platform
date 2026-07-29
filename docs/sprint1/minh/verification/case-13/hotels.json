@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "message": "ok",
+  "data": [
+    {
+      "id": 10,
+      "name": "Hotel 10",
+      "address": "N/A",
+      "city": "   ",
+      "country": "Vietnam",
+      "star_rating": 4,
+      "description": "N/A",
+      "created_at": "2026-07-23T00:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 5,
+      "name": "Hotel 5",
+      "address": "N/A",
+      "city": " Ha Noi ",
+      "country": "Vietnam",
+      "star_rating": 4,
+      "description": "N/A",
+      "created_at": "2026-07-23T00:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    }
+  ]
+}

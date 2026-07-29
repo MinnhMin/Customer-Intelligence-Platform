@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "message": "ok",
+  "data": [
+    {
+      "id": 908,
+      "booking_id": 801,
+      "payment_method": "credit_card",
+      "amount": "50.00",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-07-23T16:59:59Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 909,
+      "booking_id": 802,
+      "payment_method": "credit_card",
+      "amount": "70.00",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-07-23T17:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    }
+  ]
+}
