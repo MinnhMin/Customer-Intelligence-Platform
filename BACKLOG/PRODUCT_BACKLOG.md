@@ -32,7 +32,7 @@ Team A API/Data Dictionary
 | `S1-DATA-04` | Sprint 1 | Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P0 | Customer Dataset và Customer Feature Dataset có thể tái lập | `S1-C360-04`, `S1-ANL-02`, `S1-DATA-02`, `S1-DATA-03` | DONE |
 | `S1-DATA-05` | Sprint 1 | Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P0 | Data Quality Report | `S1-DATA-02`, `S1-DATA-03`, `S1-DATA-04` | DONE |
 | `S1-INT-01` | Sprint 1 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Bằng chứng tích hợp đầu-cuối và bộ tài liệu demo Sprint Review | `S1-DATA-04`, `S1-DATA-05`, `S1-DOC-01` | BACKLOG |
-| `S1-DOC-01` | Sprint 1 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Customer Dictionary và Business Definition | `S1-C360-03`, `S1-ANL-02`, `S1-DATA-04` | BACKLOG |
+| `S1-DOC-01` | Sprint 1 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Customer Dictionary và Business Definition | `S1-C360-03`, `S1-ANL-02`, `S1-DATA-04` | DONE |
 | `S1-DOC-02` | Sprint 1 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P1 | README bàn giao cho Sprint 2 | `S1-DATA-05`, `S1-DOC-01` | BACKLOG |
 | `S1-ANL-04` | Sprint 1 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Đặc tả feature RFM thử nghiệm và đầu ra mẫu | Sprint 1 DoD | DEFERRED |
 | `S1-ANL-05` | Sprint 1 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Định nghĩa Customer Score thử nghiệm và đầu ra mẫu | `S1-ANL-04`, Sprint 1 DoD | DEFERRED |

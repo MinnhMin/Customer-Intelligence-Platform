@@ -5,7 +5,7 @@
 | **Task** | `S1-ANL-01` — Total Revenue |
 | **Owner** | Nguyễn Tuấn Minh |
 | **Reviewer** | Cao Đặng Quốc Vương; Nguyễn Khánh Toàn |
-| **Trạng thái** | **ĐÃ CHỐT** — implementation và test cần đồng bộ |
+| **Trạng thái** | **ĐÃ CHỐT** — implementation và test đã đồng bộ |
 
 ## Định nghĩa
 
