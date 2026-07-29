@@ -5,7 +5,7 @@
 | **Task** | `S1-ANL-01` — First / Last Booking Date |
 | **Owner** | Nguyễn Tuấn Minh |
 | **Reviewer** | Cao Đặng Quốc Vương |
-| **Trạng thái** | **ĐÃ CHỐT** — implementation và test cần đồng bộ |
+| **Trạng thái** | **ĐÃ CHỐT** — implementation và test đã đồng bộ |
 
 ## Định nghĩa
 

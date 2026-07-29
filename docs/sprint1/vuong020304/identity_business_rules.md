@@ -219,16 +219,15 @@ Data Quality Report có count riêng cho từng loại:
 
 ## 11. Contract và validation boundary
 
-### Hiện trạng
+### Implementation hiện tại
 
-- `Customer.email` vẫn dùng `EmailStr`.
-- `TeamAClient` validate toàn envelope/list bằng Pydantic.
-- Email invalid có thể làm toàn bộ list Customer bị reject.
-- `raw_pages` nhận payload trước validation, nhưng pipeline chỉ ghi snapshot sau khi `list(client.customers())` hoàn tất.
-- Payload lỗi có thể làm ingestion dừng trước khi raw snapshot được ghi ra file.
-- `canonical_customers()` hiện chọn record đầu tiên, chưa triển khai các rule trong tài liệu này.
+- `Customer.email` và `Customer.phone` dùng `str` theo response contract của Team A; validation chất lượng field diễn ra sau structural validation.
+- `TeamAClient` validate envelope atomically và validate từng record; record lỗi được ghi vào `parse_errors` thay vì làm hỏng toàn bộ list.
+- `run_sprint1()` lưu raw snapshot trước khi chạy identity resolution, giữ payload gốc để audit.
+- `resolve_identities()` nhóm theo `customer_id`, chọn cohort `updated_at` mới nhất và quarantine conflict tại timestamp mới nhất.
+- Email/phone invalid được field-level quarantine: giữ fallback hợp lệ gần nhất hoặc xuất `null`, không loại toàn bộ Customer hợp lệ.
 
-### Kiến trúc mục tiêu cho S1-DATA-01/02
+### Luồng xử lý S1-DATA-01/02
 
 ```text
 Team A payload
@@ -240,14 +239,7 @@ Team A payload
 -> Customer Profile
 ```
 
-Implementation requirements:
-
-- Đổi `Customer.email` từ `EmailStr` thành `str`, đúng với `CustomerRead` trong Swagger.
-- Team A client chỉ kiểm tra envelope và cấu trúc contract.
-- Email/phone validation thuộc `S1-DATA-02`.
-- Email/phone invalid không làm mất toàn bộ Customer.
-- Raw payload phải được ghi hoặc bảo toàn khi downstream validation thất bại.
-- Validation từng record và persisted canonical state không thuộc Task 03.
+Luồng trên là implementation hiện tại; persisted canonical state giữa các lần chạy và stale-update detection cross-run vẫn là giới hạn đã biết, không thuộc Sprint 1.
 
 ## 12. Kết quả bắt buộc
 

@@ -5,7 +5,7 @@
 | **Task** | `S1-ANL-01` — Định nghĩa Business Metrics |
 | **Owner** | Nguyễn Tuấn Minh |
 | **Reviewer** | Cao Đặng Quốc Vương |
-| **Trạng thái** | **ĐÃ CHỐT** — implementation và test cần đồng bộ |
+| **Trạng thái** | **ĐÃ CHỐT** — implementation và test đã đồng bộ |
 | **Phụ thuộc** | [Booking/Transaction Scope](valid_booking_scope.md) · [Total Booking](total_booking.md) · [Total Revenue](total_revenue.md) · [First/Last Booking Date](first_last_booking_date.md) · [Favorite Hotel](favorite_hotel.md) |
 
 Tài liệu này là single source of truth cho Business Metrics Sprint 1.
@@ -162,4 +162,4 @@ Implementation hiện dùng `booking_date` cho các metric Booking, tính revenu
 - [x] Có quy tắc xử lý Transaction trùng `transaction.id` và validation `amount`.
 - [x] Có ví dụ tính thủ công.
 - [x] Lead đã chốt các quyết định nghiệp vụ.
-- [ ] Implementation và test khớp tài liệu.
+- [x] Implementation và test khớp tài liệu; bằng chứng tại `S1-DATA-04` và `S1-DATA-05`.

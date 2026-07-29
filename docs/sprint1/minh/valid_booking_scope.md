@@ -5,7 +5,7 @@
 | **Task** | `S1-ANL-01` — Định nghĩa Business Metrics |
 | **Owner** | Nguyễn Tuấn Minh |
 | **Reviewer** | Cao Đặng Quốc Vương |
-| **Trạng thái** | **ĐÃ CHỐT** — implementation và test cần đồng bộ |
+| **Trạng thái** | **ĐÃ CHỐT** — implementation và test đã đồng bộ |
 
 Không dùng một tập `Valid Booking` chung cho mọi metric. Mỗi metric dùng phạm vi phù hợp với ý nghĩa nghiệp vụ.
 

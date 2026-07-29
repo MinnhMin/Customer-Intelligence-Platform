@@ -203,7 +203,7 @@ Bảng sau mô tả cách xử lý các trường hợp biên trước khi tính
 - [x] Có ví dụ boundary cho transaction trùng, orphan, Booking cha bị hủy và non-USD.
 - [x] Lead (`S1-C360-04`) phê duyệt contract.
 
-## Gate triển khai tiếp theo
+## Gate triển khai
 
-- [ ] Data Engineer xác nhận dataset có thể tái lập từ dữ liệu đã làm sạch.
-- [ ] Implementation và test khớp với contract trước khi phát hành.
+- [x] Data Engineer xác nhận dataset có thể tái lập từ dữ liệu đã làm sạch; bằng chứng tại `S1-DATA-04` và `S1-DATA-05`.
+- [x] Implementation và test khớp với contract trước khi phát hành; toàn bộ test suite hiện tại đạt.

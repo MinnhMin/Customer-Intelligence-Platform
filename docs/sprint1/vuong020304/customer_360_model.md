@@ -12,15 +12,15 @@ Customer Profile và Customer Feature Dataset là hai dataset riêng, liên kế
 |---|---|---:|---|---|
 | `customer_id` | integer | Không | `CustomerRead.id` | Giữ nguyên canonical ID |
 | `name` | string | Không | `CustomerRead.full_name` | Loại khoảng trắng thừa |
-| `email` | string | Không | `CustomerRead.email` | Trim và chuyển lowercase |
-| `phone` | string | Không | `CustomerRead.phone` | Loại ký tự định dạng không cần thiết |
+| `email` | string | Nguồn: Không; Output: Có sau DQ | `CustomerRead.email` | Trim và chuyển lowercase; invalid dùng fallback hợp lệ hoặc xuất `null` |
+| `phone` | string | Nguồn: Không; Output: Có sau DQ | `CustomerRead.phone` | Loại ký tự định dạng không cần thiết; invalid dùng fallback hợp lệ hoặc xuất `null` |
 | `gender` | string | Có | `CustomerRead.gender` | Giữ giá trị nguồn |
 | `birthday` | string `YYYY-MM-DD` | Có | `CustomerRead.date_of_birth` | Đổi tên và xuất ISO date |
 | `nationality` | string | Có | `CustomerRead.nationality` | Giữ giá trị nguồn |
 | `created_at` | ISO 8601 string | Không | `CustomerRead.created_at` | Giữ thời gian nguồn |
 | `updated_at` | ISO 8601 string | Không | `CustomerRead.updated_at` | Giữ thời gian nguồn |
 
-Profile nhận Customer đã qua validation. Tất cả chín field luôn xuất hiện trong JSON; field nullable không có giá trị được xuất thành `null`, không bị bỏ khỏi object.
+Profile nhận Customer đã qua structural validation. Tất cả chín field luôn xuất hiện trong JSON. `gender`, `birthday`, `nationality` nullable theo source contract; `email` và `phone` bắt buộc ở source nhưng có thể thành `null` ở output sau field-level Data Quality quarantine nếu invalid và không có fallback hợp lệ.
 
 ## Quy tắc Profile
 
