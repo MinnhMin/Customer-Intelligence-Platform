@@ -43,8 +43,9 @@ Giá trị đầu ra:
 | `"Đà Nẵng"` | `"Đà Nẵng"` | Giữ dấu; **không** gộp với `"Da Nang"` |
 | `"da nang"` | `"da nang"` | Giữ nguyên chữ thường |
 | `""` hoặc chỉ khoảng trắng | `null` | Ghi Data Quality Issue |
-| `null` | `null` | Ghi Data Quality Issue |
 | Hotel không ánh xạ được | `null` | Ghi Data Quality Issue |
+
+`Hotel.city = null` không có trong bảng trên vì không đi tới bước này: `contracts/hotel.py` khai `city: str` không cho phép `null`, nên bản ghi Hotel thiếu `city` bị loại ở tầng parse và ghi parse error, không phải Data Quality Issue của `favorite_location`.
 
 Đây là quyết định **tạm cho Sprint 1** (quyết định #12 trong [Business Definition](business_definition.md)). Sprint 1 chưa gộp biến thể địa danh vì chưa khảo sát phân bố `Hotel.city` trên dữ liệu thật; gộp sớm có rủi ro nhập nhầm hai địa danh khác nhau. Khảo sát phân bố được thực hiện ở `S1-ANL-03`, quy tắc gộp được xem xét lại ở Sprint 2 khi `favorite_location` bắt đầu dùng cho segmentation.
 

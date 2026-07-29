@@ -78,7 +78,7 @@ favorite_location
 
 Chỉ làm tròn ở **bước cuối cùng**, sau khi chia. Không làm tròn tử số hay mẫu số trước khi chia. `total_revenue` là tổng các `Decimal` nên **không** làm tròn, giữ nguyên giá trị cộng dồn.
 
-`days_since_last_booking` và `avg_spending` trả `null` khi không có mẫu số/ngày phù hợp. `favorite_location` trả `null` khi `favorite_hotel_id` là `null`, khi không ánh xạ được sang dữ liệu Hotel, hoặc khi `Hotel.city` rỗng/`null`; hai trường hợp sau ghi Data Quality Issue. Giá trị `favorite_location` được chuẩn hóa theo quyết định #12.
+`days_since_last_booking` và `avg_spending` trả `null` khi không có mẫu số/ngày phù hợp. `favorite_location` trả `null` khi `favorite_hotel_id` là `null`, khi không ánh xạ được sang dữ liệu Hotel, hoặc khi `Hotel.city` rỗng sau `trim`; hai trường hợp sau ghi Data Quality Issue. Giá trị `favorite_location` được chuẩn hóa theo quyết định #12.
 
 ## 3. Quyết định đã chốt
 
@@ -95,7 +95,7 @@ Chỉ làm tròn ở **bước cuối cùng**, sau khi chia. Không làm tròn t
 | 9 | Mẫu số `avg_spending` | Số `booking_id` phân biệt có ≥1 Transaction `paid` hợp lệ |
 | 10 | Transaction trùng `transaction.id` | Trong cùng input snapshot: các record cùng đóng góp metric chỉ tính một lần; các record khác đóng góp metric (lệch `booking_id`, `status`, `amount`, `currency` hoặc `created_at`) thì cách ly toàn bộ `transaction.id`, không tính vào `total_revenue` và `avg_spending`. Cả hai trường hợp ghi Data Quality Issue; không dùng `updated_at` để tự chọn record canonical |
 | 11 | Validation `amount` | Phải parse được `Decimal` và không âm; `amount = 0` hợp lệ và giữ nguyên `0`; không parse được hoặc âm thì loại khỏi metric và ghi Data Quality Issue |
-| 12 | Chuẩn hóa `favorite_location` | Sprint 1 chỉ `trim` khoảng trắng; giữ nguyên hoa/thường và dấu tiếng Việt; không gộp biến thể địa danh. `city` rỗng/`null` hoặc Hotel không ánh xạ được → `null` + Data Quality Issue. Chi tiết tại [Favorite Hotel](favorite_hotel.md); xem xét lại ở Sprint 2 |
+| 12 | Chuẩn hóa `favorite_location` | Sprint 1 chỉ `trim` khoảng trắng; giữ nguyên hoa/thường và dấu tiếng Việt; không gộp biến thể địa danh. `city` rỗng sau `trim` hoặc Hotel không ánh xạ được → `null` + Data Quality Issue. `city = null` không thuộc phạm vi quyết định này: `contracts/hotel.py` khai `city: str` nên bản ghi thiếu `city` bị loại ngay ở tầng parse. Chi tiết tại [Favorite Hotel](favorite_hotel.md); xem xét lại ở Sprint 2 |
 | 13 | Booking trùng `booking.id` | Trong cùng input snapshot: các record cùng đóng góp metric được deduplicate; các record khác đóng góp metric (lệch `customer_id`, `hotel_id`, `status`, `booking_date`, `total_amount` hoặc `currency`) thì cách ly toàn bộ `booking.id`. Cả hai trường hợp ghi Data Quality Issue; Booking bị cách ly không thể làm parent cho Transaction |
 | 14 | Làm tròn `avg_spending` | Làm tròn **2 chữ số thập phân**, chế độ **`ROUND_HALF_UP`**, áp dụng ở bước cuối sau khi chia. `total_revenue` không làm tròn. Chọn `ROUND_HALF_UP` vì đây là quy ước thông thường cho tiền tệ; lưu ý mặc định của Python `Decimal` là `ROUND_HALF_EVEN` nên implementation phải khai báo tường minh |
 
