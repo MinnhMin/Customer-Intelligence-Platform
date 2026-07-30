@@ -39,7 +39,7 @@ Checklist này dùng để tick tiến độ nhanh cho 64 task của ba Sprint. 
 
 - [x] `S1-INT-01` Kiểm tra luồng đầu-cuối Customer 360 — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-DATA-04`, `S1-DATA-05`, `S1-DOC-01` — **Trạng thái:** `DONE`, bằng chứng: [Sprint 1 Integration Evidence](../docs/sprint1/vuong020304/sprint1_integration_evidence.md)
 - [x] `S1-DOC-01` Viết Customer Dictionary và Business Definition — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-03`, `S1-ANL-02`, `S1-DATA-04` — **Trạng thái:** `DONE`, bàn giao [Customer Dictionary](../docs/customer_dictionary.md) và [Metric Definitions](../docs/metric_definitions.md)
-- [ ] `S1-DOC-02` Viết README bàn giao Sprint 2 — **Owner:** Cao Đặng Quốc Vương — **Priority:** P1 — **Phụ thuộc:** `S1-DATA-05`, `S1-DOC-01`
+- [x] `S1-DOC-02` Viết README bàn giao Sprint 2 — **Owner:** Cao Đặng Quốc Vương — **Priority:** P1 — **Phụ thuộc:** `S1-DATA-05`, `S1-DOC-01` — **Trạng thái:** `DONE`, bàn giao: [README Sprint 2 Handoff](../README.md)
 
 ### Bonus Challenge đã hoãn
 
