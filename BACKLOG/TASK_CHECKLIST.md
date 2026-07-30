@@ -45,8 +45,8 @@ Checklist này dùng để tick tiến độ nhanh cho 64 task của ba Sprint. 
 
 Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRED`.
 
-- [ ] `S1-ANL-04` Đặc tả thử nghiệm feature RFM — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 1 DoD
-- [ ] `S1-ANL-05` Định nghĩa thử nghiệm Customer Score — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 / DEFERRED — **Phụ thuộc:** `S1-ANL-04`, Sprint 1 DoD
+- [x] `S1-ANL-04` Đặc tả thử nghiệm feature RFM — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 — **Phụ thuộc:** Sprint 1 DoD — **Trạng thái:** `DONE`, bàn giao: [Đặc tả Kỹ thuật RFM Features](../docs/sprint1/minh/rfm_feature_specification.md) và [Phân bố điểm RFM](../docs/sprint1/minh/rfm_distribution_summary.md)
+- [x] `S1-ANL-05` Định nghĩa thử nghiệm Customer Score — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 — **Phụ thuộc:** `S1-ANL-04`, Sprint 1 DoD — **Trạng thái:** `DONE`, bàn giao: [Định nghĩa Customer Score Thử nghiệm](../docs/sprint1/minh/customer_score_definition.md)
 - [ ] `S1-DATA-06` Tạo fixture 10.000 customer có seed — **Owner:** Nguyễn Khánh Toàn — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 1 DoD
 - [ ] `S1-DOC-03` Tài liệu ánh xạ Semantic Layer — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 / DEFERRED — **Phụ thuộc:** `S1-DOC-01`, Sprint 1 DoD
 

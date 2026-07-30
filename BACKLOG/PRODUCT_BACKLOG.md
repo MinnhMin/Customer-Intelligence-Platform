@@ -34,8 +34,8 @@ Team A API/Data Dictionary
 | `S1-INT-01` | Sprint 1 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Bằng chứng tích hợp đầu-cuối và bộ tài liệu demo Sprint Review | `S1-DATA-04`, `S1-DATA-05`, `S1-DOC-01` | DONE |
 | `S1-DOC-01` | Sprint 1 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Customer Dictionary và Business Definition | `S1-C360-03`, `S1-ANL-02`, `S1-DATA-04` | DONE |
 | `S1-DOC-02` | Sprint 1 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P1 | README bàn giao cho Sprint 2 | `S1-DATA-05`, `S1-DOC-01` | DONE |
-| `S1-ANL-04` | Sprint 1 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Đặc tả feature RFM thử nghiệm và đầu ra mẫu | Sprint 1 DoD | DEFERRED |
-| `S1-ANL-05` | Sprint 1 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Định nghĩa Customer Score thử nghiệm và đầu ra mẫu | `S1-ANL-04`, Sprint 1 DoD | DEFERRED |
+| `S1-ANL-04` | Sprint 1 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Đặc tả feature RFM thử nghiệm và đầu ra mẫu | Sprint 1 DoD | DONE |
+| `S1-ANL-05` | Sprint 1 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Định nghĩa Customer Score thử nghiệm và đầu ra mẫu | `S1-ANL-04`, Sprint 1 DoD | DONE |
 | `S1-DATA-06` | Sprint 1 | Bonus Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P2 | Fixture kiểm thử tổng hợp gồm 10.000 customer, có seed | Sprint 1 DoD | DEFERRED |
 | `S1-DOC-03` | Sprint 1 | Bonus Tài liệu | Cao Đặng Quốc Vương | P2 | Tài liệu khái niệm và ánh xạ Semantic Layer | `S1-DOC-01`, Sprint 1 DoD | DEFERRED |
 | `S2-C360-01` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Segmentation Framework và ma trận precedence/fallback đã phê duyệt | Customer Profile, Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1 | BACKLOG |
