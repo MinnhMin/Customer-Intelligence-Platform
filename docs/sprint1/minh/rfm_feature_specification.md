@@ -31,7 +31,7 @@ Bộ chỉ số RFM gồm 2 tầng: **Tầng Giá trị Thô (Raw RFM Metrics)**
 
 ```text
                ┌──────────────────────────────────────────────┐
-               │    Input Metrics (Sprint 1 Baseline)          │
+               │    Input Metrics (Sprint 1 Baseline)         │
                │  - days_since_last_booking                   │
                │  - booking_count                             │
                │  - total_revenue                             │
@@ -40,7 +40,7 @@ Bộ chỉ số RFM gồm 2 tầng: **Tầng Giá trị Thô (Raw RFM Metrics)**
                                       ▼
                ┌──────────────────────────────────────────────┐
                │   TẦNG 1: RAW RFM METRICS                    │
-               │  • recency_days   = days_since_last_booking    │
+               │  • recency_days   = days_since_last_booking  │
                │  • frequency_cnt  = booking_count            │
                │  • monetary_amt   = total_revenue            │
                └──────────────────────┬───────────────────────┘
@@ -51,7 +51,7 @@ Bộ chỉ số RFM gồm 2 tầng: **Tầng Giá trị Thô (Raw RFM Metrics)**
                │  • r_score  (1..5)  [Mới gần nhất = 5]       │
                │  • f_score  (1..5)  [Đặt nhiều nhất = 5]     │
                │  • m_score  (1..5)  [Chi nhiều nhất = 5]     │
-               │  • rfm_code = "R_F_M" (ví dụ: "555", "111")   │
+               │  • rfm_code = "R5F5M5" / "R1F1M1"            │
                └──────────────────────────────────────────────┘
 ```
 
@@ -139,42 +139,43 @@ Các cột mở rộng này được ghép nối thêm vào `customer_feature_da
 
 ---
 
-## 4. CAC BUOC THUC HIEN (ACTION PLAN)
+## 4. CÁC BƯỚC THỰC HIỆN (ACTION PLAN)
 
-Toan bo code thuc thi nam trong `docs/sprint1/minh/verification/`, khong dung vao `src/` codebase san xuat:
+Toàn bộ code thực thi nằm trong `docs/sprint1/minh/verification/`, không đụng vào `src/` codebase sản xuất:
 
 ```text
-  [Buoc 1] Dung lai fixture 17 case tu S1-ANL-03
-     |
-     v
-  [Buoc 2] Viet script rfm_calculator.py tinh RFM tu output pipeline Sprint 1
-     |
-     v
-  [Buoc 3] Chay va xuat bang phan bo RFM (rfm_distribution_summary.md)
-     |
-     v
-  [Buoc 4] Gui cho Lead lam can cu chot Business Rule cho Customer Score (Option 2 / Sprint 2)
+  [Bước 1] Dùng lại fixture 17 case từ S1-ANL-03
+     │
+     ▼
+  [Bước 2] Viết script rfm_calculator.py tính RFM từ output pipeline Sprint 1
+     │
+     ▼
+  [Bước 3] Chạy và xuất bảng phân bố RFM (rfm_distribution_summary.md)
+     │
+     ▼
+  [Bước 4] Gửi cho Lead làm căn cứ chốt Business Rule cho Customer Score (Option 2 / Sprint 2)
 ```
 
-### Chi tiet tung buoc:
+### Chi tiết từng bước:
 
-#### Buoc 1: Dung lai fixture 17 case tu `S1-ANL-03`
-* Khong can tao them du lieu moi. Su dung truc tiep 17 folder fixture trong `verification/case-01` -> `case-17` da co, du dai dien cac nhom khach hang (khong booking, 1 booking, nhieu booking, VIP).
+#### 📌 Bước 1: Dùng lại fixture 17 case từ `S1-ANL-03`
+* Không cần tạo thêm dữ liệu mới. Sử dụng trực tiếp 17 folder fixture trong `verification/case-01` -> `case-17` đã có, đủ đại diện các nhóm khách hàng (không booking, 1 booking, nhiều booking, VIP).
 
-#### Buoc 2: Viet script `rfm_calculator.py`
-* **Vi tri:** `docs/sprint1/minh/verification/rfm_calculator.py`.
-* **Nhiem vu:**
-  1. Chay pipeline Sprint 1 lay `customer_feature_dataset.json` (dung lai harness `httpx.MockTransport` tu `build_and_run.py`).
-  2. Doc 3 cot dau vao: `days_since_last_booking`, `booking_count`, `total_revenue`.
-  3. Ap dung bang quy tac quy doi Tang 1 -> Tang 2 o §2, gan them 8 cot RFM moi.
-  4. Xuat file `rfm_feature_dataset_sample.json` vao thu muc tam (khong dung `output/` cua repo).
+#### 📌 Bước 2: Viết script `rfm_calculator.py`
+* **Vị trí:** `docs/sprint1/minh/verification/rfm_calculator.py`.
+* **Nhiệm vụ:**
+  1. Chạy pipeline Sprint 1 lấy `customer_feature_dataset.json` (dùng lại harness `httpx.MockTransport` từ `build_and_run.py`).
+  2. Đọc 3 cột đầu vào: `days_since_last_booking`, `booking_count`, `total_revenue`.
+  3. Áp dụng bảng quy tắc quy đổi Tầng 1 -> Tầng 2 ở §2, gắn thêm 8 cột RFM mới.
+  4. Xuất file `rfm_feature_dataset_sample.json` vào thư mục `verification/` (không đụng `output/` sản xuất của repo).
 
-#### Buoc 3: Xuat bang phan bo RFM
-* Thong ke so khach roi vao tung `r_score`, `f_score`, `m_score`, `rfm_code`.
-* Ghi ket qua vao `docs/sprint1/minh/rfm_distribution_summary.md` de Lead doc va chot nguong.
+#### 📌 Bước 3: Xuất bảng phân bố RFM
+* Thống kê số khách rơi vào từng `r_score`, `f_score`, `m_score`, `rfm_code`.
+* Ghi kết quả vào `docs/sprint1/minh/rfm_distribution_summary.md` để Lead đọc và chốt ngưỡng.
 
-#### Buoc 4: Gui cho Lead (Vuong)
-* Gui file `rfm_distribution_summary.md` de Vuong lam can cu thuc te chot Business Rule phan hang Customer Score (Gold / Silver / Bronze) truoc khi Sprint 2 bat dau.
+#### 📌 Bước 4: Gửi cho Lead (Vương)
+* Gửi file `rfm_distribution_summary.md` để Vương làm căn cứ thực tế chốt Business Rule phân hạng Customer Score (Gold / Silver / Bronze) trước khi Sprint 2 bắt đầu.
+
 ---
 
 ## 5. VÍ DỤ MINH HỌA TÍNH TOÁN (WORKED EXAMPLES)
@@ -201,6 +202,8 @@ Toan bo code thuc thi nam trong `docs/sprint1/minh/verification/`, khong dung va
 
 | File | Mục đích |
 |---|---|
-| `docs/sprint1/minh/rfm_feature_specification.md` (file này) | Công thức + Schema RFM để Lead và Sprint 2 tham chiếu |
-| `docs/sprint1/minh/verification/rfm_calculator.py` | Script tính toán RFM chạy được trên 17 case |
-| `docs/sprint1/minh/rfm_distribution_summary.md` | Bảng phân bố điểm RFM — input cho Lead chốt Business Rule Customer Score |
+| [`rfm_feature_specification.md`](rfm_feature_specification.md) (file này) | Công thức + Schema RFM mở rộng để Lead và Sprint 2 tham chiếu |
+| [`rfm_distribution_summary.md`](rfm_distribution_summary.md) | Bảng phân bố điểm RFM — input cho Lead chốt Business Rule Customer Score |
+| [`verification/rfm_calculator.py`](verification/rfm_calculator.py) | Script tính toán RFM chạy trên 17 case verification |
+| [`verification/test_rfm_calculator.py`](verification/test_rfm_calculator.py) | Unit tests cho các hàm tính điểm `calc_r_score`, `calc_f_score`, `calc_m_score` (5 passed) |
+| [`verification/rfm_feature_dataset_sample.json`](verification/rfm_feature_dataset_sample.json) | Output mẫu 20 dòng customer chứa đủ 11 cột gốc + 8 cột RFM mở rộng |
