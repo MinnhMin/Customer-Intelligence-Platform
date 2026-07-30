@@ -1,19 +1,14 @@
-"""RFM Calculator — S1-ANL-04 Bonus Task (Gối đầu Sprint 2).
+"""RFM calculator for S1-ANL-04 (bonus, ahead of Sprint 2).
 
-Đọc customer_feature_dataset từ Sprint 1 pipeline (qua MockTransport)
-cho cả 17 case verification, áp dụng bảng quy tắc tính điểm RFM theo
-docs/sprint1/minh/rfm_feature_specification.md §2, và xuất ra:
+    $env:PYTHONPATH = "src"
+    python docs/sprint1/minh/verification/rfm_calculator.py
+    Remove-Item Env:PYTHONPATH
 
-  verification/rfm_feature_dataset_sample.json  — per-customer RFM features
-  stdout                                        — distribution summary
+Writes verification/rfm_feature_dataset_sample.json and prints the distribution
+tables for docs/sprint1/minh/rfm_distribution_summary.md.
 
-Chạy:
-  $env:PYTHONPATH = "src"
-  python docs/sprint1/minh/verification/rfm_calculator.py
-  Remove-Item Env:PYTHONPATH
-
-Không đụng src/ — chỉ đọc output của pipeline, mọi tính toán RFM là
-Python thuần không phụ thuộc vào bất kỳ module nào trong src/.
+Reads the Sprint 1 pipeline output only; the scoring below is plain Python and
+depends on nothing in src/.
 """
 
 import json
@@ -23,6 +18,7 @@ from collections import Counter
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import NamedTuple
 
 import httpx
 
@@ -34,88 +30,109 @@ AS_OF = date(2026, 7, 23)
 CASE_DIRS = sorted(HERE.glob("case-??"))
 
 
-# ---------------------------------------------------------------------------
-# Bảng quy tắc chấm điểm — rfm_feature_specification.md §2.2
-# ---------------------------------------------------------------------------
+class ScoreBand(NamedTuple):
+    score: int
+    bound: int | Decimal
 
-def calc_r_score(recency_days) -> int:
-    """Recency Score: càng đặt gần đây thì điểm càng cao (5 tốt nhất)."""
+
+# rfm_feature_specification.md section 2.2: one table per metric, ordered best
+# score first. Thresholds live here rather than inside the calc_* functions so
+# that a Lead-approved change touches data, not logic.
+
+# Section 2.2 A -- bound is the inclusive maximum age in days; fewer days is better.
+_RECENCY_BANDS = (
+    ScoreBand(5, 30),
+    ScoreBand(4, 90),
+    ScoreBand(3, 180),
+    ScoreBand(2, 365),
+)
+
+# Section 2.2 B -- bound is the inclusive minimum booking count.
+_FREQUENCY_BANDS = (
+    ScoreBand(5, 6),
+    ScoreBand(4, 4),
+    ScoreBand(3, 2),
+    ScoreBand(2, 1),
+)
+
+# Section 2.2 C -- bound is an exclusive minimum in USD, so a customer sitting
+# exactly on 50.00 scores 2 and only 50.01 upwards scores 3.
+_MONETARY_BANDS = (
+    ScoreBand(5, Decimal("500.00")),
+    ScoreBand(4, Decimal("200.00")),
+    ScoreBand(3, Decimal("50.00")),
+    ScoreBand(2, Decimal("0.00")),
+)
+
+# Every metric falls back to 1: never booked, no bookings, no revenue.
+_LOWEST_SCORE = 1
+
+# feature_dataset_contract.md section 3: the Sprint 1 columns RFM is derived
+# from. Absence means the pipeline output is malformed, not that the customer
+# is inactive, so compute_rfm refuses the row instead of defaulting it to zero.
+_REQUIRED_INPUT_COLUMNS = ("days_since_last_booking", "booking_count", "total_revenue")
+
+
+def calc_r_score(recency_days: int | None) -> int:
     if recency_days is None:
-        return 1  # chưa từng đặt phòng
-    if recency_days <= 30:
-        return 5
-    if recency_days <= 90:
-        return 4
-    if recency_days <= 180:
-        return 3
-    if recency_days <= 365:
-        return 2
-    return 1
+        # No booking in Booking Count Scope; total_booking.md treats this as
+        # "chưa phát sinh", which is the bottom band rather than a missing value.
+        return _LOWEST_SCORE
+    for band in _RECENCY_BANDS:
+        if recency_days <= band.bound:
+            return band.score
+    return _LOWEST_SCORE
 
 
 def calc_f_score(frequency_cnt: int) -> int:
-    """Frequency Score: đặt càng nhiều thì điểm càng cao (5 tốt nhất)."""
-    if frequency_cnt >= 6:
-        return 5
-    if frequency_cnt >= 4:
-        return 4
-    if frequency_cnt >= 2:
-        return 3
-    if frequency_cnt == 1:
-        return 2
-    return 1  # 0 booking
+    for band in _FREQUENCY_BANDS:
+        if frequency_cnt >= band.bound:
+            return band.score
+    return _LOWEST_SCORE
 
 
-def calc_m_score(monetary_amt: str) -> int:
-    """Monetary Score: chi tiêu càng nhiều thì điểm càng cao (5 tốt nhất)."""
-    amt = Decimal(monetary_amt)
-    if amt > Decimal("500.00"):
-        return 5
-    if amt > Decimal("200.00"):
-        return 4
-    if amt > Decimal("50.00"):
-        return 3
-    if amt > Decimal("0.00"):
-        return 2
-    return 1  # = 0, chưa phát sinh doanh thu
+def calc_m_score(monetary_amt: Decimal | str | int) -> int:
+    # compute_customer_metrics() returns total_revenue as Decimal while the
+    # pipeline's JSON output carries it as a string, so accept both.
+    amount = Decimal(monetary_amt)
+    for band in _MONETARY_BANDS:
+        if amount > band.bound:
+            return band.score
+    return _LOWEST_SCORE
 
 
 def compute_rfm(row: dict) -> dict:
-    """Gắn 8 cột RFM mới vào một dòng feature hiện có.
+    # rfm_feature_specification.md section 3: the 8 RFM columns are extended
+    # columns appended to the 11 Sprint 1 columns, which must survive untouched.
+    missing = [column for column in _REQUIRED_INPUT_COLUMNS if column not in row]
+    if missing:
+        raise KeyError(f"feature row is missing {missing}")
 
-    Các cột RFM mới (Extended Columns) — không ghi đè 11 cột Sprint 1:
-      recency_days, frequency_cnt, monetary_amt  (Tầng 1 — Raw)
-      r_score, f_score, m_score, rfm_code, rfm_sum  (Tầng 2 — Score)
-    """
-    recency_days = row.get("days_since_last_booking")
-    frequency_cnt = row.get("booking_count", 0) or 0
-    monetary_amt = row.get("total_revenue", "0") or "0"
+    recency_days = row["days_since_last_booking"]
+    frequency_cnt = row["booking_count"]
+    monetary_amt = row["total_revenue"]
 
-    r = calc_r_score(recency_days)
-    f = calc_f_score(frequency_cnt)
-    m = calc_m_score(monetary_amt)
+    r_score = calc_r_score(recency_days)
+    f_score = calc_f_score(frequency_cnt)
+    m_score = calc_m_score(monetary_amt)
 
     return {
-        # --- 11 cột Sprint 1 giữ nguyên ---
         **row,
-        # --- 8 cột RFM mở rộng ---
         "recency_days": recency_days,
         "frequency_cnt": frequency_cnt,
         "monetary_amt": monetary_amt,
-        "r_score": r,
-        "f_score": f,
-        "m_score": m,
-        "rfm_code": f"R{r}F{f}M{m}",
-        "rfm_sum": r + f + m,
+        "r_score": r_score,
+        "f_score": f_score,
+        "m_score": m_score,
+        "rfm_code": f"R{r_score}F{f_score}M{m_score}",
+        "rfm_sum": r_score + f_score + m_score,
     }
 
 
-# ---------------------------------------------------------------------------
-# Runner — dùng lại harness MockTransport giống build_and_run.py
-# ---------------------------------------------------------------------------
-
 def run_case(case_dir: Path) -> list[dict]:
-    """Chạy pipeline Sprint 1 trên fixture của 1 case, trả về feature rows."""
+    # Same MockTransport harness as build_and_run.py: serve the case fixture as
+    # if it were Team A, so the features come from the real pipeline rather than
+    # from a second implementation of the metric formulas.
     def transport(request):
         name = request.url.path.rsplit("/", 1)[-1] + ".json"
         payload = json.loads((case_dir / name).read_text(encoding="utf-8"))
@@ -129,18 +146,13 @@ def run_case(case_dir: Path) -> list[dict]:
         ) as http:
             with TeamAClient("http://team-a/api/v1", client=http) as client:
                 result = run_sprint1(client, tmp / "raw", tmp / "out", tmp / "rep", AS_OF)
-        features = json.loads(
+        return json.loads(
             (tmp / "out" / result["run_id"] / "customer_feature_dataset.json")
             .read_text(encoding="utf-8")
         )
-        return features
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 
 def main():
     print(f"Chạy RFM Calculator trên {len(CASE_DIRS)} case...\n")
@@ -148,11 +160,9 @@ def main():
     all_rows: list[dict] = []
     for case_dir in CASE_DIRS:
         features = run_case(case_dir)
-        for row in features:
-            all_rows.append(compute_rfm(row))
+        all_rows.extend(compute_rfm(row) for row in features)
         print(f"  {case_dir.name}: {len(features)} customer(s)")
 
-    # --- Xuất JSON sample ---
     out_path = HERE / "rfm_feature_dataset_sample.json"
     out_path.write_text(
         json.dumps(all_rows, ensure_ascii=False, indent=2, default=str),
@@ -160,46 +170,45 @@ def main():
     )
     print(f"\nOutput: {out_path}  ({len(all_rows)} rows tổng)\n")
 
-    # --- In phân bố để paste vào rfm_distribution_summary.md ---
     print("=" * 50)
     print("DISTRIBUTION SUMMARY (paste vào rfm_distribution_summary.md)")
     print("=" * 50)
 
-    print("\n### R Score (Recency)")
-    print("| r_score | Ý nghĩa | Số customer |")
-    print("|:---:|---|:---:|")
-    labels = {5: "<= 30 ngày", 4: "31-90 ngày", 3: "91-180 ngày", 2: "181-365 ngày", 1: "> 365 ngày / null"}
-    r_dist = Counter(r["r_score"] for r in all_rows)
-    for score in range(5, 0, -1):
-        print(f"| {score} | {labels[score]} | {r_dist.get(score, 0)} |")
-
-    print("\n### F Score (Frequency)")
-    print("| f_score | Ý nghĩa | Số customer |")
-    print("|:---:|---|:---:|")
-    f_labels = {5: ">= 6 booking", 4: "4-5 booking", 3: "2-3 booking", 2: "1 booking", 1: "0 booking"}
-    f_dist = Counter(r["f_score"] for r in all_rows)
-    for score in range(5, 0, -1):
-        print(f"| {score} | {f_labels[score]} | {f_dist.get(score, 0)} |")
-
-    print("\n### M Score (Monetary)")
-    print("| m_score | Ý nghĩa | Số customer |")
-    print("|:---:|---|:---:|")
-    m_labels = {5: "> 500 USD", 4: "200.01-500 USD", 3: "50.01-200 USD", 2: "0.01-50 USD", 1: "= 0 USD"}
-    m_dist = Counter(r["m_score"] for r in all_rows)
-    for score in range(5, 0, -1):
-        print(f"| {score} | {m_labels[score]} | {m_dist.get(score, 0)} |")
+    for title, column, labels in (
+        (
+            "R Score (Recency)",
+            "r_score",
+            {5: "<= 30 ngày", 4: "31-90 ngày", 3: "91-180 ngày", 2: "181-365 ngày", 1: "> 365 ngày / null"},
+        ),
+        (
+            "F Score (Frequency)",
+            "f_score",
+            {5: ">= 6 booking", 4: "4-5 booking", 3: "2-3 booking", 2: "1 booking", 1: "0 booking"},
+        ),
+        (
+            "M Score (Monetary)",
+            "m_score",
+            {5: "> 500 USD", 4: "200.01-500 USD", 3: "50.01-200 USD", 2: "0.01-50 USD", 1: "= 0 USD"},
+        ),
+    ):
+        print(f"\n### {title}")
+        print(f"| {column} | Ý nghĩa | Số customer |")
+        print("|:---:|---|:---:|")
+        distribution = Counter(row[column] for row in all_rows)
+        for score in range(5, 0, -1):
+            print(f"| {score} | {labels[score]} | {distribution.get(score, 0)} |")
 
     print("\n### RFM Code (top 10)")
     print("| rfm_code | Số customer |")
     print("|:---:|:---:|")
-    for code, count in Counter(r["rfm_code"] for r in all_rows).most_common(10):
+    for code, count in Counter(row["rfm_code"] for row in all_rows).most_common(10):
         print(f"| `{code}` | {count} |")
 
     print("\n### RFM Sum distribution")
     print("| rfm_sum | Số customer |")
     print("|:---:|:---:|")
-    for s, count in sorted(Counter(r["rfm_sum"] for r in all_rows).items()):
-        print(f"| {s} | {count} |")
+    for rfm_sum, count in sorted(Counter(row["rfm_sum"] for row in all_rows).items()):
+        print(f"| {rfm_sum} | {count} |")
 
     print("\n" + "=" * 50)
     print(f"Tổng: {len(all_rows)} dòng customer từ {len(CASE_DIRS)} case.")
