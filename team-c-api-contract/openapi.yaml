@@ -1,0 +1,477 @@
+openapi: 3.0.3
+info:
+  title: Team B Customer Intelligence API Mock
+  version: 1.0.0-mock
+  description: |
+    Contract-first mock for Team C integration. Authentication is not part of
+    this mock and remains to be agreed before production integration.
+servers:
+  - url: http://localhost:4010
+    description: Local Prism mock server
+tags:
+  - name: Customer Intelligence
+paths:
+  /v1/customer/{id}/summary:
+    get:
+      tags: [Customer Intelligence]
+      summary: Get customer summary
+      operationId: getCustomerSummary
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+      responses:
+        '200':
+          description: Customer summary retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SummaryResponse'
+              examples:
+                matched:
+                  $ref: '#/components/examples/MatchedSummary'
+                low_tier:
+                  $ref: '#/components/examples/LowTierSummary'
+                fallback:
+                  $ref: '#/components/examples/FallbackSummary'
+        '400':
+          $ref: '#/components/responses/InvalidCustomerId'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/customer/{id}/recommendation:
+    get:
+      tags: [Customer Intelligence]
+      summary: Get customer recommendations
+      operationId: getCustomerRecommendations
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+      responses:
+        '200':
+          description: Customer recommendations retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationResponse'
+              examples:
+                matched:
+                  $ref: '#/components/examples/MatchedRecommendations'
+                low_tier:
+                  $ref: '#/components/examples/LowTierRecommendations'
+                fallback:
+                  $ref: '#/components/examples/FallbackRecommendations'
+        '400':
+          $ref: '#/components/responses/InvalidCustomerId'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  parameters:
+    CustomerId:
+      name: id
+      in: path
+      required: true
+      description: Positive canonical customer ID.
+      schema:
+        type: integer
+        minimum: 1
+      example: 1001
+  responses:
+    InvalidCustomerId:
+      description: Customer ID is invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            invalid_customer_id:
+              value:
+                success: false
+                code: INVALID_CUSTOMER_ID
+                message: Customer ID must be a positive integer.
+                data: null
+    CustomerNotFound:
+      description: Customer does not exist in the active snapshot.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            customer_not_found:
+              value:
+                success: false
+                code: CUSTOMER_NOT_FOUND
+                message: Customer 9999 was not found.
+                data: null
+    InternalError:
+      description: Unexpected service error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            internal_error:
+              value:
+                success: false
+                code: INTERNAL_ERROR
+                message: Customer Intelligence service is temporarily unavailable.
+                data: null
+  schemas:
+    SummaryResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/SummaryData'
+    RecommendationResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/RecommendationData'
+    ErrorResponse:
+      type: object
+      required: [success, code, message, data]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          type: object
+          nullable: true
+          additionalProperties: true
+    SummaryData:
+      type: object
+      required:
+        - customer_id
+        - display_name
+        - segment
+        - score
+        - favorite_hotel
+        - last_booking_date
+        - primary_recommendation
+        - as_of_date
+        - data_version
+        - rule_version
+      properties:
+        customer_id:
+          type: integer
+          minimum: 1
+        display_name:
+          type: string
+          description: Non-sensitive display name; email and phone are not exposed.
+        segment:
+          $ref: '#/components/schemas/SegmentSummary'
+        score:
+          $ref: '#/components/schemas/ScoreSummary'
+        favorite_hotel:
+          $ref: '#/components/schemas/FavoriteHotel'
+        last_booking_date:
+          type: string
+          format: date
+          nullable: true
+        primary_recommendation:
+          $ref: '#/components/schemas/PrimaryRecommendation'
+        as_of_date:
+          type: string
+          format: date
+        data_version:
+          type: string
+        rule_version:
+          type: string
+    SegmentSummary:
+      type: object
+      required: [code, label, rule_version, explanation]
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        rule_version:
+          type: string
+        explanation:
+          type: string
+    ScoreSummary:
+      type: object
+      required: [total, score_scale, formula_version]
+      properties:
+        total:
+          type: number
+          minimum: 3
+          maximum: 15
+        score_scale:
+          type: string
+          enum: ['3..15']
+        formula_version:
+          type: string
+    FavoriteHotel:
+      type: object
+      required: [hotel_id, location]
+      properties:
+        hotel_id:
+          type: integer
+          nullable: true
+        location:
+          type: string
+          nullable: true
+    PrimaryRecommendation:
+      type: object
+      required: [code, title, rule_id, rule_version, explanation]
+      properties:
+        code:
+          type: string
+        title:
+          type: string
+        rule_id:
+          type: string
+        rule_version:
+          type: string
+        explanation:
+          type: string
+    RecommendationData:
+      type: object
+      required: [customer_id, recommendations, as_of_date, data_version, rule_version]
+      properties:
+        customer_id:
+          type: integer
+          minimum: 1
+        recommendations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Recommendation'
+        as_of_date:
+          type: string
+          format: date
+        data_version:
+          type: string
+        rule_version:
+          type: string
+    Recommendation:
+      type: object
+      required: [rank, code, title, rule_id, rule_version, evidence, explanation]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+        code:
+          type: string
+        title:
+          type: string
+        rule_id:
+          type: string
+        rule_version:
+          type: string
+        evidence:
+          $ref: '#/components/schemas/RecommendationEvidence'
+        explanation:
+          type: string
+    RecommendationEvidence:
+      type: object
+      required: [outcome, segment, total_score, matched_conditions, missing_features]
+      properties:
+        outcome:
+          type: string
+          enum: [MATCHED, NO_ELIGIBLE_RULE_MATCHED]
+        segment:
+          type: string
+          nullable: true
+        total_score:
+          type: number
+          nullable: true
+        matched_conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchedCondition'
+        missing_features:
+          type: array
+          items:
+            type: string
+    MatchedCondition:
+      type: object
+      required: [feature, operator, expected, actual]
+      properties:
+        feature:
+          type: string
+        operator:
+          type: string
+        expected:
+          type: string
+        actual:
+          type: string
+  examples:
+    MatchedSummary:
+      value:
+        success: true
+        message: Customer summary retrieved.
+        data:
+          customer_id: 1001
+          display_name: Mock Matched Customer
+          segment:
+            code: GOLD
+            label: Gold Tier (experimental)
+            rule_version: team-b-mock-v1
+            explanation: Synthetic fixture for Team C integration; Gold tier is not production-approved.
+          score:
+            total: 11
+            score_scale: '3..15'
+            formula_version: sprint1-rfm-experimental-v1
+          favorite_hotel:
+            hotel_id: 10
+            location: Da Nang
+          last_booking_date: '2026-07-15'
+          primary_recommendation:
+            code: LUXURY_RESORT_PACKAGE
+            title: Luxury Resort Package
+            rule_id: MOCK_GOLD_LUXURY_001
+            rule_version: team-b-mock-v1
+            explanation: Synthetic preview for Team C integration, not a production recommendation rule.
+          as_of_date: '2026-07-23'
+          data_version: sprint1-rfm-mock-v1
+          rule_version: team-b-mock-v1
+    LowTierSummary:
+      value:
+        success: true
+        message: Customer summary retrieved.
+        data:
+          customer_id: 1002
+          display_name: Mock Low-Tier Customer
+          segment:
+            code: BRONZE
+            label: Bronze Tier (experimental)
+            rule_version: team-b-mock-v1
+            explanation: Synthetic low-tier fixture; it does not infer customer lifecycle from booking count.
+          score:
+            total: 3
+            score_scale: '3..15'
+            formula_version: sprint1-rfm-experimental-v1
+          favorite_hotel:
+            hotel_id: null
+            location: null
+          last_booking_date: null
+          primary_recommendation:
+            code: MOCK_TIER_OFFER
+            title: Tier Preview Offer
+            rule_id: MOCK_LOW_TIER_OFFER_001
+            rule_version: team-b-mock-v1
+            explanation: Synthetic preview for Team C integration, not a production recommendation rule.
+          as_of_date: '2026-07-23'
+          data_version: sprint1-rfm-mock-v1
+          rule_version: team-b-mock-v1
+    FallbackSummary:
+      value:
+        success: true
+        message: Customer summary retrieved.
+        data:
+          customer_id: 1003
+          display_name: Mock Fallback Customer
+          segment:
+            code: SILVER
+            label: Silver Tier (experimental)
+            rule_version: team-b-mock-v1
+            explanation: Synthetic fixture with no eligible specialized recommendation rule.
+          score:
+            total: 7
+            score_scale: '3..15'
+            formula_version: sprint1-rfm-experimental-v1
+          favorite_hotel:
+            hotel_id: 5
+            location: Ha Noi
+          last_booking_date: '2026-06-10'
+          primary_recommendation:
+            code: NO_SPECIALIZED_OFFER
+            title: No Specialized Offer
+            rule_id: SYSTEM_FALLBACK
+            rule_version: team-b-mock-v1
+            explanation: No eligible specialized mock rule matched this fixture.
+          as_of_date: '2026-07-23'
+          data_version: sprint1-rfm-mock-v1
+          rule_version: team-b-mock-v1
+    MatchedRecommendations:
+      value:
+        success: true
+        message: Customer recommendations retrieved.
+        data:
+          customer_id: 1001
+          recommendations:
+              - rank: 1
+                code: LUXURY_RESORT_PACKAGE
+                title: Luxury Resort Package
+                rule_id: MOCK_GOLD_LUXURY_001
+                rule_version: team-b-mock-v1
+                evidence:
+                  outcome: MATCHED
+                  segment: GOLD
+                  total_score: 11
+                  matched_conditions:
+                   - feature: customer_tier
+                     operator: eq
+                     expected: GOLD
+                     actual: GOLD
+                  missing_features: []
+                explanation: Synthetic matched preview for Team C integration, not a production recommendation rule.
+          as_of_date: '2026-07-23'
+          data_version: sprint1-rfm-mock-v1
+          rule_version: team-b-mock-v1
+    LowTierRecommendations:
+      value:
+        success: true
+        message: Customer recommendations retrieved.
+        data:
+          customer_id: 1002
+          recommendations:
+              - rank: 1
+                code: MOCK_TIER_OFFER
+                title: Tier Preview Offer
+                rule_id: MOCK_LOW_TIER_OFFER_001
+                rule_version: team-b-mock-v1
+                evidence:
+                  outcome: MATCHED
+                  segment: BRONZE
+                  total_score: 3
+                  matched_conditions:
+                   - feature: customer_tier
+                     operator: eq
+                     expected: BRONZE
+                     actual: BRONZE
+                  missing_features: []
+                explanation: Synthetic low-tier preview for Team C integration, not a production recommendation rule.
+          as_of_date: '2026-07-23'
+          data_version: sprint1-rfm-mock-v1
+          rule_version: team-b-mock-v1
+    FallbackRecommendations:
+      value:
+        success: true
+        message: Customer recommendations retrieved.
+        data:
+          customer_id: 1003
+          recommendations:
+            - rank: 1
+              code: NO_SPECIALIZED_OFFER
+              title: No Specialized Offer
+              rule_id: SYSTEM_FALLBACK
+              rule_version: team-b-mock-v1
+              evidence:
+                outcome: NO_ELIGIBLE_RULE_MATCHED
+                segment: SILVER
+                total_score: 7
+                matched_conditions: []
+                missing_features: []
+              explanation: No eligible specialized mock rule matched this fixture.
+          as_of_date: '2026-07-23'
+          data_version: sprint1-rfm-mock-v1
+          rule_version: team-b-mock-v1

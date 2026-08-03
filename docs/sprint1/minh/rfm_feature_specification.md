@@ -205,5 +205,5 @@ Toàn bộ code thực thi nằm trong `docs/sprint1/minh/verification/`, không
 | [`rfm_feature_specification.md`](rfm_feature_specification.md) (file này) | Công thức + Schema RFM mở rộng để Lead và Sprint 2 tham chiếu |
 | [`rfm_distribution_summary.md`](rfm_distribution_summary.md) | Bảng phân bố điểm RFM — input cho Lead chốt Business Rule Customer Score |
 | [`verification/rfm_calculator.py`](verification/rfm_calculator.py) | Script tính toán RFM chạy trên 17 case verification |
-| [`verification/test_rfm_calculator.py`](verification/test_rfm_calculator.py) | Unit tests cho các hàm tính điểm `calc_r_score`, `calc_f_score`, `calc_m_score` (5 passed) |
+| [`verification/test_rfm_calculator.py`](verification/test_rfm_calculator.py) | Unit tests cho các hàm tính điểm `calc_r_score`, `calc_f_score`, `calc_m_score` (9 passed) |
 | [`verification/rfm_feature_dataset_sample.json`](verification/rfm_feature_dataset_sample.json) | Output mẫu 20 dòng customer chứa đủ 11 cột gốc + 8 cột RFM mở rộng |
