@@ -43,7 +43,7 @@ Team A API/Data Dictionary
 | `S2-C360-03` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Logic segmentation đã review và bộ kiểm thử rule | `S2-C360-01`, `S2-C360-02`, `S2-DATA-01` | BACKLOG |
 | `S2-C360-04` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Bộ kịch bản kiểm tra và nhật ký kết quả segmentation | `S2-C360-03`, `S2-DATA-03` | BACKLOG |
 | `S2-DATA-01` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Kết quả pre-validation và danh sách dòng đủ điều kiện xử lý | Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1; `S2-C360-01` | BACKLOG |
-| `S2-DATA-02` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Scoring pipeline có thể tái lập | `S2-DATA-01`, `S2-DOC-03` | BACKLOG |
+| `S2-DATA-02` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Scoring pipeline RFM-only có thể tái lập | `S2-DATA-01`, `S2-DOC-03` | BACKLOG |
 | `S2-DATA-03` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Customer Score Dataset đã kiểm tra và tập dòng cách ly | `S2-C360-03`, `S2-DATA-02` | BACKLOG |
 | `S2-DATA-04` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Sprint 2 Validation Report | `S2-DATA-01`, `S2-DATA-03`, `S2-ANL-04` | BACKLOG |
 | `S2-ANL-01` | Sprint 2 | Insight API, Analytics và Dashboard | Nguyễn Tuấn Minh | P0 | Customer Insight API specification | Customer Profile; `S2-C360-01`, `S2-DOC-03` | BACKLOG |
@@ -53,7 +53,7 @@ Team A API/Data Dictionary
 | `S2-INT-01` | Sprint 2 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Bằng chứng tích hợp đầu-cuối, bằng chứng Team C gọi Customer Insight API và bộ dữ liệu demo Sprint Review | `S2-C360-04`, `S2-DATA-04`, `S2-ANL-04`, `S2-DOC-01`, `S2-DOC-02`, `S2-DOC-03` | BACKLOG |
 | `S2-DOC-01` | Sprint 2 | Tích hợp và tài liệu | Nguyễn Tuấn Minh | P1 | API Usage và Dashboard Guide | `S2-ANL-01`, `S2-ANL-02`, `S2-ANL-03` | BACKLOG |
 | `S2-DOC-02` | Sprint 2 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Rule Definition đã review | `S2-C360-02`, `S2-C360-04` | BACKLOG |
-| `S2-DOC-03` | Sprint 2 | Tích hợp và tài liệu | Nguyễn Tuấn Minh | P0 | Score Formula đã review | Business Metrics của Sprint 1, `S2-C360-01` | BACKLOG |
+| `S2-DOC-03` | Sprint 2 | Tích hợp và tài liệu | Nguyễn Tuấn Minh | P0 | Approved RFM-only Score Formula draft | Business Metrics của Sprint 1, `S2-C360-01` | DONE |
 | `S2-ANL-05` | Sprint 2 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Báo cáo thử nghiệm K-Means và bảng so sánh | Sprint 2 DoD | DEFERRED |
 | `S2-C360-05` | Sprint 2 | Bonus Customer Segmentation | Cao Đặng Quốc Vương | P2 | Bộ persona thử nghiệm và ánh xạ feature | Sprint 2 DoD | DEFERRED |
 | `S2-ANL-06` | Sprint 2 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Công thức CLV đơn giản và đầu ra mẫu | Sprint 2 DoD | DEFERRED |
