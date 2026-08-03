@@ -45,7 +45,7 @@ Bộ trạng thái đầy đủ và Định nghĩa Hoàn thành nằm ở [READM
 
 | ID | Công việc / bàn giao | Ưu tiên | Phụ thuộc | Trạng thái |
 |---|---|---|---|---|
-| `S2-C360-01` | Segmentation Framework và ma trận precedence/fallback | P0 | Customer Profile, Feature Dataset, Business Metrics và Data Quality Report Sprint 1 | `BACKLOG` |
+| `S2-C360-01` | Segmentation Framework và ma trận precedence/fallback | P0 | Customer Profile, Feature Dataset, Business Metrics và Data Quality Report Sprint 1 | `DONE` |
 | `S2-C360-02` | Rule Definition cho sáu segment | P0 | `S2-C360-01` | `BACKLOG` |
 | `S2-C360-03` | Logic segmentation rule-based đã review và bộ kiểm thử rule | P0 | `S2-C360-01`, `S2-C360-02`, `S2-DATA-01` | `BACKLOG` |
 | `S2-C360-04` | Kịch bản kiểm tra và nhật ký kết quả segmentation | P0 | `S2-C360-03`, `S2-DATA-03` | `BACKLOG` |
