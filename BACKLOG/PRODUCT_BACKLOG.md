@@ -39,7 +39,7 @@ Team A API/Data Dictionary
 | `S1-DATA-06` | Sprint 1 | Bonus Kỹ thuật dữ liệu | Nguyễn Khánh Toàn | P2 | Fixture kiểm thử tổng hợp gồm 10.000 customer, có seed | Sprint 1 DoD | DEFERRED |
 | `S1-DOC-03` | Sprint 1 | Bonus Tài liệu | Cao Đặng Quốc Vương | P2 | Tài liệu khái niệm và ánh xạ Semantic Layer | `S1-DOC-01`, Sprint 1 DoD | DEFERRED |
 | `S2-C360-01` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Segmentation Framework và ma trận precedence/fallback đã phê duyệt | Customer Profile, Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1 | DONE |
-| `S2-C360-02` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Rule Definition cho sáu segment | `S2-C360-01` | BACKLOG |
+| `S2-C360-02` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Rule Definition cho sáu segment | `S2-C360-01` | DONE |
 | `S2-C360-03` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Logic segmentation đã review và bộ kiểm thử rule | `S2-C360-01`, `S2-C360-02`, `S2-DATA-01` | BACKLOG |
 | `S2-C360-04` | Sprint 2 | Customer Segmentation | Cao Đặng Quốc Vương | P0 | Bộ kịch bản kiểm tra và nhật ký kết quả segmentation | `S2-C360-03`, `S2-DATA-03` | BACKLOG |
 | `S2-DATA-01` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Kết quả pre-validation và danh sách dòng đủ điều kiện xử lý | Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1; `S2-C360-01` | BACKLOG |
