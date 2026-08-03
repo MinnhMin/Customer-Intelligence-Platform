@@ -62,7 +62,7 @@ Quy tắc snapshot:
   cùng một lần chạy logic.
 - Không trộn feature của các `run_id`, `as_of_date` hoặc `data_version` khác nhau.
 - Kết quả phải lưu `customer_id`, `segment`, `rule_id`, `rule_version`,
-  `as_of_date`, `data_version` và `explanation` để truy vết.
+  `as_of_date`, `data_version`, `secondary_flags` và `explanation` để truy vết.
 
 ### 3.2. Các field nguồn
 
@@ -161,12 +161,18 @@ Mỗi kết quả segmentation hợp lệ tối thiểu có:
   "rule_version": "sprint2-segmentation-v1",
   "as_of_date": "2026-07-23",
   "data_version": "sprint1",
+  "secondary_flags": [],
   "explanation": "Không khớp rule chuyên biệt; áp dụng fallback Potential."
 }
 ```
 
 `rule_version` ở ví dụ chỉ là version contract minh họa; threshold và rule
 production chưa được chốt trong task này.
+
+`secondary_flags` là danh sách tín hiệu phụ, không tạo thêm segment. Với draft
+config hiện tại, giá trị hợp lệ là list rỗng hoặc `VIP`; không lặp flag và không
+đưa `VIP` vào list khi primary segment đã là VIP. Ví dụ customer khớp cả Churn
+Risk và VIP sẽ có `segment = "Churn Risk"` cùng `secondary_flags = ["VIP"]`.
 
 ## 7. Ma trận precedence cần kiểm thử
 
