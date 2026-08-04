@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 # docs/sprint2/minh/score_formula.md: approved RFM-only draft. Engagement is
 # DEFERRED_BY_SCOPE_CHANGE (section 4) -- never a self-invented proxy, per
@@ -86,13 +86,91 @@ class ScoringResult:
     skipped: list[dict] = field(default_factory=list)
 
 
-def run_scoring(feature_rows: list[dict], eligible_customer_ids: list[int], excluded: list[dict]) -> ScoringResult:
+def _score_input_issues(row: dict) -> list[tuple[str, str]]:
+    issues: list[tuple[str, str]] = []
+
+    for field_name in ("customer_id", "as_of_date", "data_version", "booking_count", "total_revenue"):
+        if row.get(field_name) in (None, ""):
+            issues.append((
+                "missing_required_feature",
+                f"Required field '{field_name}' is null or missing from the Feature Dataset row.",
+            ))
+
+    booking_count = row.get("booking_count")
+    if booking_count not in (None, ""):
+        if isinstance(booking_count, bool) or not isinstance(booking_count, int):
+            issues.append(("invalid_booking_count", "booking_count must be a non-negative integer."))
+        elif booking_count < 0:
+            issues.append(("negative_booking_count", "booking_count is negative."))
+
+    recency_days = row.get("days_since_last_booking")
+    if recency_days is not None:
+        if isinstance(recency_days, bool) or not isinstance(recency_days, int):
+            issues.append(("invalid_recency_format", "days_since_last_booking must be a non-negative integer or null."))
+        elif recency_days < 0:
+            issues.append(("negative_recency", "days_since_last_booking is negative."))
+
+    data_version = row.get("data_version")
+    if data_version not in (None, "") and not isinstance(data_version, str):
+        issues.append(("invalid_data_version", "data_version must be a non-empty string."))
+
+    raw_revenue = row.get("total_revenue")
+    if raw_revenue not in (None, ""):
+        try:
+            revenue = Decimal(str(raw_revenue))
+        except InvalidOperation:
+            issues.append(("invalid_revenue_format", "total_revenue could not be parsed as a decimal number."))
+        else:
+            if not revenue.is_finite():
+                issues.append(("invalid_revenue_format", "total_revenue must be a finite decimal number."))
+            elif revenue < 0:
+                issues.append(("negative_revenue", "total_revenue is negative."))
+
+    return issues
+
+
+def run_scoring(
+    feature_rows: list[dict], eligible_customer_ids: list[int], excluded: list[dict], *,
+    run_id: str, source_run_id: str,
+) -> ScoringResult:
     """S2-DATA-02: score only rows that passed S2-DATA-01 pre-validation.
     `excluded` (S2-DATA-01's PreValidationResult.excluded) is carried through
     unchanged as `skipped` so this stage's own output stays self-contained
     and auditable, per the acceptance criteria's "giữ lại lý do đối với các
-    dòng không đủ điều kiện".
+    dòng không đủ điều kiện". Feature inputs are checked again here because
+    the external dataset may change between pre-validation and scoring.
     """
-    rows_by_customer_id = {row["customer_id"]: row for row in feature_rows}
-    scores = [compute_rfm_score(rows_by_customer_id[customer_id]) for customer_id in eligible_customer_ids]
-    return ScoringResult(scores=scores, skipped=list(excluded))
+    rows_by_customer_id = {row.get("customer_id"): row for row in feature_rows}
+    skipped = list(excluded)
+    valid_rows: list[dict] = []
+
+    for customer_id in eligible_customer_ids:
+        row = rows_by_customer_id.get(customer_id)
+        if row is None:
+            raise ValueError(f"Eligible customer_id {customer_id} is missing from the Feature Dataset.")
+
+        issues = _score_input_issues(row)
+        if issues:
+            skipped.append({
+                "customer_id": customer_id,
+                "issue_types": sorted({issue_type for issue_type, _ in issues}),
+                "reasons": [reason for _, reason in issues],
+            })
+            continue
+        valid_rows.append(row)
+
+    as_of_dates = {row["as_of_date"] for row in valid_rows}
+    if len(as_of_dates) > 1:
+        raise ValueError("Scoring input contains multiple as_of_date values.")
+
+    data_versions = {row["data_version"] for row in valid_rows}
+    if len(data_versions) > 1:
+        raise ValueError("Scoring input contains multiple data_version values.")
+
+    scores = []
+    for row in valid_rows:
+        score = compute_rfm_score(row)
+        score["run_id"] = run_id
+        score["source_run_id"] = source_run_id
+        scores.append(score)
+    return ScoringResult(scores=scores, skipped=skipped)

@@ -78,6 +78,36 @@ def test_missing_total_revenue_key_is_excluded_as_missing():
     assert result.audit_events[0]["field"] == "total_revenue"
 
 
+def test_missing_booking_count_is_excluded_as_missing():
+    row = _row()
+    del row["booking_count"]
+    result = run_prevalidation([row], run_id="run-1")
+    assert result.eligible_customer_ids == []
+    assert _event_types(result.audit_events) == ["missing_required_feature"]
+    assert result.audit_events[0]["field"] == "booking_count"
+
+
+def test_null_booking_count_is_excluded_as_missing():
+    result = run_prevalidation([_row(booking_count=None)], run_id="run-1")
+    assert result.eligible_customer_ids == []
+    assert _event_types(result.audit_events) == ["missing_required_feature"]
+    assert result.audit_events[0]["field"] == "booking_count"
+
+
+def test_negative_booking_count_is_excluded():
+    result = run_prevalidation([_row(booking_count=-1)], run_id="run-1")
+    assert result.eligible_customer_ids == []
+    assert _event_types(result.audit_events) == ["negative_booking_count"]
+    assert result.audit_events[0]["field"] == "booking_count"
+
+
+def test_non_integer_booking_count_is_excluded():
+    result = run_prevalidation([_row(booking_count="3")], run_id="run-1")
+    assert result.eligible_customer_ids == []
+    assert _event_types(result.audit_events) == ["invalid_booking_count"]
+    assert result.audit_events[0]["field"] == "booking_count"
+
+
 def test_null_avg_spending_is_eligible():
     # avg_spending legitimately nulls when there's no paid booking.
     row = _row(avg_spending=None)

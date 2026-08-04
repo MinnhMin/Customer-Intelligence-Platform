@@ -3,6 +3,7 @@ from datetime import date
 from pathlib import Path
 
 import httpx
+import pytest
 
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.pipelines.sprint1 import run_sprint1
@@ -42,6 +43,8 @@ def test_scoring_scores_every_eligible_row_from_clean_dataset(tmp_path):
     assert report["formula_version"] == "sprint2-score-rfm-v1"
     assert len(report["scores"]) == 5
     for score in report["scores"]:
+        assert score["run_id"] == result["run_id"]
+        assert score["source_run_id"] == source_run_id
         assert score["engagement_score"] is None
         assert score["score_basis"] == "RFM_ONLY"
         assert score["active_components"] == ["R", "F", "M"]
@@ -71,3 +74,30 @@ def test_scoring_skips_row_excluded_by_prevalidation(tmp_path):
     assert excluded_customer_id not in {s["customer_id"] for s in report["scores"]}
     assert report["skipped"][0]["customer_id"] == excluded_customer_id
     assert report["skipped"][0]["issue_types"] == ["negative_revenue"]
+
+
+def test_scoring_rejects_rejected_prevalidation(tmp_path):
+    sprint1_result = _run_sprint1(tmp_path)
+    source_run_id = sprint1_result["run_id"]
+
+    feature_dataset_path = tmp_path / "output" / source_run_id / "customer_feature_dataset.json"
+    rows = json.loads(feature_dataset_path.read_text(encoding="utf-8"))
+    rows[0]["as_of_date"] = "2026-07-24"
+    feature_dataset_path.write_text(json.dumps(rows), encoding="utf-8")
+
+    prevalidation_result = run_sprint2_prevalidation(source_run_id, tmp_path / "output", tmp_path / "reports")
+    with pytest.raises(ValueError, match="not COMPLETE"):
+        run_sprint2_scoring(
+            source_run_id, prevalidation_result["run_id"], tmp_path / "output", tmp_path / "reports",
+        )
+
+
+def test_scoring_rejects_prevalidation_for_different_source(tmp_path):
+    sprint1_result = _run_sprint1(tmp_path)
+    source_run_id = sprint1_result["run_id"]
+    prevalidation_result = run_sprint2_prevalidation(source_run_id, tmp_path / "output", tmp_path / "reports")
+
+    with pytest.raises(ValueError, match="source_run_id"):
+        run_sprint2_scoring(
+            "different-source-run", prevalidation_result["run_id"], tmp_path / "output", tmp_path / "reports",
+        )

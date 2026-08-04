@@ -7,7 +7,7 @@ from customer_intelligence.quality.audit import build_audit_event
 # total_revenue is included even though its own "no data" default is the
 # *string* "0" (produced unconditionally by customer360/metrics.py) --
 # an actual null there is a malformed row, not "no revenue".
-_REQUIRED_FIELDS = ("customer_id", "as_of_date", "data_version", "total_revenue")
+_REQUIRED_FIELDS = ("customer_id", "as_of_date", "data_version", "booking_count", "total_revenue")
 # Checked for negative/unparseable values regardless of required-ness;
 # avg_spending is the only one allowed to be null (no paid booking).
 _REVENUE_FIELDS = ("total_revenue", "avg_spending")
@@ -88,6 +88,23 @@ def run_prevalidation(
                     event_type="missing_required_feature", event_category="data_quality_issue",
                     field_name=field_name, raw_value=row.get(field_name), action="row_quarantine",
                     reason=f"Required field '{field_name}' is null or missing from the Feature Dataset row.",
+                ))
+
+        booking_count = row.get("booking_count")
+        if booking_count not in (None, ""):
+            if isinstance(booking_count, bool) or not isinstance(booking_count, int):
+                row_events.append(build_audit_event(
+                    run_id=run_id, customer_id=customer_id, source_endpoint="customer_feature_dataset",
+                    event_type="invalid_booking_count", event_category="data_quality_issue",
+                    field_name="booking_count", raw_value=booking_count, action="row_quarantine",
+                    reason="booking_count must be a non-negative integer.",
+                ))
+            elif booking_count < 0:
+                row_events.append(build_audit_event(
+                    run_id=run_id, customer_id=customer_id, source_endpoint="customer_feature_dataset",
+                    event_type="negative_booking_count", event_category="data_quality_issue",
+                    field_name="booking_count", raw_value=booking_count, action="row_quarantine",
+                    reason="booking_count is negative.",
                 ))
 
         key = (customer_id, as_of_date)

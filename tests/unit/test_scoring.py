@@ -1,3 +1,5 @@
+import pytest
+
 from customer_intelligence.customer360.scoring import compute_rfm_score, run_scoring
 
 
@@ -65,14 +67,53 @@ def test_monetary_score_boundaries():
 def test_run_scoring_only_scores_eligible_rows():
     rows = [_row(customer_id=1), _row(customer_id=2, total_revenue="-5.00")]
     excluded = [{"customer_id": 2, "issue_types": ["negative_revenue"], "reasons": ["total_revenue is negative."]}]
-    result = run_scoring(rows, eligible_customer_ids=[1], excluded=excluded)
+    result = run_scoring(
+        rows, eligible_customer_ids=[1], excluded=excluded,
+        run_id="score-1", source_run_id="source-1",
+    )
     assert [s["customer_id"] for s in result.scores] == [1]
+    assert result.scores[0]["run_id"] == "score-1"
+    assert result.scores[0]["source_run_id"] == "source-1"
     assert result.skipped == excluded
 
 
 def test_run_scoring_with_no_eligible_rows_scores_nothing():
     rows = [_row(customer_id=1, total_revenue="-5.00")]
     excluded = [{"customer_id": 1, "issue_types": ["negative_revenue"], "reasons": ["total_revenue is negative."]}]
-    result = run_scoring(rows, eligible_customer_ids=[], excluded=excluded)
+    result = run_scoring(
+        rows, eligible_customer_ids=[], excluded=excluded,
+        run_id="score-1", source_run_id="source-1",
+    )
     assert result.scores == []
     assert result.skipped == excluded
+
+
+def test_run_scoring_skips_invalid_recency():
+    result = run_scoring(
+        [_row(days_since_last_booking=-1)], eligible_customer_ids=[1], excluded=[],
+        run_id="score-1", source_run_id="source-1",
+    )
+    assert result.scores == []
+    assert result.skipped == [{
+        "customer_id": 1,
+        "issue_types": ["negative_recency"],
+        "reasons": ["days_since_last_booking is negative."],
+    }]
+
+
+def test_run_scoring_skips_invalid_booking_count():
+    result = run_scoring(
+        [_row(booking_count="3")], eligible_customer_ids=[1], excluded=[],
+        run_id="score-1", source_run_id="source-1",
+    )
+    assert result.scores == []
+    assert result.skipped[0]["issue_types"] == ["invalid_booking_count"]
+
+
+def test_run_scoring_rejects_mixed_data_versions():
+    rows = [_row(customer_id=1), _row(customer_id=2, data_version="sprint2")]
+    with pytest.raises(ValueError, match="data_version"):
+        run_scoring(
+            rows, eligible_customer_ids=[1, 2], excluded=[],
+            run_id="score-1", source_run_id="source-1",
+        )

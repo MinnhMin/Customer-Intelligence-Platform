@@ -55,14 +55,27 @@ def run_sprint2_scoring(source_run_id: str, prevalidation_run_id: str, output_di
     customers that `S2-DATA-01` (prevalidation_run_id) marked eligible;
     excluded rows are carried through unchanged as `skipped`, never scored.
     """
+    prevalidation_path = report_dir / "sprint2" / prevalidation_run_id / "prevalidation_result.json"
+    prevalidation = json.loads(prevalidation_path.read_text(encoding="utf-8"))[0]
+    if prevalidation.get("status") != "COMPLETE":
+        raise ValueError(f"Cannot score pre-validation run {prevalidation_run_id}: status is not COMPLETE.")
+    if prevalidation.get("source_run_id") != source_run_id:
+        raise ValueError(
+            f"Pre-validation run {prevalidation_run_id} belongs to source_run_id "
+            f"{prevalidation.get('source_run_id')}, not {source_run_id}."
+        )
+
     feature_dataset_path = output_dir / source_run_id / "customer_feature_dataset.json"
     feature_rows = json.loads(feature_dataset_path.read_text(encoding="utf-8"))
 
-    prevalidation_path = report_dir / "sprint2" / prevalidation_run_id / "prevalidation_result.json"
-    prevalidation = json.loads(prevalidation_path.read_text(encoding="utf-8"))[0]
-
     run_id = create_run_id()
-    result = run_scoring(feature_rows, prevalidation["eligible_customer_ids"], prevalidation["excluded"])
+    result = run_scoring(
+        feature_rows,
+        prevalidation["eligible_customer_ids"],
+        prevalidation["excluded"],
+        run_id=run_id,
+        source_run_id=source_run_id,
+    )
 
     output_path = report_dir / "sprint2" / run_id / "scoring_result.json"
     write_json_records(output_path, [{
