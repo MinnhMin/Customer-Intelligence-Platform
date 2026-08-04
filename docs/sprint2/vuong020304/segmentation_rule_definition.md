@@ -9,7 +9,7 @@
 | **Depends on** | [`S2-C360-01 Segmentation Framework`](segmentation_framework.md) |
 | **Draft config** | [`segmentation_rules_draft.yaml`](segmentation_rules_draft.yaml) |
 | **Rule version** | `s2-segmentation-draft-v1` |
-| **Next** | `S2-C360-03` — triển khai và kiểm thử logic rule-based |
+| **Next** | `S2-C360-04` — kiểm tra khả năng giải thích segment bằng các kịch bản kinh doanh |
 
 > **Phạm vi phê duyệt:** Lead đã duyệt threshold của sáu segment cho bản draft,
 > chỉ dùng USD và contract `secondary_flags`. Đây là approved draft để làm đầu
@@ -380,4 +380,4 @@ Các mục này phải được chốt trước khi chuyển từ draft sang pro
 - [x] Chốt draft chỉ dùng USD, không quy đổi currency.
 - [x] Chốt contract `secondary_flags`, gồm secondary VIP flag.
 - [ ] Team A xác nhận timezone/profile lifecycle semantics trước production.
-- [ ] Triển khai và chạy bộ test rule — `S2-C360-03`.
+- [x] Triển khai và chạy bộ test rule — `S2-C360-03`.

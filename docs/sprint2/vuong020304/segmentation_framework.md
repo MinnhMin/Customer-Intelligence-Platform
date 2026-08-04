@@ -7,7 +7,7 @@
 | **Priority** | P0 |
 | **Status** | `DONE` |
 | **Input** | Customer Profile, Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1 |
-| **Next task** | `S2-C360-02` — Tài liệu hóa rule và threshold cho sáu segment |
+| **Next task** | `S2-C360-04` — Kiểm tra khả năng giải thích segment bằng các kịch bản kinh doanh |
 
 ## 1. Mục tiêu
 
@@ -213,4 +213,4 @@ chưa chạy validation trên dữ liệu phù hợp.
 - [x] Chốt `booking_count = 0` không tự suy ra `New Customer`.
 - [x] Chốt output cần rule/version/explanation để giải thích và tái lập.
 - [ ] Threshold và rule chi tiết của sáu segment — `S2-C360-02`.
-- [ ] Logic chạy và bộ kiểm thử rule — `S2-C360-03`.
+- [x] Logic chạy và bộ kiểm thử rule — `S2-C360-03`.

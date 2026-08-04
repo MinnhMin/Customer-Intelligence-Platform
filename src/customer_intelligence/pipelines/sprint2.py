@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from customer_intelligence.customer360.scoring import FORMULA_VERSION, run_scoring
+from customer_intelligence.customer360.segmentation import RULE_VERSION as SEGMENTATION_RULE_VERSION, run_segmentation
 from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.quality.audit import summarize_audit_events
 from customer_intelligence.quality.prevalidation import run_prevalidation
@@ -95,5 +96,62 @@ def run_sprint2_scoring(source_run_id: str, prevalidation_run_id: str, output_di
         "source_run_id": source_run_id,
         "prevalidation_run_id": prevalidation_run_id,
         "scored_count": len(result.scores),
+        "skipped_count": len(result.skipped),
+    }
+
+
+def run_sprint2_segmentation(
+    source_run_id: str,
+    prevalidation_run_id: str,
+    output_dir: Path,
+    report_dir: Path,
+) -> dict:
+    """S2-C360-03: segment eligible Feature Dataset rows using Customer Profiles."""
+    prevalidation_path = report_dir / "sprint2" / prevalidation_run_id / "prevalidation_result.json"
+    prevalidation = json.loads(prevalidation_path.read_text(encoding="utf-8"))[0]
+    if prevalidation.get("status") != "COMPLETE":
+        raise ValueError(
+            f"Cannot segment pre-validation run {prevalidation_run_id}: status is not COMPLETE."
+        )
+    if prevalidation.get("source_run_id") != source_run_id:
+        raise ValueError(
+            f"Pre-validation run {prevalidation_run_id} belongs to source_run_id "
+            f"{prevalidation.get('source_run_id')}, not {source_run_id}."
+        )
+
+    source_dir = output_dir / source_run_id
+    feature_rows = json.loads((source_dir / "customer_feature_dataset.json").read_text(encoding="utf-8"))
+    profile_rows = json.loads((source_dir / "customer_dataset.json").read_text(encoding="utf-8"))
+
+    run_id = create_run_id()
+    result = run_segmentation(
+        feature_rows,
+        profile_rows,
+        prevalidation["eligible_customer_ids"],
+        prevalidation["excluded"],
+        run_id=run_id,
+        source_run_id=source_run_id,
+    )
+
+    output_path = report_dir / "sprint2" / run_id / "segmentation_result.json"
+    write_json_records(output_path, [{
+        "run_id": run_id,
+        "source_run_id": source_run_id,
+        "prevalidation_run_id": prevalidation_run_id,
+        "status": "COMPLETE",
+        "rule_version": SEGMENTATION_RULE_VERSION,
+        "input_row_count": len(feature_rows),
+        "eligible_count": len(prevalidation["eligible_customer_ids"]),
+        "segmented_count": len(result.segments),
+        "skipped_count": len(result.skipped),
+        "segments": result.segments,
+        "skipped": result.skipped,
+    }])
+
+    return {
+        "run_id": run_id,
+        "source_run_id": source_run_id,
+        "prevalidation_run_id": prevalidation_run_id,
+        "segmented_count": len(result.segments),
         "skipped_count": len(result.skipped),
     }

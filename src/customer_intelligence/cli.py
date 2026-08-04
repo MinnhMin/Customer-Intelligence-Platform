@@ -4,7 +4,11 @@ from datetime import date
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.config import Settings
 from customer_intelligence.pipelines.sprint1 import run_sprint1
-from customer_intelligence.pipelines.sprint2 import run_sprint2_prevalidation, run_sprint2_scoring
+from customer_intelligence.pipelines.sprint2 import (
+    run_sprint2_prevalidation,
+    run_sprint2_scoring,
+    run_sprint2_segmentation,
+)
 
 
 def main() -> None:
@@ -17,6 +21,9 @@ def main() -> None:
     run3 = subparsers.add_parser("run-sprint2-scoring")
     run3.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 output to score")
     run3.add_argument("--prevalidation-run-id", required=True, help="run_id of the S2-DATA-01 prevalidation result")
+    run4 = subparsers.add_parser("run-sprint2-segmentation")
+    run4.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 output to segment")
+    run4.add_argument("--prevalidation-run-id", required=True, help="run_id of the S2-DATA-01 prevalidation result")
     args = parser.parse_args()
     settings = Settings()
     if args.command == "run-sprint1":
@@ -26,6 +33,8 @@ def main() -> None:
         print(run_sprint2_prevalidation(args.source_run_id, settings.output_dir, settings.report_dir))
     elif args.command == "run-sprint2-scoring":
         print(run_sprint2_scoring(args.source_run_id, args.prevalidation_run_id, settings.output_dir, settings.report_dir))
+    elif args.command == "run-sprint2-segmentation":
+        print(run_sprint2_segmentation(args.source_run_id, args.prevalidation_run_id, settings.output_dir, settings.report_dir))
 
 
 if __name__ == "__main__":
