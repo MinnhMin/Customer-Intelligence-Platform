@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 from customer_intelligence.quality.audit import build_audit_event
+from customer_intelligence.quality.feature_validation import feature_metric_issues
 
 # feature_dataset_contract.md section 3: fields that must never be JSON null.
 # total_revenue is included even though its own "no data" default is the
@@ -115,6 +116,14 @@ def run_prevalidation(
                 field_name="customer_id", raw_value=customer_id, action="row_quarantine",
                 reason="(customer_id, as_of_date) appears more than once in the Feature Dataset; "
                        "violates the logical key.",
+            ))
+
+        for event_type, field_name, raw_value, reason in feature_metric_issues(row):
+            row_events.append(build_audit_event(
+                run_id=run_id, customer_id=customer_id, source_endpoint="customer_feature_dataset",
+                event_type=event_type, event_category="data_quality_issue",
+                field_name=field_name, raw_value=raw_value, action="row_quarantine",
+                reason=reason,
             ))
 
         for revenue_field in _REVENUE_FIELDS:

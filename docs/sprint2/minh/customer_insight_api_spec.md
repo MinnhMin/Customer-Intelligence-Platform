@@ -519,19 +519,18 @@ khi chưa truy xuất được (theo §2.6):
 
 ## 8. Known limitations / dependencies
 
-- **`S2-ANL-02` (triển khai API) còn chờ `S2-DATA-03`:** hai endpoint `/segment` và
-  `/score` đọc từ Customer Score Dataset, vốn chưa được phát hành cho tới khi
-  `S2-DATA-03` hoàn thành. `/profile` đọc identity từ Customer Profile và features
-  từ Customer Feature Dataset cùng snapshot; **chưa** có dữ liệu production để phục vụ.
+- **`S2-ANL-02` (triển khai API) dùng output của `S2-DATA-03`:** hai endpoint
+  `/segment` và `/score` chỉ đọc Customer Score Dataset cuối cùng; API implementation
+  vẫn là task kế tiếp. `/profile` đọc identity từ Customer Profile và features từ
+  Customer Feature Dataset cùng snapshot; **chưa** có dữ liệu production để phục vụ.
 - **Score scope là RFM-only:** `engagement_score` luôn `null` cho tới khi có
   behavioral input + formula version mới (`S2-DOC-03` §4). Contract giữ field
   `engagement_score` để không phải đổi schema khi Engagement được bật sau này.
 - **Segment rule ở trạng thái approved draft:** Rule Definition, threshold và
   `secondary_flags` đã có approved draft (`segmentation_rule_definition.md` +
-  `segmentation_rules_draft.yaml`, version `s2-segmentation-draft-v1`). Việc triển
-  khai và kiểm thử logic runtime (giá trị `rule_id`, `explanation`, `secondary_flags`
-  thực tế) vẫn chờ `S2-C360-03`. Đây **chưa** phải production rule cho tới khi hoàn
-  thành các dependency/validation nêu trong Rule Definition.
+  `segmentation_rules_draft.yaml`, version `s2-segmentation-draft-v1`); runtime
+  `S2-C360-03` đã triển khai và kiểm thử. Đây **chưa** phải production rule cho tới
+  khi hoàn thành các dependency/validation nêu trong Rule Definition.
 - **`/profile` feature availability:** khi feature row bị pre-validation quarantine,
   response trả `feature_availability = "UNAVAILABLE_PREVALIDATION"` và `features = null`;
   consumer phải kiểm `feature_availability` trước khi đọc `features`.
@@ -549,9 +548,9 @@ khi chưa truy xuất được (theo §2.6):
 - Customer bị pre-validation loại/quarantine (`S2-DATA-01`) **không** có segment/score
   hợp lệ trong Customer Score Dataset → endpoint `/segment` và `/score` trả `404`
   (không ép vào `Potential`, không trả score giả).
-- Customer Profile tồn tại nhưng Customer Score Dataset chưa có row tương ứng →
-  `/segment` và `/score` trả `409 Conflict` với `error.code = "SCORE_NOT_READY"`;
-  không dùng `404` vì customer đã tồn tại.
+- Customer Profile tồn tại, không bị quarantine, nhưng Customer Score Dataset chưa có
+  row tương ứng → `/segment` và `/score` trả `409 Conflict` với
+  `error.code = "SCORE_NOT_READY"`; không dùng `404` vì customer hợp lệ đã tồn tại.
 - `/profile` vẫn có thể trả `profile` identity nếu Customer Profile tồn tại, nhưng
   khi feature row bị pre-validation loại/quarantine thì
   `feature_availability = "UNAVAILABLE_PREVALIDATION"` và `features = null`. **Không**
@@ -590,4 +589,4 @@ Acceptance criteria (`BACKLOG/SPRINT_2_SEGMENTATION_INSIGHT.md`, `S2-ANL-01`):
 | Nguồn `/profile` | Identity từ Customer Profile; features trực tiếp từ Customer Feature Dataset cùng `customer_id`, `as_of_date`, `data_version`. Segment/score chỉ đọc Customer Score Dataset. |
 | `secondary_flags` | Enum cố định: `[]` hoặc `["VIP"]`; không mở `array<string>` tùy ý. |
 | Versioning | API spec `sprint2-insight-api-v1`; segmentation `s2-segmentation-draft-v1`; score `sprint2-score-rfm-v1`. |
-| Customer tồn tại nhưng chưa có Score Dataset | `/segment` và `/score` trả `409 SCORE_NOT_READY`; `404` chỉ dành cho customer không tồn tại. |
+| Customer tồn tại nhưng chưa có Score Dataset | Customer bị quarantine trả `404`; customer hợp lệ nhưng dataset chưa phát hành trả `409 SCORE_NOT_READY`. |

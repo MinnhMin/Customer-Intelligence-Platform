@@ -185,3 +185,22 @@ def test_booking_duplicate_events_are_carried_forward_from_sprint1():
 def test_no_source_issue_summary_gives_empty_carried_forward_issues():
     result = run_prevalidation([_row()], run_id="run-1")
     assert result.carried_forward_issues == {}
+
+
+def test_future_last_booking_date_is_excluded():
+    result = run_prevalidation(
+        [_row(last_booking_date="2026-07-28", days_since_last_booking=0)],
+        run_id="run-1",
+    )
+
+    assert result.eligible_customer_ids == []
+    assert result.excluded[0]["issue_types"] == ["future_last_booking_date"]
+    assert result.audit_events[0]["field"] == "last_booking_date"
+
+
+def test_inconsistent_recency_is_excluded():
+    result = run_prevalidation([_row(days_since_last_booking=200)], run_id="run-1")
+
+    assert result.eligible_customer_ids == []
+    assert result.excluded[0]["issue_types"] == ["inconsistent_recency"]
+    assert result.audit_events[0]["field"] == "days_since_last_booking"

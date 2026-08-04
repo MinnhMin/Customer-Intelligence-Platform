@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 from customer_intelligence.customer360.scoring import compute_rfm_score
+from customer_intelligence.quality.feature_validation import feature_metric_issues
 
 
 RULE_VERSION = "s2-segmentation-draft-v1"
@@ -20,6 +21,20 @@ SEG_POTENTIAL_FALLBACK = "SEG_POTENTIAL_FALLBACK"
 class SegmentationResult:
     segments: list[dict] = field(default_factory=list)
     skipped: list[dict] = field(default_factory=list)
+
+
+def _normalize_customer_id(value) -> int:
+    if isinstance(value, bool):
+        raise ValueError("customer_id must be a positive integer.")
+    if isinstance(value, int):
+        customer_id = value
+    elif isinstance(value, str) and value.strip().isdigit():
+        customer_id = int(value.strip())
+    else:
+        raise ValueError("customer_id must be a positive integer.")
+    if customer_id < 1:
+        raise ValueError("customer_id must be a positive integer.")
+    return customer_id
 
 
 def _parse_date(value, field_name: str) -> date:
@@ -68,8 +83,7 @@ def _validate_feature_row(row: dict) -> None:
     if missing:
         raise ValueError(f"Feature Dataset row is missing fields: {', '.join(missing)}.")
 
-    if row["customer_id"] in (None, ""):
-        raise ValueError("customer_id is required.")
+    _normalize_customer_id(row["customer_id"])
     if row["data_version"] in (None, "") or not isinstance(row["data_version"], str):
         raise ValueError("data_version must be a non-empty string.")
     _parse_date(row["as_of_date"], "as_of_date")
@@ -101,10 +115,21 @@ def _validate_feature_row(row: dict) -> None:
     if last_booking_date not in (None, ""):
         _parse_date(last_booking_date, "last_booking_date")
 
+    consistency_issues = feature_metric_issues(row)
+    if consistency_issues:
+        raise ValueError(consistency_issues[0][3])
 
-def _result(row: dict, segment: str, rule_id: str, explanation: str, secondary_flags: list[str]) -> dict:
+
+def _result(
+    row: dict,
+    customer_id: int,
+    segment: str,
+    rule_id: str,
+    explanation: str,
+    secondary_flags: list[str],
+) -> dict:
     return {
-        "customer_id": row["customer_id"],
+        "customer_id": customer_id,
         "segment": segment,
         "rule_id": rule_id,
         "rule_version": RULE_VERSION,
@@ -119,8 +144,9 @@ def segment_customer(feature_row: dict, profile_row: dict) -> dict:
     """Assign one deterministic segment to an eligible Feature Dataset row."""
     _validate_feature_row(feature_row)
 
-    profile_customer_id = profile_row.get("customer_id")
-    if profile_customer_id != feature_row["customer_id"]:
+    feature_customer_id = _normalize_customer_id(feature_row["customer_id"])
+    profile_customer_id = _normalize_customer_id(profile_row.get("customer_id"))
+    if profile_customer_id != feature_customer_id:
         raise ValueError("Customer Profile and Feature Dataset customer_id do not match.")
 
     as_of_date = _parse_date(feature_row["as_of_date"], "as_of_date")
@@ -190,7 +216,7 @@ def segment_customer(feature_row: dict, profile_row: dict) -> dict:
         explanation = "Customer hợp lệ không khớp rule chuyên biệt nào; áp dụng Potential fallback."
 
     secondary_flags = ["VIP"] if vip_value_match and segment != "VIP" else []
-    return _result(feature_row, segment, rule_id, explanation, secondary_flags)
+    return _result(feature_row, feature_customer_id, segment, rule_id, explanation, secondary_flags)
 
 
 def run_segmentation(
@@ -206,7 +232,10 @@ def run_segmentation(
     rows_by_customer_id: dict[int, dict] = {}
     duplicate_feature_ids: set[int] = set()
     for row in feature_rows:
-        customer_id = row.get("customer_id")
+        try:
+            customer_id = _normalize_customer_id(row.get("customer_id"))
+        except ValueError:
+            continue
         if customer_id in rows_by_customer_id:
             duplicate_feature_ids.add(customer_id)
         else:
@@ -215,18 +244,22 @@ def run_segmentation(
     profiles_by_customer_id: dict[int, dict] = {}
     duplicate_profile_ids: set[int] = set()
     for row in profile_rows:
-        customer_id = row.get("customer_id")
+        try:
+            customer_id = _normalize_customer_id(row.get("customer_id"))
+        except ValueError:
+            continue
         if customer_id in profiles_by_customer_id:
             duplicate_profile_ids.add(customer_id)
         else:
             profiles_by_customer_id[customer_id] = row
 
-    if len(eligible_customer_ids) != len(set(eligible_customer_ids)):
+    normalized_eligible_ids = [_normalize_customer_id(customer_id) for customer_id in eligible_customer_ids]
+    if len(normalized_eligible_ids) != len(set(normalized_eligible_ids)):
         raise ValueError("Segmentation input contains duplicate eligible customer_id values.")
 
     eligible_rows = [
         rows_by_customer_id[customer_id]
-        for customer_id in eligible_customer_ids
+        for customer_id in normalized_eligible_ids
         if customer_id in rows_by_customer_id
     ]
     as_of_dates = {row.get("as_of_date") for row in eligible_rows}
@@ -238,7 +271,7 @@ def run_segmentation(
 
     segments: list[dict] = []
     skipped = list(excluded)
-    for customer_id in eligible_customer_ids:
+    for customer_id in normalized_eligible_ids:
         if customer_id not in rows_by_customer_id:
             skipped.append({
                 "customer_id": customer_id,

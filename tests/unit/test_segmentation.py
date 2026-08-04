@@ -1,6 +1,8 @@
+from datetime import date, timedelta
+
 import pytest
 
-from customer_intelligence.customer360.segmentation import RULE_VERSION, segment_customer
+from customer_intelligence.customer360.segmentation import RULE_VERSION, run_segmentation, segment_customer
 
 
 def _feature(**overrides) -> dict:
@@ -16,6 +18,11 @@ def _feature(**overrides) -> dict:
         "data_version": "sprint1",
     }
     row.update(overrides)
+    if "days_since_last_booking" in overrides and "last_booking_date" not in overrides:
+        recency_days = overrides["days_since_last_booking"]
+        row["last_booking_date"] = (
+            None if recency_days is None else (date(2026, 7, 23) - timedelta(days=recency_days)).isoformat()
+        )
     return row
 
 
@@ -123,6 +130,34 @@ def test_missing_profile_timestamp_skips_new_customer_rule_but_uses_fallback():
 def test_future_profile_timestamp_is_rejected():
     with pytest.raises(ValueError, match="after as_of_date"):
         segment_customer(_feature(), _profile(created_at="2026-07-24T00:00:00+00:00"))
+
+
+def test_profile_customer_id_string_is_normalized_for_matching():
+    result = segment_customer(_feature(), _profile(customer_id="1"))
+
+    assert result["customer_id"] == 1
+
+
+def test_batch_segmentation_normalizes_profile_customer_id_for_joining():
+    result = run_segmentation(
+        [_feature()],
+        [_profile(customer_id="1")],
+        [1],
+        [],
+        run_id="segment-1",
+        source_run_id="source-1",
+    )
+
+    assert [row["customer_id"] for row in result.segments] == [1]
+    assert result.skipped == []
+
+
+def test_inconsistent_last_booking_metrics_are_rejected():
+    with pytest.raises(ValueError, match="days_since_last_booking"):
+        segment_customer(
+            _feature(last_booking_date="2026-07-22", days_since_last_booking=200),
+            _profile(),
+        )
 
 
 @pytest.mark.parametrize(

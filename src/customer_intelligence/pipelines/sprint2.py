@@ -4,9 +4,10 @@ from pathlib import Path
 from customer_intelligence.customer360.scoring import FORMULA_VERSION, run_scoring
 from customer_intelligence.customer360.segmentation import RULE_VERSION as SEGMENTATION_RULE_VERSION, run_segmentation
 from customer_intelligence.datasets.export import write_json_records
+from customer_intelligence.datasets.score_dataset import build_customer_score_dataset
 from customer_intelligence.quality.audit import summarize_audit_events
 from customer_intelligence.quality.prevalidation import run_prevalidation
-from customer_intelligence.storage.snapshots import create_run_id
+from customer_intelligence.storage.snapshots import checksum_file, create_run_id
 
 
 def run_sprint2_prevalidation(source_run_id: str, output_dir: Path, report_dir: Path) -> dict:
@@ -154,4 +155,77 @@ def run_sprint2_segmentation(
         "prevalidation_run_id": prevalidation_run_id,
         "segmented_count": len(result.segments),
         "skipped_count": len(result.skipped),
+    }
+
+
+def run_sprint2_score_dataset(
+    source_run_id: str,
+    prevalidation_run_id: str,
+    scoring_run_id: str,
+    segmentation_run_id: str,
+    output_dir: Path,
+    report_dir: Path,
+) -> dict:
+    """S2-DATA-03: publish one validated dataset from score and segment outputs."""
+    sprint2_report_dir = report_dir / "sprint2"
+    prevalidation = json.loads(
+        (sprint2_report_dir / prevalidation_run_id / "prevalidation_result.json").read_text(encoding="utf-8")
+    )[0]
+    scoring = json.loads(
+        (sprint2_report_dir / scoring_run_id / "scoring_result.json").read_text(encoding="utf-8")
+    )[0]
+    segmentation = json.loads(
+        (sprint2_report_dir / segmentation_run_id / "segmentation_result.json").read_text(encoding="utf-8")
+    )[0]
+
+    run_id = create_run_id()
+    result = build_customer_score_dataset(
+        prevalidation,
+        scoring,
+        segmentation,
+        run_id=run_id,
+        source_run_id=source_run_id,
+        prevalidation_run_id=prevalidation_run_id,
+        scoring_run_id=scoring_run_id,
+        segmentation_run_id=segmentation_run_id,
+    )
+
+    dataset_path = output_dir / "sprint2" / run_id / "customer_score_dataset.json"
+    write_json_records(dataset_path, result.rows)
+    report_path = sprint2_report_dir / run_id / "score_dataset_result.json"
+    input_row_count = prevalidation.get("input_row_count", 0)
+    eligible_ids = set(prevalidation.get("eligible_customer_ids", []))
+    quarantined_ids = {row.get("customer_id") for row in result.quarantined}
+    eligible_quarantined_count = len(eligible_ids & quarantined_ids)
+    write_json_records(report_path, [{
+        "run_id": run_id,
+        "source_run_id": source_run_id,
+        "prevalidation_run_id": prevalidation_run_id,
+        "scoring_run_id": scoring_run_id,
+        "segmentation_run_id": segmentation_run_id,
+        "status": "COMPLETE",
+        "input_row_count": input_row_count,
+        "eligible_count": len(eligible_ids),
+        "excluded_count": len(prevalidation.get("excluded", [])),
+        "valid_count": len(result.rows),
+        "quarantined_count": len(result.quarantined),
+        "reconciliation": {
+            "input_partition_balanced": input_row_count == len(eligible_ids) + len(prevalidation.get("excluded", [])),
+            "eligible_partition_balanced": len(eligible_ids) == len(result.rows) + eligible_quarantined_count,
+        },
+        "dataset_path": f"sprint2/{run_id}/customer_score_dataset.json",
+        "dataset_checksum": checksum_file(dataset_path),
+        "reproducibility_checksum": result.reproducibility_checksum,
+        "quarantined": result.quarantined,
+    }])
+
+    return {
+        "run_id": run_id,
+        "source_run_id": source_run_id,
+        "prevalidation_run_id": prevalidation_run_id,
+        "scoring_run_id": scoring_run_id,
+        "segmentation_run_id": segmentation_run_id,
+        "valid_count": len(result.rows),
+        "quarantined_count": len(result.quarantined),
+        "reproducibility_checksum": result.reproducibility_checksum,
     }

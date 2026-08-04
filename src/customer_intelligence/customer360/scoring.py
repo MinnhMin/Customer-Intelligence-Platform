@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from customer_intelligence.quality.feature_validation import feature_metric_issues
+
 # docs/sprint2/minh/score_formula.md: approved RFM-only draft. Engagement is
 # DEFERRED_BY_SCOPE_CHANGE (section 4) -- never a self-invented proxy, per
 # S2-C360-01's explicit prohibition on deriving engagement_score from fields
@@ -109,6 +111,9 @@ def _score_input_issues(row: dict) -> list[tuple[str, str]]:
             issues.append(("invalid_recency_format", "days_since_last_booking must be a non-negative integer or null."))
         elif recency_days < 0:
             issues.append(("negative_recency", "days_since_last_booking is negative."))
+
+    if "last_booking_date" in row:
+        issues.extend((issue_type, reason) for issue_type, _field, _raw, reason in feature_metric_issues(row))
 
     data_version = row.get("data_version")
     if data_version not in (None, "") and not isinstance(data_version, str):
