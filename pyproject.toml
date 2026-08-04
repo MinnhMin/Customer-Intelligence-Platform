@@ -25,7 +25,5 @@ customer-intelligence = "customer_intelligence.cli:main"
 where = ["src"]
 
 [tool.pytest.ini_options]
-# "." puts the repo root on sys.path so tests can import the tools/ dev scripts
-# (e.g. tools.mock_team_a) alongside the packaged src/ code.
-pythonpath = ["src", "."]
+pythonpath = ["src"]
 testpaths = ["tests"]
