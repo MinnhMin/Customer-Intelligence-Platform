@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from customer_intelligence.customer360.scoring import FORMULA_VERSION, run_scoring
 from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.quality.audit import summarize_audit_events
 from customer_intelligence.quality.prevalidation import run_prevalidation
@@ -45,4 +46,41 @@ def run_sprint2_prevalidation(source_run_id: str, output_dir: Path, report_dir: 
         "input_row_count": len(feature_rows),
         "eligible_count": len(result.eligible_customer_ids),
         "excluded_count": len(result.excluded),
+    }
+
+
+def run_sprint2_scoring(source_run_id: str, prevalidation_run_id: str, output_dir: Path, report_dir: Path) -> dict:
+    """S2-DATA-02: RFM-only scoring pipeline per
+    docs/sprint2/minh/score_formula.md `sprint2-score-rfm-v1`. Only scores
+    customers that `S2-DATA-01` (prevalidation_run_id) marked eligible;
+    excluded rows are carried through unchanged as `skipped`, never scored.
+    """
+    feature_dataset_path = output_dir / source_run_id / "customer_feature_dataset.json"
+    feature_rows = json.loads(feature_dataset_path.read_text(encoding="utf-8"))
+
+    prevalidation_path = report_dir / "sprint2" / prevalidation_run_id / "prevalidation_result.json"
+    prevalidation = json.loads(prevalidation_path.read_text(encoding="utf-8"))[0]
+
+    run_id = create_run_id()
+    result = run_scoring(feature_rows, prevalidation["eligible_customer_ids"], prevalidation["excluded"])
+
+    output_path = report_dir / "sprint2" / run_id / "scoring_result.json"
+    write_json_records(output_path, [{
+        "run_id": run_id,
+        "source_run_id": source_run_id,
+        "prevalidation_run_id": prevalidation_run_id,
+        "status": "COMPLETE",
+        "formula_version": FORMULA_VERSION,
+        "scored_count": len(result.scores),
+        "skipped_count": len(result.skipped),
+        "scores": result.scores,
+        "skipped": result.skipped,
+    }])
+
+    return {
+        "run_id": run_id,
+        "source_run_id": source_run_id,
+        "prevalidation_run_id": prevalidation_run_id,
+        "scored_count": len(result.scores),
+        "skipped_count": len(result.skipped),
     }
