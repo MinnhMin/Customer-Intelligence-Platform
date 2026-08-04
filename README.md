@@ -28,6 +28,12 @@ Pipeline không đọc trực tiếp database Team A. PostgreSQL trong `docker-c
 
 Contract, field nguồn và quan hệ Customer - Booking - Hotel - Transaction được mô tả tại [Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md).
 
+## Mock Team A và Insight API (S2-ANL-02)
+
+Khi API Team A live chưa sẵn sàng, `tools/mock_team_a.py` là mock local backed-by-contract để chạy toàn bộ pipeline Sprint 1 → S2-DATA-03 và smoke test Customer Insight API (S2-ANL-02). Đây **không** phải hạ tầng production của Team A.
+
+Hướng dẫn chi tiết mock-backed integration demo (khởi động mock, chuỗi lệnh Sprint 1 → S2-DATA-03, cấu hình `SOURCE_RUN_ID` / `SCORE_DATASET_RUN_ID`, chạy Insight API và smoke test) nằm tại [S2-ANL-02 Implementation Evidence](docs/sprint2/minh/s2_anl_02_implementation_evidence.md).
+
 ## Chạy Pipeline
 
 ```powershell
