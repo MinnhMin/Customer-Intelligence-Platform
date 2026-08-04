@@ -204,3 +204,18 @@ def test_inconsistent_recency_is_excluded():
     assert result.eligible_customer_ids == []
     assert result.excluded[0]["issue_types"] == ["inconsistent_recency"]
     assert result.audit_events[0]["field"] == "days_since_last_booking"
+
+
+def test_multiple_booking_metric_issues_are_all_reported():
+    row = _row(booking_count=2, last_booking_date=None, days_since_last_booking=10)
+    result = run_prevalidation([row], run_id="run-1")
+
+    assert result.eligible_customer_ids == []
+    assert result.excluded[0]["issue_types"] == [
+        "inconsistent_recency",
+        "missing_last_booking_date",
+    ]
+    assert {event["event_type"] for event in result.audit_events} == {
+        "inconsistent_recency",
+        "missing_last_booking_date",
+    }

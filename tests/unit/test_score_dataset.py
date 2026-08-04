@@ -138,3 +138,15 @@ def test_prevalidation_exclusion_is_carried_once():
 def test_mismatched_stage_source_run_is_rejected():
     with pytest.raises(ValueError, match="source_run_id"):
         _build(segmentation=_segmentation([_segment(1), _segment(2)], source_run_id="other-source"))
+
+
+def test_invalid_score_customer_id_is_quarantined_with_specific_reason():
+    result = _build(
+        prevalidation=_prevalidation(eligible_customer_ids=[1], eligible_count=1, input_row_count=1),
+        scoring=_scoring([_score(1), _score("not-an-id")]),
+        segmentation=_segmentation([_segment(1)]),
+    )
+
+    invalid_output = next(row for row in result.quarantined if row["customer_id"] == "not-an-id")
+    assert invalid_output["issue_types"] == ["invalid_score_output_customer_id"]
+    assert "positive integer" in invalid_output["reasons"][0]

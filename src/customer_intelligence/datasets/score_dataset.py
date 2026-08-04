@@ -86,19 +86,21 @@ def _carry_issues(issues_by_customer: dict, rows: list[dict]) -> None:
         )
 
 
-def _index_rows(rows: list[dict]) -> tuple[dict[int, dict], set[int]]:
+def _index_rows(rows: list[dict]) -> tuple[dict[int, dict], set[int], list[dict]]:
     indexed: dict[int, dict] = {}
     duplicates: set[int] = set()
+    invalid_rows: list[dict] = []
     for row in rows:
         try:
             customer_id = _customer_id(row.get("customer_id"))
-        except ValueError:
+        except ValueError as exc:
+            invalid_rows.append({"customer_id": row.get("customer_id"), "reason": str(exc)})
             continue
         if customer_id in indexed:
             duplicates.add(customer_id)
         else:
             indexed[customer_id] = row
-    return indexed, duplicates
+    return indexed, duplicates, invalid_rows
 
 
 def _stage_metadata(
@@ -236,8 +238,22 @@ def build_customer_score_dataset(
     _carry_issues(issues_by_customer, scoring.get("skipped", []))
     _carry_issues(issues_by_customer, segmentation.get("skipped", []))
 
-    scores, duplicate_score_ids = _index_rows(scoring.get("scores", []))
-    segments, duplicate_segment_ids = _index_rows(segmentation.get("segments", []))
+    scores, duplicate_score_ids, invalid_score_rows = _index_rows(scoring.get("scores", []))
+    segments, duplicate_segment_ids, invalid_segment_rows = _index_rows(segmentation.get("segments", []))
+    for row in invalid_score_rows:
+        _add_issue(
+            issues_by_customer,
+            row["customer_id"],
+            ["invalid_score_output_customer_id"],
+            [f"Scoring output customer_id is invalid: {row['reason']}"],
+        )
+    for row in invalid_segment_rows:
+        _add_issue(
+            issues_by_customer,
+            row["customer_id"],
+            ["invalid_segment_output_customer_id"],
+            [f"Segmentation output customer_id is invalid: {row['reason']}"],
+        )
     rows: list[dict] = []
 
     for customer_id in sorted(eligible_ids):
