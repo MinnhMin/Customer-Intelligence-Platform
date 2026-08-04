@@ -5,17 +5,16 @@
 | **Task** | `S2-ANL-01` — Đặc tả API contract cho profile, segment, score và danh sách segment |
 | **Owner** | Nguyễn Tuấn Minh (Analytics Engineer) |
 | **Reviewer** | Cao Đặng Quốc Vương (API explanation & ý nghĩa nghiệp vụ); Nguyễn Khánh Toàn (nguồn dữ liệu & khả năng tái lập) |
-| **Status** | `DRAFT — awaiting review` |
+| **Status** | `APPROVED DRAFT — Lead decisions recorded` |
 | **Spec version** | `sprint2-insight-api-v1` |
 | **Phụ thuộc** | Customer Profile (`S1-C360-02`), Customer Feature Dataset (`S1-ANL-02`), Segmentation Framework (`S2-C360-01`), Score Formula (`S2-DOC-03`, `sprint2-score-rfm-v1`) |
 | **Được triển khai bởi** | `S2-ANL-02` (Customer Insight API), sau khi `S2-DATA-03` phát hành Customer Score Dataset |
 
-> ### Phạm vi tài liệu
-> Đây **chỉ là API contract** cho Sprint 2. Tài liệu **không** triển khai service,
-> route, dashboard, mock server hay scoring pipeline; **không** đổi trạng thái task
-> sang `DONE`; **không** sửa backlog/checklist. Tài liệu **không** dùng, sửa hay ghi
-> đè `team-c-api-contract/openapi.yaml` — đó là contract Sprint 3 cho
-> `/v1/customer/{id}/summary` và `/recommendation`, khác phạm vi Sprint 2.
+> ### Phạm vi phê duyệt
+> Đây là API contract approved draft cho Sprint 2. Tài liệu không triển khai service,
+> route, dashboard, mock server hay scoring pipeline; implementation thuộc
+> `S2-ANL-02`. Tài liệu không dùng, sửa hay ghi đè `team-c-api-contract/openapi.yaml` —
+> đó là contract Sprint 3 cho `/v1/customer/{id}/summary` và `/recommendation`.
 
 ---
 
@@ -82,6 +81,7 @@ Mọi response (thành công và lỗi) dùng chung envelope:
 | `200 OK` | Thành công | Mọi endpoint |
 | `400 Bad Request` | `id` sai định dạng | 3 endpoint `/customer/{id}/...` |
 | `404 Not Found` | Không tìm thấy customer | 3 endpoint `/customer/{id}/...` |
+| `409 Conflict` | Customer tồn tại nhưng Score Dataset chưa sẵn sàng | `/segment`, `/score` |
 | `500 Internal Server Error` | Lỗi máy chủ không lường trước | Mọi endpoint |
 
 `GET /segments` **không** có `{id}` nên chỉ dùng `200` và `500` (không `400`/`404`
@@ -93,7 +93,7 @@ Khi lỗi, `data = null` và `error` có cấu trúc:
 
 | Field | Kiểu | Bắt buộc | Ý nghĩa |
 |---|---|---|---|
-| `code` | string (enum) | Có | Mã lỗi ổn định: `INVALID_CUSTOMER_ID`, `CUSTOMER_NOT_FOUND`, `INTERNAL_ERROR` |
+| `code` | string (enum) | Có | Mã lỗi ổn định: `INVALID_CUSTOMER_ID`, `CUSTOMER_NOT_FOUND`, `SCORE_NOT_READY`, `INTERNAL_ERROR` |
 | `message` | string | Có | Mô tả người-đọc-được, **không** lộ chi tiết nội bộ (stack trace, query, path hệ thống) |
 | `customer_id` | integer \| null | Không | Echo lại id đã yêu cầu nếu parse được; `null` nếu không parse được |
 
@@ -128,8 +128,8 @@ như contract. Không để `meta` thiếu key một cách ngầm định: respo
   endpoint Insight nào — không cần thiết cho voucher/upsell/churn/VIP.
 - Chỉ trả field nhận dạng tối thiểu (`customer_id`, `name`) và thuộc tính nhân khẩu
   ít nhạy cảm (`gender`, `nationality`) phục vụ diễn giải segment.
-- `name` là PII hiển thị: giữ để CRM/agent nhận diện, nhưng đánh dấu là điểm cần
-  Lead xác nhận có cần mask hay không (§10).
+- `name` không mask trong approved draft vì contract chỉ dành cho consumer nội bộ
+  (CRM/Marketing/Dashboard); public exposure và access control thuộc phạm vi Sprint 3.
 - Error/log không được chứa PII.
 
 ---
@@ -234,6 +234,7 @@ Không dùng `null`/`0` bên trong `features` để ngầm biểu diễn "featur
   "meta": {
     "as_of_date": "2026-07-23",
     "data_version": "sprint1",
+    "run_id": null,
     "generated_at": "2026-07-23T09:00:00+00:00"
   },
   "error": {
@@ -259,7 +260,7 @@ customer hợp lệ thuộc **đúng một** trong sáu segment chính thức.
 
 ### 4.3. Status codes
 
-`200` · `400` · `404` · `500`.
+`200` · `400` · `404` · `409` · `500`.
 
 ### 4.4. Schema field-by-field (`data`)
 
@@ -267,7 +268,7 @@ customer hợp lệ thuộc **đúng một** trong sáu segment chính thức.
 |---|---|---|---|---|
 | `customer_id` | integer | Không | Khóa canonical | Customer Score Dataset (`S2-DATA-03`) |
 | `segment` | string (enum 6) | Không | Một trong `VIP`, `High Value`, `Potential`, `New Customer`, `Inactive`, `Churn Risk` | `segment` (từ `S2-C360-03`) |
-| `secondary_flags` | array\<string\> | Không (có thể `[]`) | Cờ phụ **không quyết định** (vd rule khác cũng khớp nhưng bị precedence bỏ qua); danh mục do `S2-C360-02/03` định nghĩa; không thay đổi `segment` chính | `S2-C360-03` |
+| `secondary_flags` | array\<"VIP"> | Không (giá trị `[]` hoặc `["VIP"]`) | Cờ phụ **không quyết định**; không thay đổi `segment` chính | `S2-C360-03` |
 | `rule_id` | string | Không | Định danh rule quyết định segment (vd fallback `SEG_POTENTIAL_FALLBACK`) | `S2-C360-03` |
 | `rule_version` | string | Không | Phiên bản rule segmentation | `S2-C360-02/03` |
 | `explanation` | string | Không | Câu giải thích người-đọc-được vì sao ra segment (field/rule/precedence hoặc fallback) | `S2-C360-03` |
@@ -284,6 +285,8 @@ customer hợp lệ thuộc **đúng một** trong sáu segment chính thức.
   `s2-segmentation-draft-v1`) đã duyệt; không nhúng threshold chi tiết vượt quá đó.
   `rule_id`, `explanation`, `secondary_flags` thực tế do logic runtime `S2-C360-03`
   sinh.
+- Customer tồn tại nhưng chưa có row trong Customer Score Dataset trả `409` với
+  `error.code = "SCORE_NOT_READY"`; không dùng `404` để nhầm với customer không tồn tại.
 
 ### 4.5. Success example (`200`)
 
@@ -323,6 +326,7 @@ customer hợp lệ thuộc **đúng một** trong sáu segment chính thức.
   "meta": {
     "as_of_date": "2026-07-23",
     "data_version": "sprint1",
+    "run_id": null,
     "generated_at": "2026-07-23T09:00:00+00:00"
   },
   "error": {
@@ -349,7 +353,7 @@ hoãn: `engagement_score = null`.
 
 ### 5.3. Status codes
 
-`200` · `400` · `404` · `500`.
+`200` · `400` · `404` · `409` · `500`.
 
 ### 5.4. Schema field-by-field (`data`)
 
@@ -506,7 +510,7 @@ khi chưa truy xuất được (theo §2.6):
 
 | Endpoint | Nguồn dữ liệu dự kiến | Task cung cấp dữ liệu |
 |---|---|---|
-| `GET /customer/{id}/profile` | Customer Profile (identity) + Customer Feature Dataset (features); `feature_availability` theo trạng thái pre-validation | `S1-C360-02`, `S1-ANL-02`, `S2-DATA-01` (features có thể lấy qua Customer Score Dataset snapshot của `S2-DATA-03`) |
+| `GET /customer/{id}/profile` | Customer Profile (identity) + Customer Feature Dataset (features), cùng `customer_id`/`as_of_date`/`data_version`; `feature_availability` theo trạng thái pre-validation | `S1-C360-02`, `S1-ANL-02`, `S2-DATA-01` |
 | `GET /customer/{id}/segment` | Customer Score Dataset (`segment`, `rule_id`, `rule_version`, `explanation`) | `S2-C360-03` (logic segment) → `S2-DATA-03` (phát hành dataset) |
 | `GET /customer/{id}/score` | Customer Score Dataset (điểm R/F/M, `customer_score`, `score_basis`, ...) | `S2-DATA-02` (scoring) → `S2-DATA-03` (phát hành dataset); công thức `S2-DOC-03` |
 | `GET /segments` | Danh mục segment tĩnh + metadata | `S2-C360-01` (tập segment, precedence, fallback) |
@@ -516,9 +520,9 @@ khi chưa truy xuất được (theo §2.6):
 ## 8. Known limitations / dependencies
 
 - **`S2-ANL-02` (triển khai API) còn chờ `S2-DATA-03`:** hai endpoint `/segment` và
-  `/score` (và phần features của `/profile`) đọc từ Customer Score Dataset, vốn chưa
-  được phát hành cho tới khi `S2-DATA-03` hoàn thành. Contract này chốt hình dạng
-  response; **chưa** có dữ liệu production để phục vụ.
+  `/score` đọc từ Customer Score Dataset, vốn chưa được phát hành cho tới khi
+  `S2-DATA-03` hoàn thành. `/profile` đọc identity từ Customer Profile và features
+  từ Customer Feature Dataset cùng snapshot; **chưa** có dữ liệu production để phục vụ.
 - **Score scope là RFM-only:** `engagement_score` luôn `null` cho tới khi có
   behavioral input + formula version mới (`S2-DOC-03` §4). Contract giữ field
   `engagement_score` để không phải đổi schema khi Engagement được bật sau này.
@@ -545,6 +549,9 @@ khi chưa truy xuất được (theo §2.6):
 - Customer bị pre-validation loại/quarantine (`S2-DATA-01`) **không** có segment/score
   hợp lệ trong Customer Score Dataset → endpoint `/segment` và `/score` trả `404`
   (không ép vào `Potential`, không trả score giả).
+- Customer Profile tồn tại nhưng Customer Score Dataset chưa có row tương ứng →
+  `/segment` và `/score` trả `409 Conflict` với `error.code = "SCORE_NOT_READY"`;
+  không dùng `404` vì customer đã tồn tại.
 - `/profile` vẫn có thể trả `profile` identity nếu Customer Profile tồn tại, nhưng
   khi feature row bị pre-validation loại/quarantine thì
   `feature_availability = "UNAVAILABLE_PREVALIDATION"` và `features = null`. **Không**
@@ -561,7 +568,7 @@ Acceptance criteria (`BACKLOG/SPRINT_2_SEGMENTATION_INSIGHT.md`, `S2-ANL-01`):
 
 - [x] Đặc tả đủ 4 endpoint: `/customer/{id}/profile`, `/customer/{id}/segment`, `/customer/{id}/score`, `/segments` (§3–§6).
 - [x] Mỗi endpoint có path/query params, kiểu dữ liệu và validation (§2.2, từng §.2).
-- [x] Status codes: `200`, `400` (id sai), `404` (không tìm thấy); `/segments` chỉ status phù hợp (`200`/`500`) (§2.4).
+- [x] Status codes: `200`, `400` (id sai), `404` (không tìm thấy), `409 SCORE_NOT_READY`; `/segments` chỉ status phù hợp (`200`/`500`) (§2.4).
 - [x] Response envelope thống nhất (§2.3) + schema field-by-field (tên, kiểu, nullable, ý nghĩa, nguồn).
 - [x] JSON example thành công và lỗi cho từng endpoint.
 - [x] `/segment` có `customer_id`, `segment`, `secondary_flags`, `rule_id`, `rule_version`, `explanation`, `as_of_date`, `data_version`; `segment` enum 6 giá trị; `Potential` là fallback (§4).
@@ -571,22 +578,16 @@ Acceptance criteria (`BACKLOG/SPRINT_2_SEGMENTATION_INSIGHT.md`, `S2-ANL-01`):
 - [x] Metadata snapshot `as_of_date`, `data_version`, và `run_id` khi lấy từ Customer Score Dataset (§2.6).
 - [x] Mapping endpoint → nguồn dữ liệu → task cung cấp (§7).
 - [x] Known limitations/dependencies: `S2-ANL-02` chờ `S2-DATA-03` (§8).
-- [ ] Chờ Lead/Reviewer duyệt trước khi coi là contract chốt cho `S2-ANL-02`.
+- [x] Lead/Reviewer đã duyệt các quyết định contract; implementation vẫn thuộc `S2-ANL-02`.
 
 ---
 
-## 11. Các điểm cần Lead / Reviewer review
+## 11. Các quyết định đã duyệt
 
-- **Masking `name`:** có cần mask/ẩn tên trong `/profile` cho consumer không phải
-  CRM không? (§2.7)
-- **Phạm vi feature trong `/profile`:** tập `features` đề xuất (7 field) có đủ/thừa
-  cho Insight không? Có nên bỏ `favorite_hotel_id`/`favorite_location` nếu không cần?
-- **`secondary_flags`:** danh mục giá trị hợp lệ do `S2-C360-02/03` chốt; xác nhận
-  contract chỉ để là `array<string>` mở hay cần enum cố định.
-- **`rule_version` / `segment_catalog_version` / `formula_version`:** thống nhất quy
-  ước đặt tên phiên bản giữa segmentation và scoring.
-- **Nguồn features của `/profile`:** lấy trực tiếp từ Feature Dataset hay từ snapshot
-  Customer Score Dataset (`S2-DATA-03`) để đảm bảo cùng `run_id`/`as_of_date`? (Data
-  Engineer xác nhận.)
-- **Hành vi `/score`/`/segment` với customer hợp lệ nhưng chưa có trong Score Dataset**
-  (vd snapshot chưa chạy): `404` hay một mã trạng thái "chưa sẵn sàng" riêng?
+| Quyết định | Approved choice |
+|---|---|
+| PII `name` | Không mask trong approved draft cho consumer nội bộ CRM/Marketing/Dashboard; public exposure và access control để Sprint 3 xử lý. |
+| Nguồn `/profile` | Identity từ Customer Profile; features trực tiếp từ Customer Feature Dataset cùng `customer_id`, `as_of_date`, `data_version`. Segment/score chỉ đọc Customer Score Dataset. |
+| `secondary_flags` | Enum cố định: `[]` hoặc `["VIP"]`; không mở `array<string>` tùy ý. |
+| Versioning | API spec `sprint2-insight-api-v1`; segmentation `s2-segmentation-draft-v1`; score `sprint2-score-rfm-v1`. |
+| Customer tồn tại nhưng chưa có Score Dataset | `/segment` và `/score` trả `409 SCORE_NOT_READY`; `404` chỉ dành cho customer không tồn tại. |

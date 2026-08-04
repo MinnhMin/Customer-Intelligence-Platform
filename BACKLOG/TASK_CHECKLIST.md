@@ -68,7 +68,7 @@ Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRE
 
 ### Insight API, Analytics và Dashboard
 
-- [ ] `S2-ANL-01` Đặc tả Customer Insight API — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** Customer Profile; `S2-C360-01`, `S2-DOC-03`
+- [x] `S2-ANL-01` Đặc tả Customer Insight API — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** Customer Profile; `S2-C360-01`, `S2-DOC-03` — **Trạng thái:** `DONE`, approved draft: [Customer Insight API Specification](../docs/sprint2/minh/customer_insight_api_spec.md)
 - [ ] `S2-ANL-02` Triển khai Customer Insight API — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S2-ANL-01`, `S2-DATA-03`
 - [ ] `S2-ANL-03` Xây Dashboard đơn giản — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S2-DATA-03`
 - [ ] `S2-ANL-04` Đối soát API, Dashboard và dataset — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S2-ANL-02`, `S2-ANL-03`
