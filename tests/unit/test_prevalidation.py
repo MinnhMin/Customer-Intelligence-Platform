@@ -21,6 +21,7 @@ def test_clean_row_is_eligible_without_events():
     assert result.eligible_customer_ids == [1]
     assert result.excluded == []
     assert result.audit_events == []
+    assert result.batch_rejected is False
 
 
 def test_row_with_no_bookings_is_eligible():
@@ -58,6 +59,33 @@ def test_unparseable_revenue_is_excluded():
     assert result.audit_events[0]["raw_value"] == "not-a-number"
 
 
+def test_null_total_revenue_is_excluded_as_missing():
+    # feature_dataset_contract.md section 3: total_revenue's "no data" default
+    # is the string "0", produced unconditionally by customer360/metrics.py --
+    # an actual null is a malformed row, unlike avg_spending which may be null.
+    row = _row(total_revenue=None)
+    result = run_prevalidation([row], run_id="run-1")
+    assert result.eligible_customer_ids == []
+    assert _event_types(result.audit_events) == ["missing_required_feature"]
+    assert result.audit_events[0]["field"] == "total_revenue"
+
+
+def test_missing_total_revenue_key_is_excluded_as_missing():
+    row = _row()
+    del row["total_revenue"]
+    result = run_prevalidation([row], run_id="run-1")
+    assert _event_types(result.audit_events) == ["missing_required_feature"]
+    assert result.audit_events[0]["field"] == "total_revenue"
+
+
+def test_null_avg_spending_is_eligible():
+    # avg_spending legitimately nulls when there's no paid booking.
+    row = _row(avg_spending=None)
+    result = run_prevalidation([row], run_id="run-1")
+    assert result.eligible_customer_ids == [1]
+    assert result.audit_events == []
+
+
 def test_missing_customer_id_is_excluded():
     row = _row(customer_id=None)
     result = run_prevalidation([row], run_id="run-1")
@@ -73,12 +101,25 @@ def test_missing_as_of_date_is_excluded():
     assert result.audit_events[0]["field"] == "as_of_date"
 
 
-def test_duplicate_customer_id_rows_are_both_excluded():
+def test_duplicate_customer_id_and_as_of_date_rows_are_both_excluded():
     rows = [_row(customer_id=1), _row(customer_id=1)]
     result = run_prevalidation(rows, run_id="run-1")
     assert result.eligible_customer_ids == []
     assert _event_types(result.audit_events) == ["duplicate_feature_row", "duplicate_feature_row"]
     assert len(result.excluded) == 2
+
+
+def test_multiple_as_of_date_values_in_batch_are_rejected():
+    # Logical key is (customer_id, as_of_date) per feature_dataset_contract.md
+    # section 1 -- a batch spanning more than one as_of_date isn't a single
+    # coherent snapshot, so it's rejected wholesale rather than checked row-by-row.
+    rows = [_row(customer_id=1, as_of_date="2026-07-27"), _row(customer_id=2, as_of_date="2026-07-28")]
+    result = run_prevalidation(rows, run_id="run-1")
+    assert result.batch_rejected is True
+    assert "2026-07-27" in result.batch_rejection_reason
+    assert "2026-07-28" in result.batch_rejection_reason
+    assert result.eligible_customer_ids == []
+    assert result.excluded == []
 
 
 def test_row_can_have_multiple_issues_at_once():
@@ -93,3 +134,24 @@ def test_multiple_rows_partition_into_eligible_and_excluded():
     result = run_prevalidation(rows, run_id="run-1")
     assert result.eligible_customer_ids == [1]
     assert [e["customer_id"] for e in result.excluded] == [2]
+
+
+def test_booking_duplicate_events_are_carried_forward_from_sprint1():
+    source_issue_summary = {
+        "duplicate_booking_conflicting": {
+            "count": 2,
+            "examples": [{"source_record_id": 42, "event_type": "duplicate_booking_conflicting"}],
+        },
+        "orphan_booking_hotel": {"count": 1, "examples": []},  # unrelated event type, must not leak through
+    }
+    result = run_prevalidation([_row()], run_id="run-1", source_issue_summary=source_issue_summary)
+    assert result.carried_forward_issues == {
+        "duplicate_booking_conflicting": source_issue_summary["duplicate_booking_conflicting"],
+    }
+    # Carried-forward Sprint 1 issues don't re-exclude rows already accepted downstream.
+    assert result.eligible_customer_ids == [1]
+
+
+def test_no_source_issue_summary_gives_empty_carried_forward_issues():
+    result = run_prevalidation([_row()], run_id="run-1")
+    assert result.carried_forward_issues == {}
