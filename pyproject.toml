@@ -14,7 +14,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<9", "PyYAML>=6,<7"]
+# S2-ANL-02 Customer Insight API runtime (FastAPI + ASGI server).
+api = ["fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1"]
+dev = ["pytest>=8,<9", "PyYAML>=6,<7", "fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1"]
 
 [project.scripts]
 customer-intelligence = "customer_intelligence.cli:main"

@@ -12,3 +12,15 @@ class Settings(BaseSettings):
     output_dir: Path = Path("data/output")
     report_dir: Path = Path("data/reports")
     database_url: str = "postgresql://customer_intelligence:customer_intelligence@localhost:5432/customer_intelligence"
+
+    # S2-ANL-02 Customer Insight API.
+    # SOURCE_RUN_ID selects the Sprint 1 snapshot (Customer Profile + Feature
+    # Dataset) that /profile, /segment and /segments resolve customers and
+    # snapshot metadata from; it is independent of the Score Dataset so /profile
+    # works before any score run exists.
+    source_run_id: str | None = None
+    # SCORE_DATASET_RUN_ID selects the published Customer Score Dataset
+    # (S2-DATA-03) that /segment and /score read rows from. When unset or its
+    # artifact is missing, a valid non-quarantined customer answers
+    # 409 SCORE_NOT_READY.
+    score_dataset_run_id: str | None = None
