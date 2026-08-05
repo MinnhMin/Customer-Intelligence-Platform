@@ -56,7 +56,7 @@ Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRE
 
 - [x] `S2-C360-01` Định nghĩa Segmentation Framework và precedence — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** Customer Profile, Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1 — **Trạng thái:** `DONE`, bàn giao [Segmentation Framework](../docs/sprint2/vuong020304/segmentation_framework.md)
 - [x] `S2-C360-02` Tài liệu hóa rule sáu segment — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-01` — **Trạng thái:** `DONE`, approved draft: [Segmentation Rule Definition](../docs/sprint2/vuong020304/segmentation_rule_definition.md)
-- [ ] `S2-C360-03` Triển khai logic rule-based segmentation — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-01`, `S2-C360-02`, `S2-DATA-01`
+- [x] `S2-C360-03` Triển khai logic rule-based segmentation — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-01`, `S2-C360-02`, `S2-DATA-01` — **Trạng thái:** `DONE`, test liên quan: `56 passed`.
 - [ ] `S2-C360-04` Kiểm tra khả năng giải thích segment — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-03`, `S2-DATA-03`
 
 ### Scoring Pipeline và Data Validation

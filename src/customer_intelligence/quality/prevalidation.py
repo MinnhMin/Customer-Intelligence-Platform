@@ -9,6 +9,9 @@ from customer_intelligence.quality.feature_validation import feature_metric_issu
 # *string* "0" (produced unconditionally by customer360/metrics.py) --
 # an actual null there is a malformed row, not "no revenue".
 _REQUIRED_FIELDS = ("customer_id", "as_of_date", "data_version", "booking_count", "total_revenue")
+# These fields may be null for customers without bookings, but their presence is
+# required because segmentation reads each one.
+_REQUIRED_NULLABLE_FIELDS = ("avg_spending", "last_booking_date", "days_since_last_booking")
 # Checked for negative/unparseable values regardless of required-ness;
 # avg_spending is the only one allowed to be null (no paid booking).
 _REVENUE_FIELDS = ("total_revenue", "avg_spending")
@@ -82,14 +85,18 @@ def run_prevalidation(
         as_of_date = row.get("as_of_date")
         row_events: list[dict] = []
 
-        for field_name in _REQUIRED_FIELDS:
-            if row.get(field_name) in (None, ""):
-                row_events.append(build_audit_event(
-                    run_id=run_id, customer_id=customer_id, source_endpoint="customer_feature_dataset",
-                    event_type="missing_required_feature", event_category="data_quality_issue",
-                    field_name=field_name, raw_value=row.get(field_name), action="row_quarantine",
-                    reason=f"Required field '{field_name}' is null or missing from the Feature Dataset row.",
-                ))
+        missing_fields = [
+            field_name for field_name in _REQUIRED_FIELDS if row.get(field_name) in (None, "")
+        ] + [
+            field_name for field_name in _REQUIRED_NULLABLE_FIELDS if field_name not in row
+        ]
+        for field_name in missing_fields:
+            row_events.append(build_audit_event(
+                run_id=run_id, customer_id=customer_id, source_endpoint="customer_feature_dataset",
+                event_type="missing_required_feature", event_category="data_quality_issue",
+                field_name=field_name, raw_value=row.get(field_name), action="row_quarantine",
+                reason=f"Required field '{field_name}' is null or missing from the Feature Dataset row.",
+            ))
 
         booking_count = row.get("booking_count")
         if booking_count not in (None, ""):

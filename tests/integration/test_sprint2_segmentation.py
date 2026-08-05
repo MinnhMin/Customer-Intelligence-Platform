@@ -93,6 +93,32 @@ def test_segmentation_carries_prevalidation_exclusions(tmp_path):
     assert report["skipped"][0]["issue_types"] == ["negative_revenue"]
 
 
+def test_segmentation_carries_missing_nullable_feature_from_prevalidation(tmp_path):
+    sprint1_result = _run_sprint1(tmp_path)
+    source_run_id = sprint1_result["run_id"]
+    feature_path = tmp_path / "output" / source_run_id / "customer_feature_dataset.json"
+    rows = json.loads(feature_path.read_text(encoding="utf-8"))
+    excluded_customer_id = rows[0]["customer_id"]
+    del rows[0]["days_since_last_booking"]
+    feature_path.write_text(json.dumps(rows), encoding="utf-8")
+
+    prevalidation_result = run_sprint2_prevalidation(
+        source_run_id, tmp_path / "output", tmp_path / "reports",
+    )
+    result = run_sprint2_segmentation(
+        source_run_id,
+        prevalidation_result["run_id"],
+        tmp_path / "output",
+        tmp_path / "reports",
+    )
+    report = _read_result(tmp_path, result)
+
+    assert result["segmented_count"] == 4
+    skipped = next(row for row in report["skipped"] if row["customer_id"] == excluded_customer_id)
+    assert skipped["issue_types"] == ["missing_required_feature"]
+    assert "segmentation_input_error" not in skipped["issue_types"]
+
+
 def test_segmentation_quarantines_missing_profile(tmp_path):
     sprint1_result, prevalidation_result = _run_prevalidation(tmp_path)
     source_run_id = sprint1_result["run_id"]

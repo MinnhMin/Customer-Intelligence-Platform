@@ -169,15 +169,16 @@ def segment_customer(feature_row: dict, profile_row: dict) -> dict:
         segment = "Churn Risk"
         rule_id = SEG_CHURN_RISK
         explanation = (
-            f"Customer có booking hợp lệ gần nhất cách as_of_date {recency_days} ngày, "
+            f"Customer có booking hợp lệ gần nhất cách as_of_date {recency_days} ngày "
             "thuộc khoảng Churn Risk [181..365]."
         )
     elif vip_value_match and recency_days is not None and recency_days <= 180:
         segment = "VIP"
         rule_id = SEG_VIP
         explanation = (
-            f"Customer đạt RFM sum {rfm_sum}, M score {m_score}, frequency {frequency_cnt} "
-            f"và recency {recency_days} ngày; đủ điều kiện VIP theo {RULE_VERSION}."
+            f"Customer đạt RFM sum {rfm_sum} (>=10), M score {m_score} (>=3), "
+            f"frequency {frequency_cnt} (>=5) và recency {recency_days} ngày (<=180); "
+            f"đủ điều kiện VIP theo {RULE_VERSION}."
         )
     elif (
         7 <= rfm_sum <= 9
@@ -188,8 +189,9 @@ def segment_customer(feature_row: dict, profile_row: dict) -> dict:
         segment = "High Value"
         rule_id = SEG_HIGH_VALUE
         explanation = (
-            f"Customer đạt RFM sum {rfm_sum}, M score {m_score} và recency {recency_days} ngày; "
-            f"chưa đạt điều kiện VIP nên thuộc High Value theo {RULE_VERSION}."
+            f"Customer đạt RFM sum {rfm_sum} ([7..9]), M score {m_score} (>=3) và "
+            f"recency {recency_days} ngày (<=180); chưa đạt điều kiện VIP nên thuộc "
+            f"High Value theo {RULE_VERSION}."
         )
     elif (
         profile_age_days is not None
@@ -200,8 +202,9 @@ def segment_customer(feature_row: dict, profile_row: dict) -> dict:
         segment = "New Customer"
         rule_id = SEG_NEW_CUSTOMER
         explanation = (
-            f"Profile được tạo {profile_age_days} ngày trước as_of_date, chưa có booking "
-            "trong Booking Count Scope và chưa có paid transaction hợp lệ."
+            f"Profile được tạo {profile_age_days} ngày ([0..30]) trước as_of_date, "
+            "booking_count=0 và avg_spending=null; chưa có booking trong Booking Count Scope "
+            "và chưa có paid transaction hợp lệ."
         )
     elif has_valid_booking and recency_days is not None and recency_days > 365:
         segment = "Inactive"

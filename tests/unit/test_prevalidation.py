@@ -1,3 +1,5 @@
+import pytest
+
 from customer_intelligence.quality.prevalidation import run_prevalidation
 
 
@@ -85,6 +87,18 @@ def test_missing_booking_count_is_excluded_as_missing():
     assert result.eligible_customer_ids == []
     assert _event_types(result.audit_events) == ["missing_required_feature"]
     assert result.audit_events[0]["field"] == "booking_count"
+
+
+@pytest.mark.parametrize("field_name", ["avg_spending", "last_booking_date", "days_since_last_booking"])
+def test_missing_nullable_segmentation_feature_is_excluded(field_name):
+    row = _row()
+    del row[field_name]
+
+    result = run_prevalidation([row], run_id="run-1")
+
+    assert result.eligible_customer_ids == []
+    assert _event_types(result.audit_events) == ["missing_required_feature"]
+    assert result.audit_events[0]["field"] == field_name
 
 
 def test_null_booking_count_is_excluded_as_missing():

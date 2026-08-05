@@ -40,6 +40,10 @@ def test_vip_output_is_explainable():
     assert result["rule_version"] == RULE_VERSION
     assert result["secondary_flags"] == []
     assert "RFM sum 13" in result["explanation"]
+    assert "RFM sum 13 (>=10)" in result["explanation"]
+    assert "M score 4 (>=3)" in result["explanation"]
+    assert "frequency 5 (>=5)" in result["explanation"]
+    assert "recency 30 ngày (<=180)" in result["explanation"]
 
 
 @pytest.mark.parametrize(
@@ -72,6 +76,9 @@ def test_high_value_is_selected_when_vip_does_not_match():
 
     assert result["segment"] == "High Value"
     assert result["rule_id"] == "SEG_HIGH_VALUE"
+    assert "RFM sum 9 ([7..9])" in result["explanation"]
+    assert "M score 3 (>=3)" in result["explanation"]
+    assert "recency 60 ngày (<=180)" in result["explanation"]
 
 
 @pytest.mark.parametrize(
@@ -95,6 +102,8 @@ def test_new_customer_profile_age_boundaries(created_at, expected_segment):
     )
 
     assert result["segment"] == expected_segment
+    if expected_segment == "New Customer":
+        assert "[0..30]" in result["explanation"]
 
 
 def test_booking_count_zero_does_not_imply_new_customer_when_paid_transaction_exists():
