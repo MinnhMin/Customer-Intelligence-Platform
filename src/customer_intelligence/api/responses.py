@@ -56,7 +56,7 @@ def segments_error_meta(best_effort: dict) -> dict:
     return {
         "as_of_date": best_effort.get("as_of_date"),
         "data_version": best_effort.get("data_version"),
-        "segment_catalog_version": SEGMENT_CATALOG_VERSION,
+        "segment_catalog_version": best_effort.get("segment_catalog_version"),
         "generated_at": generated_at(),
     }
 

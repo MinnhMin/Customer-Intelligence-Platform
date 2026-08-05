@@ -62,7 +62,9 @@ def test_segments_500_when_source_unavailable(ready_settings):
     client = _client_with(ready_settings, source_run_id=None)
     response = client.get("/segments")
     assert response.status_code == 500
-    assert response.json()["error"]["code"] == "INTERNAL_ERROR"
+    body = response.json()
+    assert body["error"]["code"] == "INTERNAL_ERROR"
+    assert body["meta"]["segment_catalog_version"] is None
 
 
 # --- /customer/{id}/profile ---
@@ -116,7 +118,7 @@ def test_profile_unknown_customer_404(client, sids):
     assert body["data"] is None
 
 
-@pytest.mark.parametrize("bad_id", ["abc", "-3", "1.5", "0"])
+@pytest.mark.parametrize("bad_id", ["abc", "-3", "1.5", "0", "\u00b2"])
 def test_invalid_id_400(client, bad_id):
     response = client.get(f"/customer/{bad_id}/profile")
     assert response.status_code == 400

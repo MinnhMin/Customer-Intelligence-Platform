@@ -23,7 +23,7 @@ _API_DESCRIPTION = (
 
 def _parse_customer_id(raw: str) -> int:
     """Path {id} must be a positive integer; anything else is 400."""
-    if isinstance(raw, str) and raw.isdigit():
+    if isinstance(raw, str) and raw.isascii() and raw.isdigit():
         value = int(raw)
         if value >= 1:
             return value
