@@ -16,6 +16,11 @@ dependencies = [
 [project.optional-dependencies]
 # S2-ANL-02 Customer Insight API runtime (FastAPI + ASGI server).
 api = ["fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1"]
+# S2-ANL-03 Dashboard runtime (Streamlit + Altair). app.py imports altair directly for the
+# charts, so it is declared explicitly rather than relied on transitively through Streamlit.
+# The dashboard's loading/aggregation logic is Streamlit-free, so tests do not require this
+# extra; only running the app does.
+dashboard = ["streamlit>=1.40,<2", "altair>=5,<6"]
 dev = ["pytest>=8,<9", "PyYAML>=6,<7", "fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1"]
 
 [project.scripts]
