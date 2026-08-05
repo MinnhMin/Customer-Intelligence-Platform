@@ -26,5 +26,8 @@ data/reports/*
 !data/output/.gitkeep
 !data/reports/.gitkeep
 
+# S2-ANL-04 reconciliation fixture (mock runtime data; generated on demand, never committed)
+data/reconciliation_fixture/
+
 # Codegraph
 .codegraph/
