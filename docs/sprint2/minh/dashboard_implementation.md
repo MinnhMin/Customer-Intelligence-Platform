@@ -41,7 +41,7 @@ Giao diện là business dashboard, toàn bộ tiếng Việt, theo thứ tự �
 
 1. **Segment Distribution** - đủ sáu segment chính thức (VIP, High Value, Potential, New Customer, Inactive, Churn Risk); count và tỷ lệ %; segment không có customer vẫn hiện count 0; insight nêu segment đông nhất.
 2. **Revenue Distribution** - tổng doanh thu theo segment dựa trên total_revenue Sprint 1; hiển thị rõ nguồn (đường dẫn artifact) và số customer thiếu revenue (bị loại khỏi tổng, **không** coi là 0); insight nêu segment doanh thu cao nhất. Khi nguồn revenue không truy vết được, KPI doanh thu hiện **N/A** và khu Revenue báo rõ, không hiển thị 0.
-3. **VIP List** ("Khách VIP cần ưu tiên") - chỉ `segment == "VIP"`; hiển thị cột `Hạng`, `customer_id`, `customer_score`, R/F/M score, `rule_id`; sắp xếp giảm dần theo `customer_score`, sau đó `customer_id`; không lộ PII; có empty state khi không có VIP.
+3. **VIP List** ("Khách VIP cần ưu tiên") - chỉ `segment == "VIP"`; hiển thị cột `Hạng`, `customer_id`, `customer_score`, R/F/M score, `rule_id`; sắp xếp giảm dần theo `customer_score`, sau đó `customer_id`; không lộ PII; có empty state khi không có VIP. Bảng có **phân trang tại UI** (local pagination) bằng Streamlit thuần: page-size selector `10 / 20 / 50 / 100` (mặc định `20`), nút "Trang trước"/"Trang sau" (disable hợp lý ở trang đầu/cuối), và nhãn "Hiển thị 21–40 / 137 khách VIP" cùng "Trang X / Y". Chỉ dữ liệu của trang hiện tại được đưa vào bảng; cột `Hạng` giữ đúng thứ hạng trong toàn danh sách (trang 2 với page size 20 bắt đầu từ hạng 21). Phân trang **chỉ là hiển thị**: không đổi scoring, score dataset hay thứ tự nghiệp vụ - vẫn sort `customer_score` giảm dần rồi `customer_id` tăng dần từ `vip_list()`. Trang hiện tại lưu trong `st.session_state`; đổi page size đưa về trang 1, và nếu danh sách VIP co lại khiến trang hiện tại vượt phạm vi thì tự clamp về trang hợp lệ. Khi có 0 VIP: giữ empty state, không hiển thị control phân trang. Logic tính số trang/cắt trang/clamp nằm ở helper thuần `paginate_vips()` trong `presentation.py` (không import Streamlit) để unit-test được; `app.py` chỉ lo widget/session state và render.
 
 Metadata kỹ thuật (`run_id`, `source_run_id`, `data_version`, thời điểm refresh; `as_of_date` được nhấn mạnh) đặt ở sidebar, không chiếm vị trí đầu trang. Chart adapt màu trục/lưới theo light/dark theme; màu định danh segment giữ cố định.
 
@@ -104,7 +104,7 @@ Nguyên tắc: khi artifact hiện tại lỗi, không hiển thị dữ liệu 
 python -m pytest tests/dashboard/test_dashboard.py -q
 ```
 
-Phủ: đủ sáu segment gồm count 0; count/tỷ lệ; revenue aggregation và xử lý thiếu revenue; lọc/sắp xếp VIP; các lỗi thiếu/sai artifact và lineage; refresh nạp snapshot mới (đổi run id hoặc đổi artifact) không cần sửa source.
+Phủ: đủ sáu segment gồm count 0; count/tỷ lệ; revenue aggregation và xử lý thiếu revenue; lọc/sắp xếp VIP; phân trang VIP List (`paginate_vips()`: 0 dòng, dưới một trang, nhiều trang, trang cuối ít dòng, clamp trang vượt phạm vi, các page size hợp lệ, và bất biến giữ nguyên thứ tự đầu vào); các lỗi thiếu/sai artifact và lineage; refresh nạp snapshot mới (đổi run id hoặc đổi artifact) không cần sửa source.
 
 ## 8. Giới hạn
 

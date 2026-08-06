@@ -8,6 +8,7 @@ Streamlit lets them be unit-tested and keeps ``app.py`` focused on layout only.
 All user-facing text is Vietnamese, matching the dashboard UI.
 """
 
+import math
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -16,6 +17,12 @@ from customer_intelligence.dashboard.aggregations import (
     RevenueDistribution,
     SegmentDistribution,
 )
+
+# VIP List UI pagination is local display only: it slices an already-ordered list, never
+# touching scoring, segmentation or the business order of vip_list(). Options and default
+# per the S2-ANL-03 spec.
+VIP_PAGE_SIZE_OPTIONS: tuple[int, ...] = (10, 20, 50, 100)
+DEFAULT_VIP_PAGE_SIZE = 20
 
 # One consistent, readable palette shared by every chart. Each of the six segments gets a
 # distinct hue so any two are easy to tell apart on both charts -- in particular Potential
@@ -130,11 +137,12 @@ def revenue_table_rows(revenue: RevenueDistribution) -> list[dict]:
     ]
 
 
-def vip_table_rows(vips: list[dict]) -> list[dict]:
+def vip_table_rows(vips: list[dict], *, start_rank: int = 1) -> list[dict]:
     """Shape the VIP list for display: add a 1-based rank, keep the given order, no PII.
 
     The input order (customer_score desc, then customer_id asc) is preserved; rank simply
-    numbers that order. Only non-PII score fields are surfaced.
+    numbers that order. ``start_rank`` lets a paginated page keep the customer's rank within
+    the full list (e.g. page 2 with size 20 starts at 21). Only non-PII score fields shown.
     """
     return [
         {
@@ -146,5 +154,64 @@ def vip_table_rows(vips: list[dict]) -> list[dict]:
             "M": row.get("monetary_score"),
             "Rule": row.get("rule_id"),
         }
-        for rank, row in enumerate(vips, start=1)
+        for rank, row in enumerate(vips, start=start_rank)
     ]
+
+
+@dataclass(frozen=True)
+class VipPage:
+    """One page of the VIP list plus the labels/flags the UI needs to render pagination.
+
+    Pure slice of an already-ordered VIP list: the business order (customer_score desc, then
+    customer_id asc) from ``vip_list()`` is preserved -- pagination only windows it, never
+    reorders it. ``page`` is already clamped into ``[1, total_pages]``; ``start_index`` /
+    ``end_index`` are 1-based inclusive positions in the full list (both 0 when empty).
+    """
+
+    rows: list[dict]
+    total: int
+    page: int
+    total_pages: int
+    page_size: int
+    start_index: int
+    end_index: int
+    has_prev: bool
+    has_next: bool
+
+    @property
+    def range_label(self) -> str:
+        if self.total == 0:
+            return "Không có khách VIP nào để hiển thị."
+        return f"Hiển thị {self.start_index}–{self.end_index} / {self.total} khách VIP"
+
+    @property
+    def page_label(self) -> str:
+        return f"Trang {self.page} / {self.total_pages}"
+
+
+def paginate_vips(vips: list[dict], page: int, page_size: int) -> VipPage:
+    """Window an already-ordered VIP list to one page, clamping ``page`` into range.
+
+    ``vips`` must already carry the business order from ``vip_list()``; this only slices it,
+    so the order can never change. A non-positive or out-of-range ``page`` (e.g. a stale page
+    number after the VIP list shrank) is clamped to the nearest valid page, so the slice can
+    never index out of bounds. ``page_size`` must be a positive integer.
+    """
+    if page_size <= 0:
+        raise ValueError("page_size must be a positive integer.")
+    total = len(vips)
+    total_pages = max(1, math.ceil(total / page_size))
+    page = max(1, min(page, total_pages))
+    start = (page - 1) * page_size
+    end = min(start + page_size, total)
+    return VipPage(
+        rows=vips[start:end],
+        total=total,
+        page=page,
+        total_pages=total_pages,
+        page_size=page_size,
+        start_index=start + 1 if total else 0,
+        end_index=end,
+        has_prev=page > 1,
+        has_next=page < total_pages,
+    )
