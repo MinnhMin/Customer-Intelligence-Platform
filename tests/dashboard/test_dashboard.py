@@ -38,6 +38,7 @@ from customer_intelligence.dashboard.repository import (
     DashboardRepository,
     ScoreCorrupt,
     ScoreNotReady,
+    _parse_revenue,
 )
 from customer_intelligence.storage.snapshots import checksum_file
 
@@ -226,6 +227,36 @@ def test_invalid_source_revenue_is_treated_as_missing(tmp_path, invalid_revenue)
     assert revenue.missing_revenue_count == 2
 
 
+@pytest.mark.parametrize("invalid_decimal", [
+    Decimal("NaN"),
+    Decimal("Infinity"),
+    Decimal("-Infinity"),
+    Decimal("-1"),
+])
+def test_invalid_decimal_revenue_is_treated_as_missing(invalid_decimal):
+    # json.loads yields int/float, never Decimal, so this branch is only reached by a
+    # direct caller -- it must still match the string/float branch, which already rejects
+    # non-finite and negative values.
+    assert _parse_revenue(invalid_decimal) is None
+
+    # And such a value must land in missing_revenue_count rather than as revenue of 0.
+    revenue = revenue_distribution(
+        [_score_row(1, "VIP", "SEG_VIP", 5, 5, 5, 90), _score_row(5, "VIP", "SEG_VIP", 5, 5, 5, 95)],
+        {1: _parse_revenue(invalid_decimal), 5: _parse_revenue(Decimal("300.00"))},
+    )
+    by_segment = {row.segment: row for row in revenue.rows}
+    assert by_segment["VIP"].total_revenue == Decimal("300.00")
+    assert by_segment["VIP"].revenue_customer_count == 1
+    assert by_segment["VIP"].missing_revenue_count == 1
+    assert revenue.grand_total == Decimal("300.00")
+
+
+@pytest.mark.parametrize("valid_decimal", [Decimal("0"), Decimal("0.00"), Decimal("100.50")])
+def test_valid_decimal_revenue_is_preserved(valid_decimal):
+    # Zero is a real reported revenue, not missing: it must survive the finite/>=0 gate.
+    assert _parse_revenue(valid_decimal) == valid_decimal
+
+
 # --- VIP list -------------------------------------------------------------------------
 
 
@@ -393,6 +424,30 @@ def test_missing_or_invalid_source_run_id_raises_corrupt(tmp_path, bad_source):
     }
     report.update(bad_source)
     output_dir, report_dir = _build(tmp_path, report=report)
+    with pytest.raises(ScoreCorrupt):
+        _repo(output_dir, report_dir).load()
+
+
+# --- regression: mandatory dataset_path lineage ---------------------------------------
+
+
+@pytest.mark.parametrize("bad_dataset_path", [
+    {},                                                     # key absent entirely
+    {"dataset_path": None},                                 # explicit null
+    {"dataset_path": ""},                                   # empty string
+    {"dataset_path": "sprint2/other-run/customer_score_dataset.json"},  # wrong run
+])
+def test_missing_or_invalid_dataset_path_raises_corrupt(tmp_path, bad_dataset_path):
+    # The API rejects every one of these; the dashboard must not render a snapshot from a
+    # report whose lineage names no artifact (or a different run's artifact).
+    output_dir, report_dir = _build(tmp_path)
+    dataset_path = output_dir / "sprint2" / SCORE_RUN_ID / "customer_score_dataset.json"
+    # Otherwise faithful publish -- run_id, source_run_id, status and checksum all valid --
+    # so dataset_path is the only gate that can reject it.
+    report = _default_report(dataset_path)
+    del report["dataset_path"]
+    report.update(bad_dataset_path)
+    _write(report_dir / "sprint2" / SCORE_RUN_ID / "score_dataset_result.json", [report])
     with pytest.raises(ScoreCorrupt):
         _repo(output_dir, report_dir).load()
 
