@@ -30,6 +30,21 @@ def test_segmentation_rule_definition_covers_all_six_rule_ids():
     assert "APPROVED DRAFT" in text
 
 
+def test_rule_definition_matches_doc02_runtime_and_scenario_evidence():
+    text = RULES.read_text(encoding="utf-8")
+
+    for expected in (
+        "`S2-DOC-02`",
+        "UTC+07:00",
+        "### 1.2. Field sources",
+        "RFM sum {rfm_sum} (>=10)",
+        "RFM sum {rfm_sum} ([7..9])",
+        "Profile được tạo {profile_age_days} ngày ([0..30])",
+        "segmentation_scenario_validation.md",
+    ):
+        assert expected in text
+
+
 def test_draft_config_externalizes_thresholds_and_vip_secondary_flag():
     config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
     expected_rule_ids = {
