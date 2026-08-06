@@ -208,6 +208,21 @@ def test_revenue_missing_customer_not_assumed_zero():
     assert by_segment["VIP"].missing_revenue_count == 1
 
 
+@pytest.mark.parametrize("invalid_revenue", ["NaN", "Infinity", "-1.00"])
+def test_invalid_source_revenue_is_treated_as_missing(tmp_path, invalid_revenue):
+    feature_rows = [dict(row) for row in FEATURE_ROWS]
+    feature_rows[0]["total_revenue"] = invalid_revenue
+    output_dir, report_dir = _build(tmp_path, feature_rows=feature_rows)
+
+    snapshot = _repo(output_dir, report_dir).load()
+    revenue = revenue_distribution(snapshot.score_rows, snapshot.revenue_by_customer)
+
+    assert snapshot.revenue_source.available is True
+    assert snapshot.revenue_by_customer[1] is None
+    assert revenue.grand_total == Decimal("670.50")
+    assert revenue.missing_revenue_count == 2
+
+
 # --- VIP list -------------------------------------------------------------------------
 
 

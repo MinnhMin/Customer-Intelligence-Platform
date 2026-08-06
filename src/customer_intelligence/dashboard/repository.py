@@ -71,9 +71,10 @@ def _parse_revenue(value) -> Decimal | None:
         if not text:
             return None
         try:
-            return Decimal(text)
+            parsed = Decimal(text)
         except (InvalidOperation, ValueError):
             return None
+        return parsed if parsed.is_finite() and parsed >= 0 else None
     return None
 
 
