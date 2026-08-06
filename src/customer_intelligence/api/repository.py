@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from customer_intelligence.customer360.scoring import FORMULA_VERSION
+from customer_intelligence.customer360.segmentation import RULE_VERSION
 from customer_intelligence.quality.prevalidation import run_prevalidation
 from customer_intelligence.datasets.score_dataset import _ACTIVE_COMPONENTS, _ALLOWED_SEGMENTS
 from customer_intelligence.storage.snapshots import checksum_file
@@ -179,6 +181,10 @@ def _validate_score_rows(records: list[dict], *, run_id: str) -> tuple[str | Non
         for field_name in ("rule_id", "rule_version", "formula_version", "score_basis"):
             if not _is_nonempty_str(row.get(field_name)):
                 raise ValueError(f"customer_id {customer_id}: {field_name} must be a non-empty string.")
+        if row["rule_version"] != RULE_VERSION:
+            raise ValueError(f"customer_id {customer_id}: rule_version must be '{RULE_VERSION}'.")
+        if row["formula_version"] != FORMULA_VERSION:
+            raise ValueError(f"customer_id {customer_id}: formula_version must be '{FORMULA_VERSION}'.")
 
         if row.get("score_basis") != "RFM_ONLY":
             raise ValueError(f"customer_id {customer_id}: score_basis must be 'RFM_ONLY'.")

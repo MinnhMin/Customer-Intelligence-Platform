@@ -93,7 +93,7 @@ def _validate_lineage(report: dict, *, run_id: str) -> str:
     if report.get("status") != "COMPLETE":
         raise ScoreCorrupt("Score report status is not COMPLETE.")
     dataset_path = report.get("dataset_path")
-    if dataset_path is not None and dataset_path != f"sprint2/{run_id}/customer_score_dataset.json":
+    if dataset_path != f"sprint2/{run_id}/customer_score_dataset.json":
         raise ScoreCorrupt("Score report dataset_path does not match the configured run.")
     source_run_id = report.get("source_run_id")
     if not isinstance(source_run_id, str) or not source_run_id.strip():

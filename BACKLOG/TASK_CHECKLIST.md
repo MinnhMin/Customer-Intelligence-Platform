@@ -61,23 +61,23 @@ Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRE
 
 ### Scoring Pipeline và Data Validation
 
-- [ ] `S2-DATA-01` Thực hiện pre-validation dữ liệu — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1; `S2-C360-01`
-- [ ] `S2-DATA-02` Xây dựng scoring pipeline RFM-only tái lập — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S2-DATA-01`, `S2-DOC-03`
-- [ ] `S2-DATA-03` Sinh và kiểm tra Customer Score Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S2-C360-03`, `S2-DATA-02`
+- [x] `S2-DATA-01` Thực hiện pre-validation dữ liệu — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1; `S2-C360-01` — **Trạng thái:** `DONE`
+- [x] `S2-DATA-02` Xây dựng scoring pipeline RFM-only tái lập — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S2-DATA-01`, `S2-DOC-03` — **Trạng thái:** `DONE`
+- [x] `S2-DATA-03` Sinh và kiểm tra Customer Score Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S2-C360-03`, `S2-DATA-02` — **Trạng thái:** `DONE`
 - [ ] `S2-DATA-04` Phát hành Validation Report Sprint 2 — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S2-DATA-01`, `S2-DATA-03`, `S2-ANL-04`
 
 ### Insight API, Analytics và Dashboard
 
 - [x] `S2-ANL-01` Đặc tả Customer Insight API — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** Customer Profile; `S2-C360-01`, `S2-DOC-03` — **Trạng thái:** `DONE`, approved draft: [Customer Insight API Specification](../docs/sprint2/minh/customer_insight_api_spec.md)
 - [x] `S2-ANL-02` Triển khai Customer Insight API — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S2-ANL-01`, `S2-DATA-03` — **Trạng thái:** `DONE`
-- [ ] `S2-ANL-03` Xây Dashboard đơn giản — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S2-DATA-03`
-- [ ] `S2-ANL-04` Đối soát API, Dashboard và dataset — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S2-ANL-02`, `S2-ANL-03`
+- [x] `S2-ANL-03` Xây Dashboard đơn giản — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S2-DATA-03` — **Trạng thái:** `DONE`
+- [x] `S2-ANL-04` Đối soát API, Dashboard và dataset — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S2-ANL-02`, `S2-ANL-03` — **Trạng thái:** `DONE`
 
 ### Tích hợp và tài liệu
 
 - [ ] `S2-INT-01` Tích hợp luồng Segment/Score đến API/Dashboard — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-04`, `S2-DATA-04`, `S2-ANL-04`, `S2-DOC-01`, `S2-DOC-02`, `S2-DOC-03`
 - [ ] `S2-DOC-01` Viết API Usage và Dashboard Guide — **Owner:** Nguyễn Tuấn Minh — **Priority:** P1 — **Phụ thuộc:** `S2-ANL-01`, `S2-ANL-02`, `S2-ANL-03`
-- [ ] `S2-DOC-02` Viết Rule Definition segmentation — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-02`, `S2-C360-04`
+- [x] `S2-DOC-02` Viết Rule Definition segmentation — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-02`, `S2-C360-04` — **Trạng thái:** `DONE`
 - [x] `S2-DOC-03` Viết Score Formula RFM-only và ghi nhận Engagement deferred — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** Business Metrics của Sprint 1, `S2-C360-01` — **Trạng thái:** `DONE`, approved draft: [Score Formula](../docs/sprint2/minh/score_formula.md)
 
 ### Bonus Challenge đã hoãn
