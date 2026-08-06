@@ -205,6 +205,41 @@ class _FilteredRepository:
         return replace(snapshot, score_rows=kept)
 
 
+class _TamperedRevenueRepository:
+    """Wraps a repository with a wrong Dashboard revenue map."""
+
+    def __init__(self, inner: DashboardRepository, customer_id: int):
+        self._inner = inner
+        self._customer_id = customer_id
+
+    def load(self):
+        snapshot = self._inner.load()
+        revenue_by_customer = dict(snapshot.revenue_by_customer)
+        revenue_by_customer[self._customer_id] = Decimal("999999.99")
+        return replace(snapshot, revenue_by_customer=revenue_by_customer)
+
+
+class _TamperedRevenueSource:
+    """Wraps a source probe with an invalid revenue value for one customer."""
+
+    def __init__(self, inner: FileSourceProbe, customer_id: int, revenue):
+        self._inner = inner
+        self._customer_id = customer_id
+        self._revenue = revenue
+
+    def profile_row(self, customer_id: int) -> dict | None:
+        return self._inner.profile_row(customer_id)
+
+    def feature_row(self, customer_id: int) -> dict | None:
+        row = self._inner.feature_row(customer_id)
+        if customer_id != self._customer_id or row is None:
+            return row
+        return {**row, "total_revenue": self._revenue}
+
+    def feature_available(self, customer_id: int) -> bool:
+        return self._inner.feature_available(customer_id)
+
+
 # --- shared fixture: build once, reuse across the module ------------------------------
 
 
@@ -467,6 +502,30 @@ def test_revenue_distribution_matches_source(fixture, report):
     )
     assert check.actual["grand_total"] == expected_grand
     assert isinstance(check.actual["grand_total"], Decimal)
+
+
+def test_revenue_reconciliation_detects_wrong_dashboard_revenue_map(
+    fixture, repository, api, source
+):
+    customer_id = fixture.customer_ids_by_segment["VIP"][0]
+    report = reconcile(_TamperedRevenueRepository(repository, customer_id), api, source)
+
+    check = _check(report, "revenue_distribution_vs_source")
+    assert not check.passed
+    assert any(diff.field == "revenue[VIP]" for diff in check.differences)
+
+
+@pytest.mark.parametrize("invalid_revenue", [None, "NaN", "Infinity", "-1.00"])
+def test_revenue_reconciliation_rejects_invalid_source_revenue(
+    fixture, repository, api, source, invalid_revenue
+):
+    customer_id = fixture.customer_ids_by_segment["VIP"][0]
+    tampered_source = _TamperedRevenueSource(source, customer_id, invalid_revenue)
+    report = reconcile(repository, api, tampered_source)
+
+    check = _check(report, "revenue_distribution_vs_source")
+    assert not check.passed
+    assert any(diff.customer_id == customer_id for diff in check.differences)
 
 
 # --- 6. VIP list holds exactly and only VIP customers, ordered, PII-free --------------
@@ -927,6 +986,37 @@ def test_runner_reports_error_on_corrupt_source_artifact(tmp_path, capsys):
     assert "ERROR:" in capsys.readouterr().err
 
     # Reconciliation never ran, so no evidence report was written.
+    report_path = (
+        workspace
+        / "reports"
+        / "sprint2"
+        / manifest["score_dataset_run_id"]
+        / "reconciliation_report.json"
+    )
+    assert not report_path.exists()
+
+
+@pytest.mark.parametrize("malformation", ["wrong_shape", "duplicate_customer_id"])
+def test_runner_rejects_malformed_source_artifact(tmp_path, capsys, malformation):
+    workspace = tmp_path / f"malformed_{malformation}"
+    manifest = generate_fixture(workspace)
+    feature_path = (
+        workspace
+        / "output"
+        / manifest["source_run_id"]
+        / "customer_feature_dataset.json"
+    )
+    if malformation == "wrong_shape":
+        feature_path.write_text(json.dumps({"rows": []}), encoding="utf-8")
+    else:
+        rows = json.loads(feature_path.read_text(encoding="utf-8"))
+        rows.append(dict(rows[0]))
+        feature_path.write_text(json.dumps(rows), encoding="utf-8")
+
+    exit_code = runner_main(["--workspace-dir", str(workspace)])
+    assert exit_code == 2
+    assert "ERROR:" in capsys.readouterr().err
+
     report_path = (
         workspace
         / "reports"

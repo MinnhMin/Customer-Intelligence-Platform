@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -187,10 +187,6 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
-def _revenue_for(snapshot: DashboardSnapshot, customer_id: int) -> Decimal | None:
-    return snapshot.revenue_by_customer.get(customer_id)
-
-
 def _representatives(score_rows: list[dict]) -> dict[str, int]:
     """Lowest customer_id present for each segment that has any customer."""
     reps: dict[str, int] = {}
@@ -240,26 +236,48 @@ def _check_segment_distribution(
     )
 
 
+def _source_revenue(value) -> Decimal | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        revenue = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return revenue if revenue.is_finite() and revenue >= 0 else None
+
+
 def _check_revenue_distribution(
-    snapshot: DashboardSnapshot, aggregations: dict
+    snapshot: DashboardSnapshot, aggregations: dict, source: SourceProbe
 ) -> CheckResult:
     """Dashboard Revenue by Segment == Sprint 1 total_revenue summed per segment (Decimal)."""
-    expected_totals: dict[str, Decimal] = {
-        segment: Decimal(0) for segment in OFFICIAL_SEGMENTS
-    }
+    expected_totals: dict[str, Decimal] = {segment: Decimal(0) for segment in OFFICIAL_SEGMENTS}
+    source_missing = 0
+    differences: list[Difference] = []
     for row in snapshot.score_rows:
         segment = row["segment"]
         if segment not in expected_totals:
             continue
-        revenue = _revenue_for(snapshot, row["customer_id"])
+        customer_id = row["customer_id"]
+        feature_row = source.feature_row(customer_id) or {}
+        raw_revenue = feature_row.get("total_revenue")
+        revenue = _source_revenue(raw_revenue)
         if revenue is not None:
             expected_totals[segment] += revenue
+        else:
+            source_missing += 1
+            differences.append(
+                Difference(
+                    "revenue.source_value",
+                    "finite non-negative Decimal",
+                    raw_revenue,
+                    customer_id,
+                )
+            )
     expected_grand = sum(expected_totals.values(), Decimal(0))
 
     revenue = aggregations["revenue_distribution"]
     actual_totals = {row.segment: row.total_revenue for row in revenue.rows}
 
-    differences: list[Difference] = []
     for segment in OFFICIAL_SEGMENTS:
         if actual_totals.get(segment) != expected_totals[segment]:
             differences.append(
@@ -273,12 +291,24 @@ def _check_revenue_distribution(
         differences.append(
             Difference("grand_total", expected_grand, revenue.grand_total)
         )
+    if revenue.missing_revenue_count != source_missing:
+        differences.append(
+            Difference(
+                "missing_revenue_count",
+                source_missing,
+                revenue.missing_revenue_count,
+            )
+        )
 
     return CheckResult(
         name="revenue_distribution_vs_source",
         passed=not differences,
         expected={"per_segment": expected_totals, "grand_total": expected_grand},
-        actual={"per_segment": actual_totals, "grand_total": revenue.grand_total},
+        actual={
+            "per_segment": actual_totals,
+            "grand_total": revenue.grand_total,
+            "missing_revenue_count": revenue.missing_revenue_count,
+        },
         differences=differences,
     )
 
@@ -701,7 +731,7 @@ def reconcile(
 
     checks = [
         _check_segment_distribution(snapshot, aggregations),
-        _check_revenue_distribution(snapshot, aggregations),
+        _check_revenue_distribution(snapshot, aggregations, source),
         _check_vip_list(snapshot, aggregations),
         _check_api_vs_dataset(snapshot, api, source),
         _check_segments_catalog(api, source, snapshot),

@@ -83,7 +83,7 @@ def _load_manifest(workspace_dir: Path) -> dict:
         )
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+    except (OSError, TypeError, ValueError) as exc:
         raise RunnerError(f"{manifest_path} is unreadable: {exc}") from exc
     problems = _fixture_manifest_problems(manifest)
     if problems:
