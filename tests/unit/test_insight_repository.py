@@ -9,6 +9,7 @@ from customer_intelligence.api.repository import (
     SnapshotRepository,
     SourceUnavailable,
 )
+from customer_intelligence.storage.snapshots import checksum_file
 
 
 def _repo(snapshot_dirs, sids, *, source_run_id=..., score_run_id=...) -> SnapshotRepository:
@@ -104,6 +105,29 @@ def test_corrupt_score_dataset_raises(snapshot_dirs, sids):
         _repo(snapshot_dirs, sids).get_score_snapshot()
 
 
+def test_score_dataset_checksum_mismatch_raises(snapshot_dirs, sids):
+    output_dir, _ = snapshot_dirs
+    dataset = output_dir / "sprint2" / sids.final_run_id / "customer_score_dataset.json"
+    records = json.loads(dataset.read_text(encoding="utf-8"))
+    records[0]["customer_score"] = 42
+    dataset.write_text(json.dumps(records), encoding="utf-8")
+
+    with pytest.raises(ScoreCorrupt):
+        _repo(snapshot_dirs, sids).get_score_snapshot()
+
+
+def test_invalid_score_dataset_value_raises(snapshot_dirs, sids):
+    output_dir, _ = snapshot_dirs
+    dataset = output_dir / "sprint2" / sids.final_run_id / "customer_score_dataset.json"
+    records = json.loads(dataset.read_text(encoding="utf-8"))
+    records[0]["customer_score"] = "83"
+    dataset.write_text(json.dumps(records), encoding="utf-8")
+    _rewrite_report(snapshot_dirs, sids, dataset_checksum=checksum_file(dataset))
+
+    with pytest.raises(ScoreCorrupt):
+        _repo(snapshot_dirs, sids).get_score_snapshot()
+
+
 def test_duplicate_score_customer_id_raises(snapshot_dirs, sids):
     output_dir, _ = snapshot_dirs
     dataset = output_dir / "sprint2" / sids.final_run_id / "customer_score_dataset.json"
@@ -124,6 +148,7 @@ def test_score_reloads_when_dataset_changes(snapshot_dirs, sids):
     records = json.loads(dataset.read_text(encoding="utf-8"))
     records[0]["customer_score"] = 42
     dataset.write_text(json.dumps(records), encoding="utf-8")
+    _rewrite_report(snapshot_dirs, sids, dataset_checksum=checksum_file(dataset))
     os.utime(dataset, (10_000_000, 10_000_000))
 
     reloaded = repo.get_score_snapshot()

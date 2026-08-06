@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from customer_intelligence.dashboard.aggregations import (
-    OFFICIAL_SEGMENTS,
     RevenueDistribution,
     SegmentDistribution,
 )

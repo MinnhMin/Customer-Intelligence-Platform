@@ -516,7 +516,7 @@ khi chưa truy xuất được (theo §2.6):
 - Danh mục **chỉ** gồm sáu segment; không thêm `Unknown`/`Unclassified`.
 - **Không** nhúng threshold/rule condition trong danh mục này; threshold nằm ở Rule
   Definition (`S2-C360-02`, approved draft `s2-segmentation-draft-v1`), còn logic
-  runtime chờ `S2-C360-03`.
+  runtime đã được triển khai và kiểm thử trong `S2-C360-03`.
 
 ---
 
@@ -533,10 +533,11 @@ khi chưa truy xuất được (theo §2.6):
 
 ## 8. Known limitations / dependencies
 
-- **`S2-ANL-02` (triển khai API) dùng output của `S2-DATA-03`:** hai endpoint
-  `/segment` và `/score` chỉ đọc Customer Score Dataset cuối cùng; API implementation
-  vẫn là task kế tiếp. `/profile` đọc identity từ Customer Profile và features từ
-  Customer Feature Dataset cùng snapshot; **chưa** có dữ liệu production để phục vụ.
+- **`S2-ANL-02` dùng output của `S2-DATA-03`:** hai endpoint `/segment` và `/score`
+  chỉ đọc Customer Score Dataset cuối cùng; API implementation đã được triển khai và
+  kiểm thử. `/profile` đọc identity từ Customer Profile và features từ Customer Feature
+  Dataset cùng snapshot. Bằng chứng hiện tại dùng artifact đã publish trong workspace;
+  production deployment và production data availability vẫn nằm ngoài phạm vi tài liệu này.
 - **Score scope là RFM-only:** `engagement_score` luôn `null` cho tới khi có
   behavioral input + formula version mới (`S2-DOC-03` §4). Contract giữ field
   `engagement_score` để không phải đổi schema khi Engagement được bật sau này.
@@ -551,7 +552,8 @@ khi chưa truy xuất được (theo §2.6):
 - **Versioning path:** Sprint 2 dùng path không versioned. Việc hợp nhất vào
   `/v1/...` (cùng `team-c-api-contract/openapi.yaml`) là việc của Sprint 3, không
   thực hiện ở đây.
-- **AuthN/AuthZ, rate limit, pagination:** ngoài phạm vi Sprint 2.
+- **AuthN/AuthZ, rate limit, API pagination:** ngoài phạm vi Sprint 2. Dashboard có
+  pagination cục bộ cho VIP List, nhưng API không cung cấp pagination.
 - **Đối soát:** tính nhất quán số liệu API ↔ dataset ↔ Dashboard được kiểm ở
   `S2-ANL-04`, không thuộc contract này.
 
@@ -590,7 +592,8 @@ Acceptance criteria (`BACKLOG/SPRINT_2_SEGMENTATION_INSIGHT.md`, `S2-ANL-01`):
 - [x] Quy tắc PII/nhạy cảm: không lộ email/phone/birthday (§2.7, §3).
 - [x] Metadata snapshot `as_of_date`, `data_version`, và `run_id` khi lấy từ Customer Score Dataset (§2.6).
 - [x] Mapping endpoint → nguồn dữ liệu → task cung cấp (§7).
-- [x] Known limitations/dependencies: `S2-ANL-02` chờ `S2-DATA-03` (§8).
+- [x] Known limitations/dependencies: `S2-ANL-02` dùng output `S2-DATA-03`; production
+  deployment/data availability vẫn là giới hạn đã nêu (§8).
 - [x] Lead/Reviewer đã duyệt các quyết định contract; implementation vẫn thuộc `S2-ANL-02`.
 
 ---

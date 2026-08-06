@@ -15,9 +15,12 @@ changes, so one request always sees a consistent snapshot.
 
 import json
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from customer_intelligence.quality.prevalidation import run_prevalidation
+from customer_intelligence.datasets.score_dataset import _ACTIVE_COMPONENTS, _ALLOWED_SEGMENTS
+from customer_intelligence.storage.snapshots import checksum_file
 
 _PREVALIDATION_RUN_ID = "insight-api-feature-availability"
 
@@ -100,6 +103,106 @@ def _read_score_report(path: Path) -> dict:
     return records[0]
 
 
+def _is_nonempty_str(value) -> bool:
+    return isinstance(value, str) and value.strip() != ""
+
+
+def _is_bounded_int(value, low: int, high: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+
+def _is_positive_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
+def _is_iso_date(value) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _validate_score_checksum(dataset_path: Path, report: dict, *, run_id: str) -> None:
+    expected_checksum = report.get("dataset_checksum")
+    if not _is_nonempty_str(expected_checksum):
+        raise ValueError(f"Score report for run '{run_id}' has no dataset_checksum.")
+    if checksum_file(dataset_path) != expected_checksum:
+        raise ValueError(
+            f"Customer Score Dataset run '{run_id}' checksum does not match its report; "
+            "the file was modified or is from a different run."
+        )
+
+
+def _validate_score_rows(records: list[dict], *, run_id: str) -> tuple[str | None, str | None]:
+    """Validate the published Score Dataset before API or Dashboard reads it."""
+    if not isinstance(records, list):
+        raise ValueError("Customer Score Dataset must be a JSON array.")
+
+    seen_ids: set[int] = set()
+    as_of_dates: set[str] = set()
+    data_versions: set[str] = set()
+
+    for row in records:
+        if not isinstance(row, dict):
+            raise ValueError("Customer Score Dataset contains a record that is not a JSON object.")
+
+        customer_id = row.get("customer_id")
+        if not _is_positive_int(customer_id):
+            raise ValueError(
+                "Customer Score Dataset contains a record whose customer_id is not a positive integer."
+            )
+        if customer_id in seen_ids:
+            raise ValueError(f"Customer Score Dataset contains duplicate customer_id {customer_id}.")
+        seen_ids.add(customer_id)
+
+        row_run_id = row.get("run_id")
+        if not _is_nonempty_str(row_run_id):
+            raise ValueError(f"customer_id {customer_id}: run_id must be a non-empty string.")
+        if row_run_id != run_id:
+            raise ValueError(
+                f"customer_id {customer_id}: run_id '{row_run_id}' does not match "
+                f"SCORE_DATASET_RUN_ID '{run_id}'."
+            )
+
+        if row.get("segment") not in _ALLOWED_SEGMENTS:
+            raise ValueError(f"customer_id {customer_id}: segment must be one of the six official values.")
+
+        for field_name in ("recency_score", "frequency_score", "monetary_score"):
+            if not _is_bounded_int(row.get(field_name), 1, 5):
+                raise ValueError(f"customer_id {customer_id}: {field_name} must be an integer in 1..5.")
+        if not _is_bounded_int(row.get("customer_score"), 0, 100):
+            raise ValueError(f"customer_id {customer_id}: customer_score must be an integer in 0..100.")
+
+        for field_name in ("rule_id", "rule_version", "formula_version", "score_basis"):
+            if not _is_nonempty_str(row.get(field_name)):
+                raise ValueError(f"customer_id {customer_id}: {field_name} must be a non-empty string.")
+
+        if row.get("score_basis") != "RFM_ONLY":
+            raise ValueError(f"customer_id {customer_id}: score_basis must be 'RFM_ONLY'.")
+        if row.get("engagement_score") is not None:
+            raise ValueError(f"customer_id {customer_id}: engagement_score must be null in RFM-only scope.")
+        if row.get("active_components") != _ACTIVE_COMPONENTS:
+            raise ValueError(f"customer_id {customer_id}: active_components must be ['R', 'F', 'M'].")
+
+        as_of_date = row.get("as_of_date")
+        if not _is_iso_date(as_of_date):
+            raise ValueError(f"customer_id {customer_id}: as_of_date is missing or not a valid ISO date.")
+        if not _is_nonempty_str(row.get("data_version")):
+            raise ValueError(f"customer_id {customer_id}: data_version is missing or empty.")
+        as_of_dates.add(as_of_date)
+        data_versions.add(row["data_version"])
+
+    if len(as_of_dates) > 1:
+        raise ValueError("Customer Score Dataset rows do not share a single as_of_date.")
+    if len(data_versions) > 1:
+        raise ValueError("Customer Score Dataset rows do not share a single data_version.")
+
+    return (as_of_dates.pop() if as_of_dates else None, data_versions.pop() if data_versions else None)
+
+
 def _validate_score_lineage(report: dict, *, run_id: str, source_run_id: str | None) -> None:
     """Reject serving segment/score from a run whose report shows a different source
     snapshot than the configured SOURCE_RUN_ID (misconfigured lineage)."""
@@ -110,7 +213,7 @@ def _validate_score_lineage(report: dict, *, run_id: str, source_run_id: str | N
     if report.get("source_run_id") != source_run_id:
         raise ValueError("Score report source_run_id does not match SOURCE_RUN_ID.")
     dataset_path = report.get("dataset_path")
-    if dataset_path is not None and dataset_path != f"sprint2/{run_id}/customer_score_dataset.json":
+    if dataset_path != f"sprint2/{run_id}/customer_score_dataset.json":
         raise ValueError("Score report dataset_path does not match the configured run.")
 
 
@@ -212,6 +315,8 @@ class SnapshotRepository:
             report = _read_score_report(report_path)
             _validate_score_lineage(report, run_id=self._score_run_id, source_run_id=self._source_run_id)
             score_records = _read_json_list(dataset_path)
+            _validate_score_checksum(dataset_path, report, run_id=self._score_run_id)
+            _validate_score_rows(score_records, run_id=self._score_run_id)
             score_rows = _index_by_customer_id(score_records, dataset_name="Customer Score Dataset")
         except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
             raise ScoreCorrupt(f"Customer Score Dataset run '{self._score_run_id}' is unreadable: {exc}") from exc

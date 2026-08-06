@@ -17,7 +17,7 @@ contract instead of duplicating it.
 """
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -27,9 +27,9 @@ from customer_intelligence.api.repository import (
     _index_by_customer_id,
     _read_json_list,
     _read_score_report,
+    _validate_score_checksum,
+    _validate_score_rows,
 )
-from customer_intelligence.datasets.score_dataset import _ACTIVE_COMPONENTS, _ALLOWED_SEGMENTS
-from customer_intelligence.storage.snapshots import checksum_file
 
 # Re-exported so callers (app, tests) can catch the shared error types without also
 # importing from api.repository.
@@ -101,106 +101,6 @@ def _validate_lineage(report: dict, *, run_id: str) -> str:
     return source_run_id.strip()
 
 
-def _is_nonempty_str(value) -> bool:
-    return isinstance(value, str) and value.strip() != ""
-
-
-def _is_bounded_int(value, low: int, high: int) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
-
-
-def _is_positive_int(value) -> bool:
-    # Strict: a string like "1" is rejected. The published dataset must carry a real int
-    # customer_id, otherwise revenue lookup (int keys) and VIP sorting silently misbehave.
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
-
-
-def _is_iso_date(value) -> bool:
-    if not isinstance(value, str):
-        return False
-    try:
-        date.fromisoformat(value)
-    except ValueError:
-        return False
-    return True
-
-
-def _validate_score_rows(records: list[dict], *, run_id: str) -> tuple[str | None, str | None]:
-    """Validate the published Customer Score Dataset schema before it is rendered.
-
-    This does not recompute scoring or segmentation; it only asserts that the published
-    artifact matches the S2-DATA-03 contract (ranges, RFM-only scope, allowed segments,
-    consistent snapshot metadata) and that every row belongs to ``run_id`` so a dashboard
-    never renders a malformed or wrong-run dataset with only a warning. Returns the single
-    (as_of_date, data_version) the dataset represents (both None for an empty dataset).
-    Raises ScoreCorrupt on any violation.
-    """
-    if not isinstance(records, list):
-        raise ScoreCorrupt("Customer Score Dataset must be a JSON array.")
-
-    seen_ids: set[int] = set()
-    as_of_dates: set[str] = set()
-    data_versions: set[str] = set()
-
-    for row in records:
-        if not isinstance(row, dict):
-            raise ScoreCorrupt("Customer Score Dataset contains a record that is not a JSON object.")
-
-        customer_id = row.get("customer_id")
-        if not _is_positive_int(customer_id):
-            raise ScoreCorrupt(
-                "Customer Score Dataset contains a record whose customer_id is not a positive integer "
-                "(a string like '1' is rejected)."
-            )
-        if customer_id in seen_ids:
-            raise ScoreCorrupt(f"Customer Score Dataset contains duplicate customer_id {customer_id}.")
-        seen_ids.add(customer_id)
-
-        row_run_id = row.get("run_id")
-        if not _is_nonempty_str(row_run_id):
-            raise ScoreCorrupt(f"customer_id {customer_id}: run_id must be a non-empty string.")
-        if row_run_id != run_id:
-            raise ScoreCorrupt(
-                f"customer_id {customer_id}: run_id '{row_run_id}' does not match SCORE_DATASET_RUN_ID '{run_id}'."
-            )
-
-        if row.get("segment") not in _ALLOWED_SEGMENTS:
-            raise ScoreCorrupt(f"customer_id {customer_id}: segment must be one of the six official values.")
-
-        for field_name in ("recency_score", "frequency_score", "monetary_score"):
-            if not _is_bounded_int(row.get(field_name), 1, 5):
-                raise ScoreCorrupt(f"customer_id {customer_id}: {field_name} must be an integer in 1..5.")
-        if not _is_bounded_int(row.get("customer_score"), 0, 100):
-            raise ScoreCorrupt(f"customer_id {customer_id}: customer_score must be an integer in 0..100.")
-
-        for field_name in ("rule_id", "rule_version", "formula_version", "score_basis"):
-            if not _is_nonempty_str(row.get(field_name)):
-                raise ScoreCorrupt(f"customer_id {customer_id}: {field_name} must be a non-empty string.")
-
-        # Current published scope is RFM-only (S2-DATA-03 / score_formula.md).
-        if row.get("score_basis") != "RFM_ONLY":
-            raise ScoreCorrupt(f"customer_id {customer_id}: score_basis must be 'RFM_ONLY' in the current scope.")
-        if row.get("engagement_score") is not None:
-            raise ScoreCorrupt(f"customer_id {customer_id}: engagement_score must be null in RFM-only scope.")
-        if row.get("active_components") != _ACTIVE_COMPONENTS:
-            raise ScoreCorrupt(f"customer_id {customer_id}: active_components must be ['R', 'F', 'M'].")
-
-        as_of_date = row.get("as_of_date")
-        if not _is_iso_date(as_of_date):
-            raise ScoreCorrupt(f"customer_id {customer_id}: as_of_date is missing or not a valid ISO date.")
-        if not _is_nonempty_str(row.get("data_version")):
-            raise ScoreCorrupt(f"customer_id {customer_id}: data_version is missing or empty.")
-        as_of_dates.add(as_of_date)
-        data_versions.add(row.get("data_version"))
-
-    if len(as_of_dates) > 1:
-        raise ScoreCorrupt("Customer Score Dataset rows do not share a single as_of_date.")
-    if len(data_versions) > 1:
-        raise ScoreCorrupt("Customer Score Dataset rows do not share a single data_version.")
-
-    return (as_of_dates.pop() if as_of_dates else None, data_versions.pop() if data_versions else None)
-
-
 class DashboardRepository:
     """Loads a consistent dashboard snapshot from published artifacts on disk.
 
@@ -241,18 +141,17 @@ class DashboardRepository:
         # Identity check: the dataset on disk must be exactly the artifact this run's report
         # published. A schema-valid but stale/replaced/copied-from-another-run file is
         # rejected here, using the same sha256 file checksum the pipeline wrote.
-        expected_checksum = report.get("dataset_checksum")
-        if not _is_nonempty_str(expected_checksum):
-            raise ScoreCorrupt(f"Score report for run '{self._score_run_id}' has no dataset_checksum.")
-        if checksum_file(dataset_path) != expected_checksum:
-            raise ScoreCorrupt(
-                f"Customer Score Dataset run '{self._score_run_id}' checksum does not match its report; "
-                "the file was modified or is from a different run."
-            )
+        try:
+            _validate_score_checksum(dataset_path, report, run_id=self._score_run_id)
+        except (OSError, ValueError, TypeError) as exc:
+            raise ScoreCorrupt(str(exc)) from exc
 
         # Full schema validation on the published rows: a malformed dataset must raise,
         # never render with only a warning. Every row must also belong to this run.
-        as_of_date, data_version = _validate_score_rows(score_records, run_id=self._score_run_id)
+        try:
+            as_of_date, data_version = _validate_score_rows(score_records, run_id=self._score_run_id)
+        except (ValueError, TypeError) as exc:
+            raise ScoreCorrupt(str(exc)) from exc
 
         revenue_by_customer, revenue_source = self._load_revenue(source_run_id)
 

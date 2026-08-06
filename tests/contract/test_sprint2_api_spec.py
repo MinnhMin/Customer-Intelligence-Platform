@@ -31,3 +31,7 @@ def test_customer_insight_api_spec_covers_four_endpoints_and_snapshot_metadata()
     assert "run_id" in text
     assert "as_of_date" in text
     assert "data_version" in text
+
+    segment_section = text[text.index("## 4. `GET /customer/{id}/segment`"):text.index("## 5. `GET /customer/{id}/score`")]
+    assert "| `customer_score` | integer `0..100` | Không |" in segment_section
+    assert "cùng row Customer Score Dataset mà `/score` đọc" in segment_section

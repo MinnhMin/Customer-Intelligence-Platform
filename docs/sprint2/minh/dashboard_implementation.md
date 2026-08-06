@@ -109,5 +109,7 @@ Phủ: đủ sáu segment gồm count 0; count/tỷ lệ; revenue aggregation v�
 ## 8. Giới hạn
 
 - Dashboard chỉ đọc artifact có sẵn trên đĩa; không tự sinh artifact.
-- Đối soát chính thức KPI/Revenue/VIP giữa dataset, API và Dashboard là phạm vi `S2-ANL-04`, chưa triển khai ở đây.
+- Đối soát chính thức KPI/Revenue/VIP giữa dataset, API và Dashboard thuộc `S2-ANL-04`
+  và đã được triển khai tại [reconciliation_implementation.md](reconciliation_implementation.md);
+  Dashboard chỉ cung cấp snapshot và các aggregation mà reconciliation dùng lại.
 - Đơn vị revenue theo định nghĩa Sprint 1 (total_revenue); Dashboard hiển thị giá trị số, không quy đổi tiền tệ.

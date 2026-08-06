@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from customer_intelligence.api.app import create_app
 from customer_intelligence.config import Settings
+from customer_intelligence.storage.snapshots import checksum_file
 
 _SEGMENTS = {"VIP", "High Value", "Potential", "New Customer", "Inactive", "Churn Risk"}
 
@@ -243,6 +244,24 @@ def test_corrupt_score_dataset_returns_500(ready_settings, sids):
     response = client.get(f"/customer/{sids.scored}/score")
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL_ERROR"
+
+
+def test_invalid_score_dataset_value_returns_500(ready_settings, sids):
+    dataset = ready_settings.output_dir / "sprint2" / sids.final_run_id / "customer_score_dataset.json"
+    records = json.loads(dataset.read_text(encoding="utf-8"))
+    records[0]["customer_score"] = "83"
+    dataset.write_text(json.dumps(records), encoding="utf-8")
+
+    report_path = ready_settings.report_dir / "sprint2" / sids.final_run_id / "score_dataset_result.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))[0]
+    report["dataset_checksum"] = checksum_file(dataset)
+    report_path.write_text(json.dumps([report]), encoding="utf-8")
+
+    client = TestClient(create_app(ready_settings))
+    for endpoint in ("segment", "score"):
+        response = client.get(f"/customer/{sids.scored}/{endpoint}")
+        assert response.status_code == 500, endpoint
+        assert response.json()["error"]["code"] == "INTERNAL_ERROR"
 
 
 def test_health_ok(client):

@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from customer_intelligence.config import Settings
+from customer_intelligence.storage.snapshots import checksum_file
 
 SOURCE_RUN_ID = "source-run-test"
 FINAL_RUN_ID = "score-run-test"
@@ -113,7 +114,8 @@ def _build_snapshot(output_dir: Path, report_dir: Path) -> None:
         # No feature row for QUARANTINED_CUSTOMER: it never passed pre-validation.
     ])
 
-    _write(output_dir / "sprint2" / FINAL_RUN_ID / "customer_score_dataset.json", [
+    dataset_path = output_dir / "sprint2" / FINAL_RUN_ID / "customer_score_dataset.json"
+    _write(dataset_path, [
         _score_row(SCORED_CUSTOMER, "VIP", "SEG_VIP", 5, 4, 4, 83),
         _score_row(SCORED_ZERO_CUSTOMER, "Potential", "SEG_POTENTIAL_FALLBACK", 1, 1, 1, 0),
     ])
@@ -122,6 +124,7 @@ def _build_snapshot(output_dir: Path, report_dir: Path) -> None:
         "source_run_id": SOURCE_RUN_ID,
         "status": "COMPLETE",
         "dataset_path": f"sprint2/{FINAL_RUN_ID}/customer_score_dataset.json",
+        "dataset_checksum": checksum_file(dataset_path),
         "valid_count": 2,
         "quarantined_count": 1,
     }])
