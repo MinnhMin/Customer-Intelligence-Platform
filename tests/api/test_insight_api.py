@@ -136,10 +136,31 @@ def test_segment_success(client, sids):
     assert data["segment"] in _SEGMENTS
     assert data["rule_version"] == "s2-segmentation-draft-v1"
     assert set(data) == {
-        "customer_id", "segment", "secondary_flags", "rule_id",
+        "customer_id", "segment", "customer_score", "secondary_flags", "rule_id",
         "rule_version", "explanation", "as_of_date", "data_version",
     }
     assert response.json()["meta"]["run_id"] == sids.final_run_id
+
+
+def test_segment_includes_customer_score(client, sids):
+    """/segment echoes the total customer_score (int 0..100) from the same score row /score
+    reads -- headline score without a second call, no R/F/M breakdown leaking in."""
+    segment = client.get(f"/customer/{sids.scored}/segment").json()["data"]
+    score = client.get(f"/customer/{sids.scored}/score").json()["data"]
+
+    assert isinstance(segment["customer_score"], int)
+    assert 0 <= segment["customer_score"] <= 100
+    # Same value as /score for the same customer, straight from one Score Dataset row.
+    assert segment["customer_score"] == score["customer_score"]
+    # /segment stays segment + total score; the breakdown remains exclusive to /score.
+    assert "recency_score" not in segment
+    assert "engagement_score" not in segment
+
+
+def test_segment_zero_customer_score(client, sids):
+    """A zero total is a real value, not a missing field -- /segment must surface it."""
+    data = client.get(f"/customer/{sids.scored_zero}/segment").json()["data"]
+    assert data["customer_score"] == 0
 
 
 def test_segment_quarantined_is_404_not_potential(client, sids):

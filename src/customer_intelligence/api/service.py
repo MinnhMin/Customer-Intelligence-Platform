@@ -31,6 +31,10 @@ _FEATURE_FIELDS = (
 _SEGMENT_FIELDS = (
     "customer_id",
     "segment",
+    # Total normalized RFM score (0..100) echoed straight from the same Customer Score
+    # Dataset row /score reads, so consumers get the headline score without a second call.
+    # The R/F/M breakdown, engagement_score and formula metadata stay exclusive to /score.
+    "customer_score",
     "secondary_flags",
     "rule_id",
     "rule_version",

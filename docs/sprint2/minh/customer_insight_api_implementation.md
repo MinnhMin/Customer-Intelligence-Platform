@@ -16,8 +16,8 @@ S2-ANL-02 cung cấp một API read-only phục vụ tra cứu insight của t�
 | Endpoint | Mô tả | Mã trạng thái chính |
 | --- | --- | --- |
 | `GET /customer/{id}/profile` | Profile + feature (feature có thể `UNAVAILABLE_PREVALIDATION`) | 200, 400, 404, 500 |
-| `GET /customer/{id}/segment` | Segment của khách đã được chấm | 200, 400, 404, 409, 500 |
-| `GET /customer/{id}/score` | Điểm RFM của khách đã được chấm | 200, 400, 404, 409, 500 |
+| `GET /customer/{id}/segment` | Segment + điểm tổng `customer_score` của khách đã được chấm | 200, 400, 404, 409, 500 |
+| `GET /customer/{id}/score` | Điểm RFM đầy đủ (breakdown R/F/M + `customer_score`) của khách đã được chấm | 200, 400, 404, 409, 500 |
 | `GET /segments` | Catalog sáu segment chính thức | 200, 500 |
 | `GET /health` | Liveness probe | 200 |
 
@@ -29,6 +29,8 @@ Bảng mã lỗi (`api/errors.py`):
 | `CUSTOMER_NOT_FOUND` | 404 | Không có customer, hoặc customer bị quarantine |
 | `SCORE_NOT_READY` | 409 | Customer hợp lệ nhưng Score Dataset chưa có dòng/chưa cấu hình |
 | `INTERNAL_ERROR` | 500 | Snapshot nguồn không đọc được |
+
+`GET /customer/{id}/segment` trả về segment cùng **điểm tổng `customer_score`** (integer 0..100) lấy nguyên từ cùng dòng Customer Score Dataset mà `/score` đọc, để consumer tra cứu nhanh "segment + điểm tổng" trong một lần gọi. Breakdown Recency/Frequency/Monetary, `engagement_score` (hiện `null`, RFM-only theo `sprint2-score-rfm-v1`), `score_basis` và `formula_version` chỉ có ở `/customer/{id}/score`. Thay đổi chỉ bổ sung field response; route, envelope và error code không đổi. Vì vậy thay đổi tương thích ngược với consumer bỏ qua field chưa biết. Consumer dùng schema strict/đóng (ví dụ `additionalProperties: false`) cần cập nhật schema để chấp nhận `customer_score`.
 
 `GET /segments` trả về sáu segment theo thứ tự precedence: Churn Risk (1), VIP (2), High Value (3), New Customer (4), Inactive (5), Potential (6 - fallback).
 

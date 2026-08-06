@@ -106,6 +106,32 @@ class _WrongSegmentProbe:
         return result
 
 
+class _WrongSegmentScoreProbe:
+    """Wraps a probe but reports a wrong customer_score on /segment (negative-case injection)."""
+
+    def __init__(self, inner: _TestClientApiProbe, customer_id: int, wrong_score):
+        self._inner = inner
+        self._customer_id = customer_id
+        self._wrong_score = wrong_score
+
+    def profile(self, customer_id: int) -> ApiResult:
+        return self._inner.profile(customer_id)
+
+    def score(self, customer_id: int) -> ApiResult:
+        return self._inner.score(customer_id)
+
+    def segments(self) -> ApiResult:
+        return self._inner.segments()
+
+    def segment(self, customer_id: int) -> ApiResult:
+        result = self._inner.segment(customer_id)
+        if customer_id == self._customer_id and result.data is not None:
+            tampered = dict(result.data)
+            tampered["customer_score"] = self._wrong_score
+            return ApiResult(result.status_code, tampered, result.meta, result.error)
+        return result
+
+
 class _WrongFeatureProbe:
     """Wraps a probe but corrupts one /profile feature value (negative-case injection)."""
 
@@ -428,10 +454,17 @@ def test_api_matches_dataset_for_every_segment(fixture, report, api):
     assert segment.data["segment"] == row["segment"] == "VIP"
     assert segment.data["rule_id"] == row["rule_id"]
     assert segment.data["explanation"] == row["explanation"]
+    # /segment echoes the total customer_score (int 0..100) from the same dataset row,
+    # matching /score; the R/F/M breakdown stays exclusive to /score.
+    assert isinstance(segment.data["customer_score"], int)
+    assert 0 <= segment.data["customer_score"] <= 100
+    assert segment.data["customer_score"] == row["customer_score"]
+    assert "recency_score" not in segment.data
 
     score = api.score(vip_id)
     assert score.status_code == 200
     assert score.data["customer_score"] == row["customer_score"]
+    assert segment.data["customer_score"] == score.data["customer_score"]
     assert score.data["recency_score"] == row["recency_score"]
     assert score.data["engagement_score"] is None
     assert score.data["score_basis"] == "RFM_ONLY"
@@ -611,6 +644,29 @@ def test_segment_mismatch_is_detected(repository, api, source, fixture):
     )
     assert mismatch.expected == "VIP"
     assert mismatch.actual == "Inactive"
+
+
+def test_segment_customer_score_mismatch_is_detected(repository, api, source, fixture):
+    # If /segment echoes a customer_score that differs from the Customer Score Dataset,
+    # reconciliation must fail on segment.customer_score (no false PASS).
+    vip_id = fixture.customer_ids_by_segment["VIP"][0]
+    real_score = next(
+        r for r in _dataset(fixture) if r["customer_id"] == vip_id
+    )["customer_score"]
+    wrong_api = _WrongSegmentScoreProbe(api, customer_id=vip_id, wrong_score=real_score + 1)
+
+    report = reconcile(repository, wrong_api, source)
+    assert not report.passed
+
+    api_check = _check(report, "api_vs_dataset")
+    assert not api_check.passed
+    mismatch = next(
+        diff
+        for diff in api_check.differences
+        if diff.customer_id == vip_id and diff.field == "segment.customer_score"
+    )
+    assert mismatch.expected == real_score
+    assert mismatch.actual == real_score + 1
 
 
 def test_feature_mismatch_is_detected(repository, api, source, fixture):

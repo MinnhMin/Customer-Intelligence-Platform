@@ -251,8 +251,11 @@ Không dùng `null`/`0` bên trong `features` để ngầm biểu diễn "featur
 
 ### 4.1. Mục đích
 
-Trả **segment duy nhất** của customer cùng thông tin giải thích/truy vết. Mỗi
-customer hợp lệ thuộc **đúng một** trong sáu segment chính thức.
+Trả **segment duy nhất** của customer cùng **điểm tổng `customer_score`** và thông
+tin giải thích/truy vết. Mỗi customer hợp lệ thuộc **đúng một** trong sáu segment
+chính thức. Endpoint này cho consumer tra cứu nhanh "segment + điểm tổng" trong một
+lần gọi; muốn xem breakdown Recency/Frequency/Monetary, `engagement_score`,
+`score_basis` và `formula_version` thì dùng `/customer/{id}/score` (§5).
 
 ### 4.2. Parameters & validation
 
@@ -268,6 +271,7 @@ customer hợp lệ thuộc **đúng một** trong sáu segment chính thức.
 |---|---|---|---|---|
 | `customer_id` | integer | Không | Khóa canonical | Customer Score Dataset (`S2-DATA-03`) |
 | `segment` | string (enum 6) | Không | Một trong `VIP`, `High Value`, `Potential`, `New Customer`, `Inactive`, `Churn Risk` | `segment` (từ `S2-C360-03`) |
+| `customer_score` | integer `0..100` | Không | Điểm tổng RFM-only đã chuẩn hóa (headline score), echo nguyên giá trị từ cùng row Customer Score Dataset mà `/score` đọc; breakdown R/F/M nằm ở `/score` | Customer Score Dataset (`S2-DATA-03`); công thức `S2-DOC-03` |
 | `secondary_flags` | array\<"VIP"> | Không (giá trị `[]` hoặc `["VIP"]`) | Cờ phụ **không quyết định**; không thay đổi `segment` chính | `S2-C360-03` |
 | `rule_id` | string | Không | Định danh rule quyết định segment (vd fallback `SEG_POTENTIAL_FALLBACK`) | `S2-C360-03` |
 | `rule_version` | string | Không | Phiên bản rule segmentation | `S2-C360-02/03` |
@@ -287,6 +291,15 @@ customer hợp lệ thuộc **đúng một** trong sáu segment chính thức.
   sinh.
 - Customer tồn tại nhưng chưa có row trong Customer Score Dataset trả `409` với
   `error.code = "SCORE_NOT_READY"`; không dùng `404` để nhầm với customer không tồn tại.
+- `customer_score` là **điểm tổng** giống hệt giá trị `/score` trả cho cùng customer
+  (cùng snapshot, cùng row Customer Score Dataset), là integer trong `0..100`, không
+  null. Theo formula version hiện hành (`sprint2-score-rfm-v1`) điểm này là **RFM-only**;
+  `engagement_score` deferred và **chỉ** xuất hiện trong `/score` (hiện `null`).
+  `/segment` **không** trả breakdown R/F/M, `score_basis` hay `formula_version` — đó là
+  phần riêng của `/score` (§5). Thay đổi chỉ bổ sung field response; route, envelope và
+  error code không đổi. Vì vậy thay đổi tương thích ngược với consumer bỏ qua field chưa
+  biết. Consumer dùng schema strict/đóng (ví dụ `additionalProperties: false`) cần cập
+  nhật schema để chấp nhận `customer_score`.
 
 ### 4.5. Success example (`200`)
 
@@ -295,6 +308,7 @@ customer hợp lệ thuộc **đúng một** trong sáu segment chính thức.
   "data": {
     "customer_id": 1001,
     "segment": "VIP",
+    "customer_score": 94,
     "secondary_flags": [],
     "rule_id": "SEG_VIP",
     "rule_version": "s2-segmentation-draft-v1",
@@ -511,7 +525,7 @@ khi chưa truy xuất được (theo §2.6):
 | Endpoint | Nguồn dữ liệu dự kiến | Task cung cấp dữ liệu |
 |---|---|---|
 | `GET /customer/{id}/profile` | Customer Profile (identity) + Customer Feature Dataset (features), cùng `customer_id`/`as_of_date`/`data_version`; `feature_availability` theo trạng thái pre-validation | `S1-C360-02`, `S1-ANL-02`, `S2-DATA-01` |
-| `GET /customer/{id}/segment` | Customer Score Dataset (`segment`, `rule_id`, `rule_version`, `explanation`) | `S2-C360-03` (logic segment) → `S2-DATA-03` (phát hành dataset) |
+| `GET /customer/{id}/segment` | Customer Score Dataset (`segment`, `customer_score`, `rule_id`, `rule_version`, `explanation`) | `S2-C360-03` (logic segment) + `S2-DATA-02` (`customer_score`) → `S2-DATA-03` (phát hành dataset) |
 | `GET /customer/{id}/score` | Customer Score Dataset (điểm R/F/M, `customer_score`, `score_basis`, ...) | `S2-DATA-02` (scoring) → `S2-DATA-03` (phát hành dataset); công thức `S2-DOC-03` |
 | `GET /segments` | Danh mục segment tĩnh + metadata | `S2-C360-01` (tập segment, precedence, fallback) |
 
@@ -570,7 +584,7 @@ Acceptance criteria (`BACKLOG/SPRINT_2_SEGMENTATION_INSIGHT.md`, `S2-ANL-01`):
 - [x] Status codes: `200`, `400` (id sai), `404` (không tìm thấy), `409 SCORE_NOT_READY`; `/segments` chỉ status phù hợp (`200`/`500`) (§2.4).
 - [x] Response envelope thống nhất (§2.3) + schema field-by-field (tên, kiểu, nullable, ý nghĩa, nguồn).
 - [x] JSON example thành công và lỗi cho từng endpoint.
-- [x] `/segment` có `customer_id`, `segment`, `secondary_flags`, `rule_id`, `rule_version`, `explanation`, `as_of_date`, `data_version`; `segment` enum 6 giá trị; `Potential` là fallback (§4).
+- [x] `/segment` có `customer_id`, `segment`, `customer_score`, `secondary_flags`, `rule_id`, `rule_version`, `explanation`, `as_of_date`, `data_version`; `segment` enum 6 giá trị; `customer_score` integer 0–100 khớp `/score`; `Potential` là fallback (§4).
 - [x] `/score` có `customer_id`, R/F/M + `engagement_score`, `customer_score`, `score_basis`, `active_components`, `formula_version`, `as_of_date`, `data_version`; đúng scope RFM-only; `customer_score` integer 0–100 (§5).
 - [x] `/segments` chỉ trả 6 segment + metadata; không phải Segment Distribution; không gắn threshold chưa duyệt (§6).
 - [x] Quy tắc PII/nhạy cảm: không lộ email/phone/birthday (§2.7, §3).

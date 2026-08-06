@@ -43,9 +43,12 @@ PCT_TOLERANCE = 1e-9
 _PII_FIELDS = ("email", "phone", "birthday", "date_of_birth")
 
 # Score Dataset fields the API /segment and /score payloads must echo exactly.
+# /segment echoes customer_score (the total normalized RFM score) alongside the segment;
+# the R/F/M breakdown and formula metadata remain exclusive to /score.
 _SEGMENT_FIELDS = (
     "customer_id",
     "segment",
+    "customer_score",
     "secondary_flags",
     "rule_id",
     "rule_version",

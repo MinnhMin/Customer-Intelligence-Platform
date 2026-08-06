@@ -20,9 +20,12 @@ import streamlit as st
 from customer_intelligence.config import Settings
 from customer_intelligence.dashboard.aggregations import OFFICIAL_SEGMENTS, build_aggregations
 from customer_intelligence.dashboard.presentation import (
+    DEFAULT_VIP_PAGE_SIZE,
     SEGMENT_COLORS,
+    VIP_PAGE_SIZE_OPTIONS,
     axis_domain_max,
     kpi_values,
+    paginate_vips,
     revenue_insight,
     revenue_table_rows,
     segment_insight,
@@ -226,17 +229,81 @@ def _render_analysis(distribution, revenue, snapshot: DashboardSnapshot, theme: 
                 st.caption(snapshot.revenue_source.note)
 
 
+# Session-state keys for the VIP List pagination (current page + chosen page size).
+_VIP_PAGE_KEY = "vip_list_page"
+_VIP_PAGE_SIZE_KEY = "vip_list_page_size"
+
+
+def _reset_vip_page() -> None:
+    """Changing the page size restarts paging from page 1 (row 21 of size 20 is not row 21
+    of size 50). Runs as the selectbox on_change callback, before the script reruns."""
+    st.session_state[_VIP_PAGE_KEY] = 1
+
+
+def _go_prev_vip_page() -> None:
+    st.session_state[_VIP_PAGE_KEY] = st.session_state.get(_VIP_PAGE_KEY, 1) - 1
+
+
+def _go_next_vip_page() -> None:
+    st.session_state[_VIP_PAGE_KEY] = st.session_state.get(_VIP_PAGE_KEY, 1) + 1
+
+
 def _render_vip(vips: list[dict]) -> None:
     with st.container(border=True):
         st.markdown("### Khách VIP cần ưu tiên")
         if not vips:
+            # No VIPs: keep the existing message and render no pagination controls.
             st.info("Chưa có khách hàng VIP nào trong snapshot hiện tại.")
             return
+
+        size_col, _spacer = st.columns([0.3, 0.7])
+        with size_col:
+            page_size = st.selectbox(
+                "Số dòng mỗi trang",
+                options=VIP_PAGE_SIZE_OPTIONS,
+                index=VIP_PAGE_SIZE_OPTIONS.index(DEFAULT_VIP_PAGE_SIZE),
+                key=_VIP_PAGE_SIZE_KEY,
+                on_change=_reset_vip_page,
+            )
+
+        # Clamp the stored page against the current list/size, then persist the clamped value
+        # so a shrunk VIP list or a stale page number self-corrects to a valid page.
+        page = paginate_vips(vips, st.session_state.get(_VIP_PAGE_KEY, 1), page_size)
+        st.session_state[_VIP_PAGE_KEY] = page.page
+
         st.caption(
-            f"{len(vips)} khách VIP, xếp theo customer score giảm dần, "
+            f"{page.total} khách VIP, xếp theo customer score giảm dần, "
             "sau đó theo customer ID tăng dần."
         )
-        st.dataframe(vip_table_rows(vips), hide_index=True, use_container_width=True)
+        st.caption(page.range_label)
+        # use_container_width (not width="stretch"): the project supports streamlit>=1.40,
+        # where width="stretch" is not available yet; this keeps the Dashboard working across
+        # the whole declared dependency range.
+        st.dataframe(
+            vip_table_rows(page.rows, start_rank=page.start_index),
+            hide_index=True,
+            use_container_width=True,
+        )
+
+        prev_col, page_col, next_col = st.columns([0.25, 0.5, 0.25])
+        # use_container_width keeps these buttons compatible with streamlit>=1.40 (see note
+        # on the VIP dataframe above); width="stretch" is not available at that minimum.
+        with prev_col:
+            st.button(
+                "Trang trước",
+                disabled=not page.has_prev,
+                on_click=_go_prev_vip_page,
+                use_container_width=True,
+            )
+        with page_col:
+            st.markdown(page.page_label)
+        with next_col:
+            st.button(
+                "Trang sau",
+                disabled=not page.has_next,
+                on_click=_go_next_vip_page,
+                use_container_width=True,
+            )
 
 
 def main() -> None:

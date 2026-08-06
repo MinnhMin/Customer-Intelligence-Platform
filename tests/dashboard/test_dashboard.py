@@ -20,11 +20,14 @@ from customer_intelligence.dashboard.aggregations import (
     vip_list,
 )
 from customer_intelligence.dashboard.presentation import (
+    DEFAULT_VIP_PAGE_SIZE,
     SEGMENT_COLORS,
+    VIP_PAGE_SIZE_OPTIONS,
     axis_domain_max,
     format_int,
     format_money,
     kpi_values,
+    paginate_vips,
     revenue_insight,
     revenue_table_rows,
     segment_insight,
@@ -665,6 +668,113 @@ def test_vip_table_rows_adds_rank_preserves_order_and_hides_pii():
 
 def test_vip_table_rows_empty():
     assert vip_table_rows([]) == []
+
+
+# --- VIP List pagination (pure helper, Streamlit-free) --------------------------------
+
+
+def _vip_rows(n: int) -> list[dict]:
+    """N VIP rows already in business order (customer_score desc). Pagination must slice
+    this list without ever reordering it."""
+    return [
+        {
+            "customer_id": i,
+            "customer_score": 1000 - i,
+            "recency_score": 5,
+            "frequency_score": 5,
+            "monetary_score": 5,
+            "rule_id": "SEG_VIP",
+        }
+        for i in range(1, n + 1)
+    ]
+
+
+def test_vip_page_options_and_default():
+    assert VIP_PAGE_SIZE_OPTIONS == (10, 20, 50, 100)
+    assert DEFAULT_VIP_PAGE_SIZE == 20
+    assert DEFAULT_VIP_PAGE_SIZE in VIP_PAGE_SIZE_OPTIONS
+
+
+def test_paginate_vips_zero_rows_has_no_controls():
+    page = paginate_vips([], page=1, page_size=DEFAULT_VIP_PAGE_SIZE)
+    assert page.rows == []
+    assert page.total == 0
+    assert page.total_pages == 1
+    assert page.page == 1
+    assert page.start_index == 0 and page.end_index == 0
+    assert page.has_prev is False and page.has_next is False
+
+
+def test_paginate_vips_five_rows_page_size_twenty_single_page():
+    page = paginate_vips(_vip_rows(5), page=1, page_size=20)
+    assert [row["customer_id"] for row in page.rows] == [1, 2, 3, 4, 5]
+    assert page.total == 5
+    assert page.total_pages == 1
+    assert page.has_prev is False and page.has_next is False
+    assert page.start_index == 1 and page.end_index == 5
+    assert page.range_label == "Hiển thị 1–5 / 5 khách VIP"
+    assert page.page_label == "Trang 1 / 1"
+
+
+def test_paginate_vips_multiple_pages_middle_page():
+    page = paginate_vips(_vip_rows(137), page=2, page_size=20)
+    assert [row["customer_id"] for row in page.rows] == list(range(21, 41))
+    assert page.total_pages == 7  # ceil(137 / 20)
+    assert page.start_index == 21 and page.end_index == 40
+    assert page.has_prev is True and page.has_next is True
+    assert page.range_label == "Hiển thị 21–40 / 137 khách VIP"
+    assert page.page_label == "Trang 2 / 7"
+
+
+def test_paginate_vips_last_page_has_fewer_rows():
+    page = paginate_vips(_vip_rows(137), page=7, page_size=20)
+    assert [row["customer_id"] for row in page.rows] == list(range(121, 138))
+    assert len(page.rows) == 17
+    assert page.start_index == 121 and page.end_index == 137
+    assert page.has_prev is True and page.has_next is False
+
+
+def test_paginate_vips_clamps_page_out_of_range():
+    vips = _vip_rows(45)  # 3 pages at size 20
+    # A stale page past the end (e.g. after the VIP list shrank) clamps to the last page.
+    over = paginate_vips(vips, page=99, page_size=20)
+    assert over.page == 3 and over.end_index == 45 and over.has_next is False
+    # Non-positive pages clamp up to page 1.
+    assert paginate_vips(vips, page=0, page_size=20).page == 1
+    assert paginate_vips(vips, page=-5, page_size=20).page == 1
+
+
+@pytest.mark.parametrize("page_size", VIP_PAGE_SIZE_OPTIONS)
+def test_paginate_vips_every_offered_page_size_works(page_size):
+    import math
+
+    page = paginate_vips(_vip_rows(100), page=1, page_size=page_size)
+    assert page.page_size == page_size
+    assert page.total_pages == math.ceil(100 / page_size)
+    assert len(page.rows) == min(page_size, 100)
+
+
+def test_paginate_vips_preserves_input_order_across_pages():
+    vips = _vip_rows(50)
+    expected = [row["customer_id"] for row in vips]
+    collected: list[int] = []
+    for page_number in range(1, 4):  # 3 pages at size 20
+        collected += [row["customer_id"] for row in paginate_vips(vips, page_number, 20).rows]
+    # Concatenated pages reproduce the original order exactly -- nothing was reordered.
+    assert collected == expected
+
+
+def test_paginate_vips_rejects_non_positive_page_size():
+    with pytest.raises(ValueError):
+        paginate_vips(_vip_rows(3), page=1, page_size=0)
+
+
+def test_vip_table_rows_start_rank_keeps_full_list_rank_on_a_page():
+    page = paginate_vips(_vip_rows(40), page=2, page_size=20)
+    rows = vip_table_rows(page.rows, start_rank=page.start_index)
+    assert rows[0]["Hạng"] == 21
+    assert rows[-1]["Hạng"] == 40
+    assert [row["Customer ID"] for row in rows] == list(range(21, 41))
 
 
 def test_segment_colors_cover_all_official_segments():
