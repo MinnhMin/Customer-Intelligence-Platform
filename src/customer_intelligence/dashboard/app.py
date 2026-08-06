@@ -276,19 +276,24 @@ def _render_vip(vips: list[dict]) -> None:
             "sau đó theo customer ID tăng dần."
         )
         st.caption(page.range_label)
+        # use_container_width (not width="stretch"): the project supports streamlit>=1.40,
+        # where width="stretch" is not available yet; this keeps the Dashboard working across
+        # the whole declared dependency range.
         st.dataframe(
             vip_table_rows(page.rows, start_rank=page.start_index),
             hide_index=True,
-            width="stretch",
+            use_container_width=True,
         )
 
         prev_col, page_col, next_col = st.columns([0.25, 0.5, 0.25])
+        # use_container_width keeps these buttons compatible with streamlit>=1.40 (see note
+        # on the VIP dataframe above); width="stretch" is not available at that minimum.
         with prev_col:
             st.button(
                 "Trang trước",
                 disabled=not page.has_prev,
                 on_click=_go_prev_vip_page,
-                width="stretch",
+                use_container_width=True,
             )
         with page_col:
             st.markdown(page.page_label)
@@ -297,7 +302,7 @@ def _render_vip(vips: list[dict]) -> None:
                 "Trang sau",
                 disabled=not page.has_next,
                 on_click=_go_next_vip_page,
-                width="stretch",
+                use_container_width=True,
             )
 
 
