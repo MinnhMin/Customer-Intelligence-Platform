@@ -128,6 +128,22 @@ def test_invalid_score_dataset_value_raises(snapshot_dirs, sids):
         _repo(snapshot_dirs, sids).get_score_snapshot()
 
 
+@pytest.mark.parametrize("field, value", [
+    ("rule_version", "s2-segmentation-draft-v0"),
+    ("formula_version", "sprint2-score-rfm-v0"),
+])
+def test_unsupported_version_raises(snapshot_dirs, sids, field, value):
+    output_dir, _ = snapshot_dirs
+    dataset = output_dir / "sprint2" / sids.final_run_id / "customer_score_dataset.json"
+    records = json.loads(dataset.read_text(encoding="utf-8"))
+    records[0][field] = value
+    dataset.write_text(json.dumps(records), encoding="utf-8")
+    _rewrite_report(snapshot_dirs, sids, dataset_checksum=checksum_file(dataset))
+
+    with pytest.raises(ScoreCorrupt):
+        _repo(snapshot_dirs, sids).get_score_snapshot()
+
+
 def test_duplicate_score_customer_id_raises(snapshot_dirs, sids):
     output_dir, _ = snapshot_dirs
     dataset = output_dir / "sprint2" / sids.final_run_id / "customer_score_dataset.json"

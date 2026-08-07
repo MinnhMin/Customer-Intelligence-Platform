@@ -359,6 +359,16 @@ def test_lineage_mismatch_raises_corrupt(tmp_path):
         _repo(output_dir, report_dir).load()
 
 
+def test_missing_dataset_path_raises_corrupt(tmp_path):
+    output_dir, report_dir = _build(tmp_path)
+    report_path = report_dir / "sprint2" / SCORE_RUN_ID / "score_dataset_result.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))[0]
+    report.pop("dataset_path")
+    _write(report_path, [report])
+    with pytest.raises(ScoreCorrupt):
+        _repo(output_dir, report_dir).load()
+
+
 def test_missing_report_raises_corrupt(tmp_path):
     output_dir, report_dir = _build(tmp_path)
     (report_dir / "sprint2" / SCORE_RUN_ID / "score_dataset_result.json").unlink()
