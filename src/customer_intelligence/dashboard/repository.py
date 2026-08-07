@@ -65,7 +65,10 @@ def _parse_revenue(value) -> Decimal | None:
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, Decimal):
-        return value
+        # Same finite/non-negative gate as the string/float branch below: a NaN or
+        # negative Decimal must read as missing revenue, not flow into the aggregation.
+        # is_finite() is checked first because comparing a NaN raises InvalidOperation.
+        return value if value.is_finite() and value >= 0 else None
     if isinstance(value, (int, float, str)):
         text = str(value).strip()
         if not text:
@@ -87,14 +90,17 @@ def _validate_lineage(report: dict, *, run_id: str) -> str:
     source_run_id -- without that link revenue cannot be traced and even Segment
     Distribution / VIP List would rest on an untraceable snapshot. Returns the stripped
     source_run_id.
+
+    ``dataset_path`` is mandatory and must match the configured run exactly, identically
+    to the API: a report that omits it (or carries null/empty) names no artifact at all,
+    so the same report must not be accepted by one service and rejected by the other.
     """
     if report.get("run_id") != run_id:
         raise ScoreCorrupt("Score report run_id does not match SCORE_DATASET_RUN_ID.")
     if report.get("status") != "COMPLETE":
         raise ScoreCorrupt("Score report status is not COMPLETE.")
-    dataset_path = report.get("dataset_path")
-    if dataset_path != f"sprint2/{run_id}/customer_score_dataset.json":
-        raise ScoreCorrupt("Score report dataset_path does not match the configured run.")
+    if report.get("dataset_path") != f"sprint2/{run_id}/customer_score_dataset.json":
+        raise ScoreCorrupt("Score report dataset_path is missing or does not match the configured run.")
     source_run_id = report.get("source_run_id")
     if not isinstance(source_run_id, str) or not source_run_id.strip():
         raise ScoreCorrupt("Score report source_run_id is missing, empty or not a string.")

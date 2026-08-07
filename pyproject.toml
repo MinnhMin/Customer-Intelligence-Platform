@@ -21,7 +21,7 @@ api = ["fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1"]
 # The dashboard's loading/aggregation logic is Streamlit-free, so tests do not require this
 # extra; only running the app does.
 dashboard = ["streamlit>=1.40,<2", "altair>=5,<6"]
-dev = ["pytest>=8,<9", "PyYAML>=6,<7", "fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1", "ruff>=0.6,<1"]
+dev = ["pytest>=8,<9", "PyYAML>=6,<7", "fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1"]
 
 [project.scripts]
 customer-intelligence = "customer_intelligence.cli:main"
