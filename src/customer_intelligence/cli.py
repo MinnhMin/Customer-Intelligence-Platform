@@ -35,6 +35,21 @@ def main() -> None:
     run6.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 source snapshot")
     run6.add_argument("--prevalidation-run-id", required=True, help="run_id of the S2-DATA-01 result")
     run6.add_argument("--score-dataset-run-id", required=True, help="run_id of the S2-DATA-03 result")
+    run7 = subparsers.add_parser(
+        "run-sprint2-kmeans-experiment",
+        help="S2-ANL-05 bonus: K-Means clustering experiment vs rule-based segments (needs the 'experiment' extra).",
+    )
+    run7.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 source snapshot")
+    run7.add_argument("--prevalidation-run-id", required=True, help="run_id of the S2-DATA-01 result")
+    run7.add_argument("--score-dataset-run-id", required=True, help="run_id of the S2-DATA-03 result")
+    run7.add_argument("--k-min", type=int, default=2, help="smallest K to try (default: 2).")
+    run7.add_argument("--k-max", type=int, default=8, help="largest K to try (default: 8).")
+    run8 = subparsers.add_parser(
+        "run-sprint2-clv-experiment",
+        help="S2-ANL-06 bonus: simple exploratory CLV estimate (historical + 12-month projection).",
+    )
+    run8.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 source snapshot")
+    run8.add_argument("--prevalidation-run-id", required=True, help="run_id of the S2-DATA-01 result")
     args = parser.parse_args()
     settings = Settings()
     if args.command == "run-sprint1":
@@ -60,6 +75,27 @@ def main() -> None:
             args.source_run_id,
             args.prevalidation_run_id,
             args.score_dataset_run_id,
+            settings.output_dir,
+            settings.report_dir,
+        ))
+    elif args.command == "run-sprint2-kmeans-experiment":
+        # Lazy import: the K-Means experiment needs numpy (the optional 'experiment' extra),
+        # so importing it here keeps every other CLI command working without numpy installed.
+        from customer_intelligence.pipelines.sprint2_kmeans import run_sprint2_kmeans_experiment
+        print(run_sprint2_kmeans_experiment(
+            args.source_run_id,
+            args.prevalidation_run_id,
+            args.score_dataset_run_id,
+            settings.output_dir,
+            settings.report_dir,
+            k_min=args.k_min,
+            k_max=args.k_max,
+        ))
+    elif args.command == "run-sprint2-clv-experiment":
+        from customer_intelligence.pipelines.sprint2_clv import run_sprint2_clv_experiment
+        print(run_sprint2_clv_experiment(
+            args.source_run_id,
+            args.prevalidation_run_id,
             settings.output_dir,
             settings.report_dir,
         ))
