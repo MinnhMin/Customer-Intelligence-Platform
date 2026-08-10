@@ -28,6 +28,10 @@ data/reports/*
 
 # S2-ANL-04 reconciliation fixture (mock runtime data; generated on demand, never committed)
 data/reconciliation_fixture/
+data/sprint2_int01_demo/
+
+# Generated synthetic artifacts for Render demo services.
+deploy/render/demo_artifacts/
 
 # Codegraph
 .codegraph/

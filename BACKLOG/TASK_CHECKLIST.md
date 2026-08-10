@@ -75,8 +75,8 @@ Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRE
 
 ### Tích hợp và tài liệu
 
-- [ ] `S2-INT-01` Tích hợp luồng Segment/Score đến API/Dashboard — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-04`, `S2-DATA-04`, `S2-ANL-04`, `S2-DOC-01`, `S2-DOC-02`, `S2-DOC-03`
-- [ ] `S2-DOC-01` Viết API Usage và Dashboard Guide — **Owner:** Nguyễn Tuấn Minh — **Priority:** P1 — **Phụ thuộc:** `S2-ANL-01`, `S2-ANL-02`, `S2-ANL-03`
+- [ ] `S2-INT-01` Tích hợp luồng Segment/Score đến API/Dashboard — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-04`, `S2-DATA-04`, `S2-ANL-04`, `S2-DOC-01`, `S2-DOC-02`, `S2-DOC-03` — **Trạng thái:** `IN PROGRESS`
+- [x] `S2-DOC-01` Viết API Usage và Dashboard Guide — **Owner:** Nguyễn Tuấn Minh — **Priority:** P1 — **Phụ thuộc:** `S2-ANL-01`, `S2-ANL-02`, `S2-ANL-03` — **Trạng thái:** `DONE`, artifacts: [API Usage](../docs/sprint2/minh/api_usage.md), [Dashboard Guide](../docs/sprint2/minh/dashboard_guide.md)
 - [x] `S2-DOC-02` Viết Rule Definition segmentation — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-02`, `S2-C360-04` — **Trạng thái:** `DONE`
 - [x] `S2-DOC-03` Viết Score Formula RFM-only và ghi nhận Engagement deferred — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** Business Metrics của Sprint 1, `S2-C360-01` — **Trạng thái:** `DONE`, approved draft: [Score Formula](../docs/sprint2/minh/score_formula.md)
 
