@@ -5,8 +5,10 @@
 | **Task** | `S2-DOC-02` — Rule Definition cho Customer Segmentation |
 | **Owner** | Cao Đặng Quốc Vương |
 | **Priority** | P0 |
-| **Status** | `APPROVED DRAFT` |
-| **Depends on** | [`S2-C360-02`](segmentation_framework.md), [`S2-C360-04`](segmentation_scenario_validation.md) |
+| **Task status** | `DONE` |
+| **Rule maturity** | `APPROVED DRAFT` |
+| **Reviewers** | Nguyễn Tuấn Minh (nhất quán API/Dashboard); Nguyễn Khánh Toàn (input/output và tái lập) |
+| **Depends on** | `S2-C360-02` rule-definition approval; [`S2-C360-04`](segmentation_scenario_validation.md) |
 | **Draft config** | [`segmentation_rules_draft.yaml`](segmentation_rules_draft.yaml) |
 | **Rule version** | `s2-segmentation-draft-v1` |
 | **Evidence** | [`S2-C360-04 scenario validation`](segmentation_scenario_validation.md) |
@@ -154,7 +156,7 @@ ngày -> `Churn Risk`.
 chăm sóc. Nếu đồng thời Churn Risk, precedence vẫn trả `Churn Risk` để không
 bỏ qua cảnh báo rời bỏ.
 
-**Điều kiện đề xuất:**
+**Điều kiện approved draft:**
 
 ```text
 rfm_sum >= 10
@@ -167,8 +169,8 @@ AND recency_days <= 180
 giữ sàn giá trị; `frequency_cnt` bảo đảm VIP không chỉ dựa vào một giao dịch;
 `recency_days` bảo đảm customer còn tương tác gần đây.
 
-**Cần Lead xác nhận:** RFM hiện là experimental trên fixture nhỏ; `m_score` của
-fixture hiện chỉ đạt 1..3 và Sprint 1 chỉ nhận USD. Không dùng ví dụ
+**Điều kiện trước production:** RFM hiện là experimental trên fixture nhỏ;
+`m_score` của fixture hiện chỉ đạt 1..3 và Sprint 1 chỉ nhận USD. Không dùng ví dụ
 `total_revenue >= 100 triệu` trong Sprint Book trực tiếp với dataset hiện tại vì
 đơn vị/nguồn currency chưa tương thích và chưa có dữ liệu production để hiệu chỉnh.
 
@@ -190,7 +192,7 @@ không tự gán VIP chỉ vì tổng điểm cao.
 
 **Mục tiêu:** nhận diện customer có giá trị tốt nhưng chưa đạt VIP.
 
-**Điều kiện đề xuất:**
+**Điều kiện approved draft:**
 
 ```text
 7 <= rfm_sum <= 9
@@ -201,9 +203,9 @@ AND recency_days <= 180
 Rule `VIP` được xét trước. Vì vậy customer có `rfm_sum >= 10` không ra High
 Value dù các điều kiện khác của High Value cùng đúng.
 
-**Cần Lead xác nhận:** dải `7..9` kế thừa dải Silver experimental của Sprint 1,
-không phải threshold production đã được phê duyệt; cần chạy sensitivity trên dữ
-liệu Team A thật.
+**Điều kiện trước production:** dải `7..9` kế thừa dải Silver experimental của
+Sprint 1; cần chạy sensitivity trên dữ liệu Team A thật trước khi phát hành rule
+production.
 
 **Explanation template:**
 
@@ -223,7 +225,7 @@ chuyển xuống rule tiếp theo hoặc fallback.
 **Mục tiêu:** nhận diện customer mới để thiết kế onboarding phù hợp, không nhầm
 với customer cũ nhưng không có booking trong snapshot hiện tại.
 
-**Điều kiện đề xuất:**
+**Điều kiện approved draft:**
 
 ```text
 0 <= profile_age_days <= 30
@@ -235,11 +237,11 @@ AND no_valid_paid_transaction
 `booking_count = 0` không đồng nghĩa Customer chưa từng đặt phòng, vì Paid
 Transaction Scope độc lập với Booking Count Scope.
 
-**Cần Team A/Lead xác nhận:** `created_at` phải thực sự là thời điểm tạo profile
-canonical và timezone của timestamp phải được chuẩn hóa trước khi tính age. Nếu
-profile có `created_at > as_of_date`, đó là dữ liệu invalid, không phải New Customer.
-Nếu không có lịch sử booking trước snapshot hoặc profile creation semantics chưa
-rõ, rule này không được activate cho production.
+**Điều kiện trước production:** xác nhận `created_at` là thời điểm tạo profile
+canonical và timezone của timestamp trước khi tính age. Nếu profile có
+`created_at > as_of_date`, đó là dữ liệu invalid, không phải New Customer. Nếu
+không có lịch sử booking trước snapshot hoặc profile creation semantics chưa rõ,
+rule này không được activate cho production.
 
 **Missing data:** `created_at` null/invalid, timezone chưa xác định hoặc
 `avg_spending` không xác định -> không đánh giá rule này; tiếp tục
@@ -332,7 +334,16 @@ Customer hợp lệ không khớp rule chuyên biệt nào; áp dụng Potential
 | Không khớp rule chuyên biệt nhưng row hợp lệ | `Potential` fallback |
 | Bị quarantine hoặc feature bắt buộc bị thiếu | Reject/quarantine, không gán segment |
 
-## 5. Scenario evidence
+## 5. Mapping quyết định kinh doanh
+
+| Quyết định | Segment/rule hỗ trợ | Cách dùng |
+|---|---|---|
+| VIP identification | `SEG_VIP`, VIP secondary flag | Ưu tiên chính sách chăm sóc cho customer giá trị cao. |
+| Churn risk | `SEG_CHURN_RISK` | Ưu tiên chiến dịch win-back trước khi customer trở thành Inactive. |
+| Upsell | `SEG_HIGH_VALUE`, `SEG_POTENTIAL_FALLBACK` | Nuôi dưỡng hoặc upsell customer chưa đạt VIP. |
+| Voucher targeting | `SEG_NEW_CUSTOMER`, `SEG_INACTIVE` | Gửi onboarding hoặc reactivation theo lifecycle. |
+
+## 6. Scenario evidence
 
 [`segmentation_scenario_validation.md`](segmentation_scenario_validation.md)
 ghi tám kịch bản S2-C360-04: sáu segment đại diện, một xung đột precedence
@@ -340,13 +351,13 @@ Churn Risk/VIP, và một fallback phân biệt `booking_count=0` với New Cust
 Mỗi kịch bản đối chiếu input feature/profile, RFM, rule/threshold, output runtime
 và quyết định business.
 
-## 6. Externalized threshold và secondary flags
+## 7. Externalized threshold và secondary flags
 
 Các threshold draft được lưu tại
 [`segmentation_rules_draft.yaml`](segmentation_rules_draft.yaml), thay vì chỉ
 nằm trong prose hoặc source code. File config hiện là artifact review cho
 `S2-C360-02`; `S2-C360-03` đã triển khai logic rule cố định theo Rule Definition
-đã phê duyệt. Generic YAML/JSON loader là phạm vi deferred của Sprint 3.
+đã phê duyệt. Generic YAML/JSON loader là bonus `S2-C360-06`, hiện `DEFERRED`.
 Thay đổi config draft không đồng nghĩa rule production đã được phê duyệt.
 
 Primary segment vẫn chỉ có một giá trị theo precedence. Output draft luôn có
@@ -374,7 +385,7 @@ Ví dụ customer vừa Churn Risk vừa VIP:
 Flag không thay đổi precedence, không tạo segment thứ hai và không được dùng để
 né pre-validation.
 
-## 7. Production follow-ups
+## 8. Production follow-ups
 
 Các mục này phải được chốt trước khi chuyển từ draft sang production rule:
 
@@ -384,10 +395,11 @@ Các mục này phải được chốt trước khi chuyển từ draft sang pro
    quyết định production riêng.
 3. Xác nhận `created_at`, timezone và khả năng truy lịch sử customer đủ để phân biệt New
    Customer với customer cũ không có booking trong snapshot.
-4. Chốt Score Formula chính thức và Engagement input tại `S2-DOC-03`.
+4. Giữ RFM-only theo [`S2-DOC-03`](../minh/score_formula.md); chỉ thêm Engagement
+   sau khi có input và scope-change được duyệt riêng.
 5. Chạy pre-validation và sensitivity analysis trước khi phát hành rule version.
 
-## 8. Acceptance checklist
+## 9. Acceptance checklist
 
 - [x] Định nghĩa `SEG_CHURN_RISK` và boundary `181–365` ngày.
 - [x] Định nghĩa `SEG_INACTIVE` và boundary `> 365` ngày.
