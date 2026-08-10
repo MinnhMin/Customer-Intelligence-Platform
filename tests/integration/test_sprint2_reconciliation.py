@@ -8,6 +8,8 @@ computed from the running dataset/source, never hard-coded.
 """
 
 import json
+import threading
+import time
 import tempfile
 from collections import Counter
 from dataclasses import replace
@@ -17,6 +19,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 from customer_intelligence.api.app import create_app
@@ -40,10 +43,36 @@ from customer_intelligence.reconciliation.fixture import (
 from customer_intelligence.reconciliation.runner import main as runner_main
 from customer_intelligence.reconciliation.runner import run as runner_run
 from customer_intelligence.reconciliation.source import FileSourceProbe
+from customer_intelligence.reconciliation.team_a_mock import app as team_a_mock_app
 from customer_intelligence.storage.snapshots import checksum_file
 
 _OFFICIAL = set(OFFICIAL_SEGMENTS)
 _PII_KEYS = ("email", "phone", "birthday", "date_of_birth")
+
+
+@pytest.fixture
+def team_a_mock_url():
+    server = uvicorn.Server(
+        uvicorn.Config(team_a_mock_app, host="127.0.0.1", port=0, log_level="error")
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    for _ in range(100):
+        if server.started:
+            port = server.servers[0].sockets[0].getsockname()[1]
+            break
+        time.sleep(0.01)
+    else:
+        server.should_exit = True
+        thread.join(timeout=1)
+        pytest.fail("Team A mock server did not start.")
+
+    try:
+        yield f"http://127.0.0.1:{port}/api/v1"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+        assert not thread.is_alive()
 
 
 # --- API probe backed by a real FastAPI test client -----------------------------------
@@ -751,6 +780,25 @@ def test_generate_fixture_writes_artifacts_and_manifest(tmp_path):
     assert Counter(row["segment"] for row in score_rows) == Counter(
         EXPECTED_DISTRIBUTION
     )
+
+
+def test_generate_fixture_records_mock_transport_provenance(tmp_path):
+    manifest = generate_fixture(tmp_path / "transport")
+
+    assert manifest["source_mode"] == "mock_transport"
+    assert manifest["team_a_base_url"] is None
+
+
+def test_generate_fixture_over_http_records_http_provenance(tmp_path, team_a_mock_url):
+    workspace = tmp_path / "http"
+    manifest = generate_fixture(workspace, team_a_base_url=team_a_mock_url)
+
+    assert manifest["source_mode"] == "http"
+    assert manifest["team_a_base_url"] == team_a_mock_url
+    assert manifest["segment_distribution"] == EXPECTED_DISTRIBUTION
+    report, report_path = runner_run(workspace)
+    assert report.passed
+    assert report_path.exists()
 
 
 def test_generate_fixture_does_not_silently_overwrite(tmp_path):

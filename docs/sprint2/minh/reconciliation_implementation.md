@@ -70,16 +70,53 @@ Giới hạn: `country`/`star_rating`/`description`/`created_at`/`updated_at` kh
 
 ## 4. Sinh fixture runtime (mock, không commit)
 
+### 4.1. Demo qua Team A Mock HTTP
+
+Khi Team A chưa deploy, chạy mock HTTP cục bộ để Sprint 1 gọi qua
+`TeamAClient` bằng HTTP thật. Mock chỉ phục vụ bốn endpoint đọc mà Sprint 1 sử
+dụng, với 100 customer fixture có đủ sáu segment; không phải Team A production.
+
+Ở terminal thứ nhất:
+
+```powershell
+uvicorn customer_intelligence.reconciliation.team_a_mock:app --host 127.0.0.1 --port 8001
+```
+
+Ở terminal thứ hai, sinh workspace demo từ mock HTTP và đối soát ngay:
+
+```powershell
+python -m customer_intelligence.reconciliation.fixture --workspace-dir data/sprint2_demo --team-a-base-url http://127.0.0.1:8001/api/v1
+python -m customer_intelligence.reconciliation.runner --workspace-dir data/sprint2_demo
+```
+
+Console fixture in `SOURCE_RUN_ID` và `SCORE_DATASET_RUN_ID`. Dùng hai giá trị
+đó cùng các đường dẫn sau khi chạy Insight API/Dashboard:
+
+```dotenv
+OUTPUT_DIR=data/sprint2_demo/output
+REPORT_DIR=data/sprint2_demo/reports
+SOURCE_RUN_ID=<SOURCE_RUN_ID in từ fixture>
+SCORE_DATASET_RUN_ID=<SCORE_DATASET_RUN_ID in từ fixture>
+```
+
+Manifest ghi `source_mode="http"` và `team_a_base_url` để phân biệt lần chạy
+này với mock transport nội bộ. Khi Team A deploy, thay giá trị
+`--team-a-base-url`; không đổi pipeline hay contract.
+
+### 4.2. Sinh fixture in-process
+
 Sinh dữ liệu mock runtime (100 customer / 100 booking / 15 hotel tĩnh / 100 paid USD transaction) và chạy pipeline thật Sprint 1 -> Sprint 2 để có artifact JSON trên đĩa, **trước** khi cấu hình API/Dashboard hay chạy reconciliation:
 
 ```powershell
 python -m customer_intelligence.reconciliation.fixture --workspace-dir data/reconciliation_fixture
 ```
 
-Tham số CLI:
+Lệnh không có `--team-a-base-url` giữ `httpx.MockTransport` in-process để test
+chạy nhanh. Tham số CLI:
 
 - `--workspace-dir` (mặc định `data/reconciliation_fixture`): thư mục chứa artifact.
 - `--as-of-date` (mặc định `2026-07-23`): as_of_date của snapshot. **Được hỗ trợ thực sự với mọi ngày hợp lệ** - toàn bộ timestamp fixture (created_at/updated_at của hotel/booking/transaction, ngày booking theo recency, created_at của New Customer đúng 10 ngày trước, của khách khác đủ xa trước ngày) đều được suy ra từ ngày này; transaction created_at luôn nằm trước cutoff snapshot của đúng as_of_date. Không còn hard-code `2026-07-23` trong dữ liệu.
+- `--team-a-base-url`: gọi Team A-compatible HTTP API này qua `TeamAClient`; khi được truyền, không fallback sang `MockTransport`.
 - `--clean`: xóa workspace trước khi sinh lại. **Không** có `--clean` mà workspace đã có manifest thì command báo lỗi và exit code khác 0, **không** ghi đè im lặng (mỗi lần chạy tạo run id mới, không đụng run cũ). `--clean` phải qua **hai guard** trước khi xóa:
   1. **Vị trí:** workspace phải là thư mục con của project root hoặc system temp; từ chối (raise, không xóa gì) nếu target là project root, `.` khi cwd là project root, system temp root, drive/filesystem root, hoặc path ngoài hai root - kiểm bằng `Path.resolve()`/`relative_to()`, không string-prefix.
   2. **Nhận diện fixture (validate schema/kiểu):** vị trí hợp lệ **chưa đủ** (thư mục thường như `data/output` cũng nằm trong project). `--clean` chỉ xóa khi workspace có `reconciliation_fixture_manifest.json` **qua validation schema tối thiểu nhưng tường minh**: `fixture_marker` đúng `s2-anl-04-reconciliation-fixture`; `manifest_version` là `int` bằng version hiện tại; `source_run_id`/`score_dataset_run_id` là chuỗi không rỗng; `as_of_date` là ISO date parse được; `counts` là dict đúng key `customers/bookings/hotels/transactions` với value `int` dương khớp fixture cố định; `segment_distribution` là dict không rỗng, key chuỗi không rỗng, value `int` dương khớp `EXPECTED_DISTRIBUTION`. Thiếu manifest, JSON hỏng, hoặc **bất kỳ field rỗng/sai kiểu/sai version** -> raise `FixtureError` ("Refusing to --clean non-fixture workspace"), **không** xóa file nào.

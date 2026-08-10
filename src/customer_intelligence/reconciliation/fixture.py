@@ -405,6 +405,8 @@ class ReconciliationFixture:
     as_of_date: date
     source_run_id: str
     final_run_id: str
+    source_mode: str
+    team_a_base_url: str | None
     hotels: list[dict]
     customer_ids_by_segment: dict[str, list[int]]
     expected_distribution: dict[str, int]
@@ -421,7 +423,10 @@ class ReconciliationFixture:
 
 
 def build_reconciliation_fixture(
-    base_dir: Path, *, as_of_date: date = AS_OF_DATE
+    base_dir: Path,
+    *,
+    as_of_date: date = AS_OF_DATE,
+    team_a_base_url: str | None = None,
 ) -> ReconciliationFixture:
     """Build raw data under ``base_dir`` and run the full Sprint 1 -> Sprint 2 pipeline.
 
@@ -437,11 +442,17 @@ def build_reconciliation_fixture(
     report_dir = base_dir / "reports"
     raw_dir = base_dir / "raw"
 
-    transport = _mock_transport(pages)
-    with httpx.Client(
-        base_url="http://team-a/api/v1", transport=transport
-    ) as http_client, TeamAClient("http://team-a/api/v1", client=http_client) as client:
-        sprint1 = run_sprint1(client, raw_dir, output_dir, report_dir, as_of_date)
+    if team_a_base_url is None:
+        source_mode = "mock_transport"
+        transport = _mock_transport(pages)
+        with httpx.Client(
+            base_url="http://team-a/api/v1", transport=transport
+        ) as http_client, TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            sprint1 = run_sprint1(client, raw_dir, output_dir, report_dir, as_of_date)
+    else:
+        source_mode = "http"
+        with TeamAClient(team_a_base_url) as client:
+            sprint1 = run_sprint1(client, raw_dir, output_dir, report_dir, as_of_date)
     source_run_id = sprint1["run_id"]
 
     prevalidation = run_sprint2_prevalidation(source_run_id, output_dir, report_dir)
@@ -482,6 +493,8 @@ def build_reconciliation_fixture(
         as_of_date=as_of_date,
         source_run_id=source_run_id,
         final_run_id=score_dataset["run_id"],
+        source_mode=source_mode,
+        team_a_base_url=team_a_base_url,
         hotels=hotels,
         customer_ids_by_segment=customer_ids_by_segment,
         expected_distribution=expected_distribution,
@@ -594,6 +607,8 @@ def _build_manifest(
         "manifest_version": FIXTURE_MANIFEST_VERSION,
         "source_run_id": fixture.source_run_id,
         "score_dataset_run_id": fixture.final_run_id,
+        "source_mode": fixture.source_mode,
+        "team_a_base_url": fixture.team_a_base_url,
         "as_of_date": fixture.as_of_date.isoformat(),
         "data_version": DATA_VERSION,
         "counts": observed["counts"],
@@ -744,7 +759,11 @@ def _ensure_is_fixture_workspace(workspace_dir: Path) -> None:
 
 
 def generate_fixture(
-    workspace_dir, *, as_of_date: date = AS_OF_DATE, clean: bool = False
+    workspace_dir,
+    *,
+    as_of_date: date = AS_OF_DATE,
+    clean: bool = False,
+    team_a_base_url: str | None = None,
 ) -> dict:
     """Generate the fixture workspace and return the manifest dict.
 
@@ -769,7 +788,11 @@ def generate_fixture(
         )
 
     workspace_dir.mkdir(parents=True, exist_ok=True)
-    fixture = build_reconciliation_fixture(workspace_dir, as_of_date=as_of_date)
+    fixture = build_reconciliation_fixture(
+        workspace_dir,
+        as_of_date=as_of_date,
+        team_a_base_url=team_a_base_url,
+    )
     observed = _validate_generated(fixture, workspace_dir)
     manifest = _build_manifest(fixture, workspace_dir, observed)
     manifest_path.write_text(
@@ -784,6 +807,8 @@ def _print_summary(workspace_dir: Path, manifest: dict) -> None:
         "Reconciliation fixture generated (mock runtime data; do not commit).",
         f"SOURCE_RUN_ID={manifest['source_run_id']}",
         f"SCORE_DATASET_RUN_ID={manifest['score_dataset_run_id']}",
+        f"source_mode={manifest['source_mode']}",
+        f"team_a_base_url={manifest['team_a_base_url']}",
         f"as_of_date={manifest['as_of_date']}  data_version={manifest['data_version']}",
         f"counts={manifest['counts']}",
         f"segment_distribution={manifest['segment_distribution']}",
@@ -818,6 +843,10 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Remove the workspace dir before regenerating (avoids silent overwrite).",
     )
+    parser.add_argument(
+        "--team-a-base-url",
+        help="Use this Team A-compatible HTTP API instead of the in-process mock transport.",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -832,7 +861,10 @@ def main(argv: list[str] | None = None) -> int:
     workspace_dir = Path(args.workspace_dir)
     try:
         manifest = generate_fixture(
-            workspace_dir, as_of_date=as_of_date, clean=args.clean
+            workspace_dir,
+            as_of_date=as_of_date,
+            clean=args.clean,
+            team_a_base_url=args.team_a_base_url,
         )
     except FixtureError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
