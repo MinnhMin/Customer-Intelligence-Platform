@@ -50,7 +50,7 @@ Team A API/Data Dictionary
 | `S2-ANL-02` | Sprint 2 | Insight API, Analytics và Dashboard | Nguyễn Tuấn Minh | P0 | Customer Insight API chạy được | `S2-ANL-01`, `S2-DATA-03` | DONE |
 | `S2-ANL-03` | Sprint 2 | Insight API, Analytics và Dashboard | Nguyễn Tuấn Minh | P0 | Dashboard đơn giản chạy được | `S2-DATA-03` | DONE |
 | `S2-ANL-04` | Sprint 2 | Insight API, Analytics và Dashboard | Nguyễn Tuấn Minh | P0 | Bằng chứng đối soát API, Dashboard và dataset | `S2-ANL-02`, `S2-ANL-03` | DONE |
-| `S2-INT-01` | Sprint 2 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Bằng chứng tích hợp đầu-cuối, bằng chứng Team C gọi Customer Insight API và bộ dữ liệu demo Sprint Review | `S2-C360-04`, `S2-DATA-04`, `S2-ANL-04`, `S2-DOC-01`, `S2-DOC-02`, `S2-DOC-03` | IN PROGRESS |
+| `S2-INT-01` | Sprint 2 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Bằng chứng tích hợp đầu-cuối, bằng chứng Team C gọi Customer Insight API và bộ dữ liệu demo Sprint Review | `S2-C360-04`, `S2-DATA-04`, `S2-ANL-04`, `S2-DOC-01`, `S2-DOC-02`, `S2-DOC-03` | DONE |
 | `S2-DOC-01` | Sprint 2 | Tích hợp và tài liệu | Nguyễn Tuấn Minh | P1 | API Usage và Dashboard Guide | `S2-ANL-01`, `S2-ANL-02`, `S2-ANL-03` | DONE |
 | `S2-DOC-02` | Sprint 2 | Tích hợp và tài liệu | Cao Đặng Quốc Vương | P0 | Rule Definition đã review | `S2-C360-02`, `S2-C360-04` | DONE |
 | `S2-DOC-03` | Sprint 2 | Tích hợp và tài liệu | Nguyễn Tuấn Minh | P0 | Approved RFM-only Score Formula draft | Business Metrics của Sprint 1, `S2-C360-01` | DONE |
