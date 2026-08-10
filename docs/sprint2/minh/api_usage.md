@@ -76,7 +76,7 @@ Mọi response (thành công và lỗi) dùng chung một envelope:
 |---|---|---|
 | `as_of_date` | Ngày chốt snapshot (`YYYY-MM-DD`) của dữ liệu trả về | Mọi endpoint |
 | `data_version` | Phiên bản định nghĩa/contract sinh dữ liệu (vd `"sprint1"`) | Mọi endpoint |
-| `run_id` | Định danh lần chạy sinh dữ liệu; bắt buộc ở `200` khi lấy từ Customer Score Dataset | `/segment`, `/score`, phần feature của `/profile` |
+| `run_id` | Định danh snapshot: `/profile` dùng `SOURCE_RUN_ID`; `/segment` và `/score` dùng `SCORE_DATASET_RUN_ID` | Mọi endpoint customer (`/customer/{id}/...`) |
 | `generated_at` | Thời điểm server tạo response (ISO 8601) — không thay `as_of_date` | Mọi endpoint |
 | `segment_catalog_version` | Phiên bản danh mục segment | Chỉ `/segments` |
 
@@ -99,20 +99,26 @@ Khi lỗi, `data = null` và `error` có cấu trúc:
 { "code": "<ENUM>", "message": "<mô tả người-đọc-được>", "customer_id": 123 }
 ```
 
-`error.customer_id` echo lại id yêu cầu nếu parse được, `null` nếu không.
+`error.customer_id` thường echo lại id yêu cầu nếu parse được. Tuy nhiên lỗi cấp
+snapshot (ví dụ Score Dataset chưa sẵn sàng hoặc corrupt) có thể trả `null` dù id hợp
+lệ; dùng URL/request log của chính consumer để đối chiếu request, không dùng field này
+làm correlation id.
 
 | HTTP | `error.code` | Nguyên nhân | Consumer nên làm gì |
 |---|---|---|---|
-| `400` | `INVALID_CUSTOMER_ID` | `{id}` không phải số nguyên dương (vd `abc`, `-3`, `1.5`, rỗng) | Sửa tham số đầu vào; không retry với cùng id sai |
-| `404` | `CUSTOMER_NOT_FOUND` | Không có customer, hoặc customer bị quarantine | Coi như không có dữ liệu; không retry; không suy đoán tồn tại từ thông điệp |
+| `400` | `INVALID_CUSTOMER_ID` | `{id}` có mặt nhưng không phải số nguyên dương (vd `abc`, `-3`, `1.5`) | Sửa tham số đầu vào; không retry với cùng id sai |
+| `404` | `CUSTOMER_NOT_FOUND` | Customer không tồn tại; với `/segment` và `/score`, cũng áp dụng cho customer bị quarantine | Coi như không có dữ liệu cho endpoint đã gọi; không retry; không suy đoán tồn tại từ thông điệp |
 | `409` | `SCORE_NOT_READY` | Customer hợp lệ nhưng Score Dataset chưa có dòng/chưa cấu hình | Chờ Team B phát hành score; retry sau; **không** coi là `404` |
-| `500` | `INTERNAL_ERROR` | Snapshot nguồn tạm thời không đọc được | Retry với backoff; báo Team B nếu kéo dài; đọc `meta.generated_at` để log |
+| `500` | `INTERNAL_ERROR` | Snapshot nguồn không đọc được, hoặc Score Dataset tồn tại nhưng corrupt | Retry với backoff; báo Team B nếu kéo dài; đọc `meta.generated_at` để log |
 
 Lưu ý phân biệt:
 
 - `400` (id sai định dạng) khác `404` (id đúng định dạng nhưng không tồn tại).
-- `404` khác `409`: `404` là "không có / bị loại", `409` là "hợp lệ nhưng score
-  chưa sẵn sàng".
+- `/profile` của customer bị quarantine vẫn trả `200`, với
+  `feature_availability = "UNAVAILABLE_PREVALIDATION"` và `features = null`; chỉ
+  `/segment` và `/score` trả `404` cho customer này.
+- `404` khác `409`: `404` là customer không có dữ liệu cho endpoint đã gọi (hoặc bị
+  quarantine ở `/segment`/`/score`), `409` là customer hợp lệ nhưng score chưa sẵn sàng.
 - `GET /segments` **không** có `{id}` nên chỉ trả `200` hoặc `500`.
 - Thông điệp lỗi không chứa PII, stack trace hay chi tiết nội bộ; đừng parse
   `message` để lấy logic — hãy dựa vào `error.code`.
@@ -371,8 +377,9 @@ Khi Team B host API sau này:
 - **Rule ở approved draft:** `rule_version = s2-segmentation-draft-v1` là bản đã khớp
   implementation Sprint 2, **chưa** phải production rule.
 - **Unversioned path:** không dùng `/v1` trong Sprint 2.
-- **Không sinh dữ liệu giả:** customer bị quarantine trả `404`; customer hợp lệ nhưng
-  chưa có score trả `409` — API không trả score/segment bịa hay stale.
+- **Không sinh dữ liệu giả:** `/profile` của customer bị quarantine chỉ báo feature
+  không sẵn sàng; `/segment` và `/score` trả `404`. Customer hợp lệ nhưng chưa có score
+  trả `409` — API không trả score/segment bịa hay stale.
 
 ---
 

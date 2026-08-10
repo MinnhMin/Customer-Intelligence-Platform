@@ -26,9 +26,9 @@ Bảng mã lỗi (`api/errors.py`):
 | Code | HTTP | Ý nghĩa |
 | --- | --- | --- |
 | `INVALID_CUSTOMER_ID` | 400 | `{id}` không phải số nguyên dương |
-| `CUSTOMER_NOT_FOUND` | 404 | Không có customer, hoặc customer bị quarantine |
+| `CUSTOMER_NOT_FOUND` | 404 | Không có customer; với `/segment` và `/score`, cũng áp dụng cho customer bị quarantine |
 | `SCORE_NOT_READY` | 409 | Customer hợp lệ nhưng Score Dataset chưa có dòng/chưa cấu hình |
-| `INTERNAL_ERROR` | 500 | Snapshot nguồn không đọc được |
+| `INTERNAL_ERROR` | 500 | Snapshot nguồn không đọc được, hoặc Score Dataset tồn tại nhưng corrupt |
 
 `GET /customer/{id}/segment` trả về segment cùng **điểm tổng `customer_score`** (integer 0..100) lấy nguyên từ cùng dòng Customer Score Dataset mà `/score` đọc, để consumer tra cứu nhanh "segment + điểm tổng" trong một lần gọi. Breakdown Recency/Frequency/Monetary, `engagement_score` (hiện `null`, RFM-only theo `sprint2-score-rfm-v1`), `score_basis` và `formula_version` chỉ có ở `/customer/{id}/score`. Thay đổi chỉ bổ sung field response; route, envelope và error code không đổi. Vì vậy thay đổi tương thích ngược với consumer bỏ qua field chưa biết. Consumer dùng schema strict/đóng (ví dụ `additionalProperties: false`) cần cập nhật schema để chấp nhận `customer_score`.
 

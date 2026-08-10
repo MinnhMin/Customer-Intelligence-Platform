@@ -4,9 +4,10 @@ Tài liệu hướng dẫn thực hành dành cho **Marketing / CRM / người v
 Mục tiêu là giúp bạn mở, đọc và làm mới Dashboard đúng cách, hiểu ba khu vực phân tích
 và xử lý tình huống dữ liệu chưa sẵn sàng — mà không cần đọc code.
 
-> **Trạng thái:** Sprint 2, RFM-only, rule ở mức approved draft. Các con số trên
-> Dashboard lấy nguyên từ Customer Score Dataset đã publish; số liệu minh họa trong
-> tài liệu này không phải production.
+> **Trạng thái:** Sprint 2, RFM-only, rule ở mức approved draft. Segment Distribution
+> và VIP List lấy từ Customer Score Dataset đã publish; Revenue Distribution truy vết
+> `total_revenue` đã publish từ Customer Feature Dataset Sprint 1 cùng snapshot nguồn.
+> Số liệu minh họa trong tài liệu này không phải production.
 
 ---
 

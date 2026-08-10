@@ -52,7 +52,7 @@ segment (thuộc `S2-C360-02` / `S2-C360-03`).
 
 | Tham số | Vị trí | Kiểu | Ràng buộc | Lỗi nếu vi phạm |
 |---|---|---|---|---|
-| `id` | path | integer | Số nguyên dương (`>= 1`), khớp `customer_id` canonical (`S1-C360-02`) | `400` nếu không phải số nguyên dương hợp lệ (vd `abc`, `-3`, `1.5`, rỗng) |
+| `id` | path | integer | Số nguyên dương (`>= 1`), khớp `customer_id` canonical (`S1-C360-02`) | `400` nếu id có mặt nhưng không phải số nguyên dương hợp lệ (vd `abc`, `-3`, `1.5`) |
 
 - `id` **hợp lệ về định dạng nhưng không tồn tại** → `404` (phân biệt rõ với `400`).
 - `customer_id` là khóa canonical; **không** cho phép tra cứu bằng email/phone
@@ -95,7 +95,7 @@ Khi lỗi, `data = null` và `error` có cấu trúc:
 |---|---|---|---|
 | `code` | string (enum) | Có | Mã lỗi ổn định: `INVALID_CUSTOMER_ID`, `CUSTOMER_NOT_FOUND`, `SCORE_NOT_READY`, `INTERNAL_ERROR` |
 | `message` | string | Có | Mô tả người-đọc-được, **không** lộ chi tiết nội bộ (stack trace, query, path hệ thống) |
-| `customer_id` | integer \| null | Không | Echo lại id đã yêu cầu nếu parse được; `null` nếu không parse được |
+| `customer_id` | integer \| null | Không | Thường echo lại id đã yêu cầu nếu parse được; có thể `null` với lỗi cấp snapshot (vd Score Dataset chưa sẵn sàng/corrupt), hoặc khi id không parse được |
 
 Quy tắc lỗi:
 - Không trả dữ liệu cũ (stale) dưới dạng response thành công khi nguồn chưa sẵn sàng.
@@ -108,7 +108,7 @@ Quy tắc lỗi:
 |---|---|---|---|
 | `as_of_date` | string `YYYY-MM-DD` \| null | Tất cả | Ngày chốt snapshot của dữ liệu trả về; giá trị hợp lệ ở `200`, có thể `null` ở `500` khi không truy xuất được snapshot |
 | `data_version` | string \| null | Tất cả | Phiên bản định nghĩa/contract sinh dữ liệu (vd `"sprint1"`); giá trị hợp lệ ở `200`, có thể `null` ở `500` |
-| `run_id` | string \| null | `/segment`, `/score` (và phần feature của `/profile`) | Định danh lần chạy sinh Customer Score Dataset; **bắt buộc khi response `200` lấy từ Customer Score Dataset**, có thể `null` ở `500` |
+| `run_id` | string \| null | Mọi endpoint customer | Định danh snapshot: `/profile` dùng `SOURCE_RUN_ID`; `/segment` và `/score` dùng `SCORE_DATASET_RUN_ID`. Bắt buộc ở response `200`, có thể `null` ở `500` |
 | `generated_at` | string ISO 8601 | Tất cả (không bao giờ `null`) | Thời điểm server tạo response (không thay `as_of_date`) |
 | `segment_catalog_version` | string \| null | Chỉ `/segments` | Phiên bản danh mục segment; bám theo approved-draft Rule Definition (`S2-C360-02`), hiện `s2-segmentation-draft-v1`; giá trị hợp lệ ở `200`, có thể `null` ở `500` |
 
