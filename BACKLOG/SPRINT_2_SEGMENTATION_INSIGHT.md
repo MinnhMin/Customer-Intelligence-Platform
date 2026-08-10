@@ -109,17 +109,17 @@ Mỗi task có đúng một người phụ trách chịu trách nhiệm chính. 
 
 ## Danh sách kiểm tra validation
 
-- [ ] Revenue âm hoặc không hợp lệ, booking trùng và feature bắt buộc bị thiếu được phát hiện, đếm và nêu ví dụ trong pre-validation trước segmentation và scoring.
-- [ ] Booking trùng được phát hiện theo khóa/rule đã tài liệu hóa; ảnh hưởng đến Frequency và Monetary được kiểm soát.
-- [ ] Feature bắt buộc bị thiếu được thống kê theo field; không có dòng lỗi nào được đưa vào scoring mà không được ghi nhận.
-- [ ] Mọi customer hợp lệ có đúng một segment trong VIP, High Value, Potential, New Customer, Inactive hoặc Churn Risk.
-- [ ] Không có segment null; trường hợp nhiều rule cùng khớp dùng đúng precedence và trường hợp không khớp rule chuyên biệt dùng đúng fallback đã phê duyệt.
-- [ ] Recency, Frequency, Monetary, Engagement và customer score nằm trong range đã tài liệu hóa và có thể tái lập.
-- [ ] Sau khi segmentation và scoring hoàn tất, segment null, segment hoặc score không hợp lệ và bản ghi đầu ra trùng được phát hiện; dòng lỗi được từ chối hoặc cách ly kèm lý do.
-- [ ] Số dòng đầu vào bằng tổng số dòng đầu ra hợp lệ, bị từ chối và bị cách ly theo quy tắc đối soát đã công bố.
-- [ ] API, Dashboard và Customer Score Dataset dùng cùng snapshot/as-of date và cho kết quả nhất quán.
-- [ ] Segment Distribution, Revenue Distribution và VIP List làm mới được từ dữ liệu hiện hành.
-- [ ] Mọi nhóm lỗi và kết quả kiểm tra được truy vết đến Sprint 2 Validation Report.
+- [x] Revenue âm hoặc không hợp lệ, booking trùng và feature bắt buộc bị thiếu được phát hiện, đếm và nêu ví dụ trong pre-validation trước segmentation và scoring.
+- [x] Booking trùng được phát hiện theo khóa/rule đã tài liệu hóa; ảnh hưởng đến Frequency và Monetary được kiểm soát.
+- [x] Feature bắt buộc bị thiếu được thống kê theo field; không có dòng lỗi nào được đưa vào scoring mà không được ghi nhận.
+- [x] Mọi customer hợp lệ có đúng một segment trong VIP, High Value, Potential, New Customer, Inactive hoặc Churn Risk.
+- [x] Không có segment null; trường hợp nhiều rule cùng khớp dùng đúng precedence và trường hợp không khớp rule chuyên biệt dùng đúng fallback đã phê duyệt.
+- [x] Recency, Frequency, Monetary, Engagement và customer score nằm trong range đã tài liệu hóa và có thể tái lập.
+- [x] Sau khi segmentation và scoring hoàn tất, segment null, segment hoặc score không hợp lệ và bản ghi đầu ra trùng được phát hiện; dòng lỗi được từ chối hoặc cách ly kèm lý do.
+- [x] Số dòng đầu vào bằng tổng số dòng đầu ra hợp lệ, bị từ chối và bị cách ly theo quy tắc đối soát đã công bố.
+- [x] API, Dashboard và Customer Score Dataset dùng cùng snapshot/as-of date và cho kết quả nhất quán.
+- [x] Segment Distribution, Revenue Distribution và VIP List làm mới được từ dữ liệu hiện hành.
+- [x] Mọi nhóm lỗi và kết quả kiểm tra được truy vết đến Sprint 2 Validation Report (`validation_status=PASS`, run `20260810T031434Z-a3b9028a`).
 
 ## Định nghĩa Hoàn thành Sprint
 

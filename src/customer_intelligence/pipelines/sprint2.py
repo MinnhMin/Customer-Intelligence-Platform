@@ -261,7 +261,14 @@ def run_sprint2_validation_report(
 
     run_id = create_run_id()
     report = build_sprint2_validation_report(
-        prevalidation, score_dataset_result, dataset_rows, reconciliation, run_id=run_id,
+        prevalidation,
+        score_dataset_result,
+        dataset_rows,
+        reconciliation,
+        run_id=run_id,
+        actual_dataset_checksum=checksum_file(
+            output_dir / "sprint2" / score_dataset_run_id / "customer_score_dataset.json"
+        ),
     )
     if report["source_run_id"] != source_run_id:
         raise ValueError(
@@ -279,4 +286,5 @@ def run_sprint2_validation_report(
         "rejected_count": report["counts"]["rejected_count"],
         "quarantined_count": report["counts"]["quarantined_count"],
         "reconciliation_status": report["reconciliation"]["status"],
+        "validation_status": report["validation_status"],
     }

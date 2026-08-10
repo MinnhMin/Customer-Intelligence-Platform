@@ -56,6 +56,7 @@ def _build(**overrides):
         "dataset_rows": [_row(1), _row(2)],
         "reconciliation": None,
         "run_id": "validation-1",
+        "actual_dataset_checksum": "sha256:dataset",
     }
     inputs.update(overrides)
     return build_sprint2_validation_report(**inputs)
@@ -183,6 +184,8 @@ def test_reconciliation_not_run_when_none_provided():
     report = _build(reconciliation=None)
 
     assert report["reconciliation"] == {"status": "NOT_RUN", "passed": None, "failed_checks": []}
+    assert report["validation_status"] == "FAIL"
+    assert report["passed"] is False
 
 
 def test_reconciliation_summary_reports_failed_checks():
@@ -199,6 +202,49 @@ def test_reconciliation_summary_reports_failed_checks():
         "passed": False,
         "failed_checks": ["vip_list_vs_dataset"],
     }
+    assert report["validation_status"] == "FAIL"
+
+
+def test_validation_passes_only_when_reconciliation_passes():
+    report = _build(reconciliation={"passed": True, "checks": []})
+
+    assert report["validation_status"] == "PASS"
+    assert report["passed"] is True
+
+
+def test_dataset_metadata_mismatch_fails_validation_with_an_integrity_finding():
+    report = _build(
+        dataset_rows=[_row(1)],
+        reconciliation={"passed": True, "checks": []},
+        actual_dataset_checksum="sha256:actual",
+    )
+
+    assert report["validation_status"] == "FAIL"
+    assert report["dataset_integrity"] == {
+        "row_count_matches": False,
+        "checksum_matches": False,
+    }
+    findings = {group["issue_type"] for group in report["issue_groups"]}
+    assert {"dataset_row_count_mismatch", "dataset_checksum_mismatch"} <= findings
+
+
+def test_invalid_output_rows_become_issue_groups_without_crashing():
+    report = _build(
+        dataset_rows=[
+            _row(1, segment=None, customer_score=150),
+            _row(1, segment="Ghost Segment", monetary_score=9),
+        ],
+        reconciliation={"passed": True, "checks": []},
+    )
+
+    assert report["validation_status"] == "FAIL"
+    assert report["unexpected_segments"] == ["Ghost Segment"]
+    findings = {group["issue_type"]: group for group in report["issue_groups"]}
+    assert findings["null_segment"]["count"] == 1
+    assert findings["invalid_segment"]["count"] == 1
+    assert findings["duplicate_output_row"]["count"] == 2
+    assert findings["invalid_customer_score"]["count"] == 1
+    assert findings["invalid_monetary_score"]["count"] == 1
 
 
 def test_mismatched_prevalidation_linkage_raises():

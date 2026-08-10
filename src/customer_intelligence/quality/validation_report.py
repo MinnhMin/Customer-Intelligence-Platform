@@ -24,10 +24,13 @@ _CUSTOMER_SCORE_RANGE = (0, 100)
 _PREVALIDATION_OWNER = "Nguyễn Khánh Toàn (S2-DATA-01 pre-validation)"
 _CARRIED_FORWARD_OWNER = "Sprint 1 (carried forward per S2-DATA-01)"
 _JOIN_OWNER = "Nguyễn Khánh Toàn (S2-DATA-03 dataset join/validation)"
+_OUTPUT_OWNER = "Nguyễn Khánh Toàn (S2-DATA-04 output validation)"
+_RECONCILIATION_OWNER = "Nguyễn Tuấn Minh (S2-ANL-04 reconciliation)"
 _QUARANTINE_DECISION = (
     "Row excluded from the Customer Score Dataset; reason retained in the "
     "quarantine/audit trail, never silently corrected."
 )
+_REPAIR_DECISION = "Do not treat this validation run as passing; repair the artifact and rerun validation."
 
 
 def _issue_group(issue_type: str, bucket: dict, owner: str) -> dict:
@@ -38,6 +41,17 @@ def _issue_group(issue_type: str, bucket: dict, owner: str) -> dict:
         "owner": owner,
         "impact": f"{bucket.get('count', 0)} row(s) excluded from the Customer Score Dataset.",
         "decision": _QUARANTINE_DECISION,
+    }
+
+
+def _finding_group(issue_type: str, rows: list[dict], owner: str, decision: str) -> dict:
+    return {
+        "issue_type": issue_type,
+        "count": len(rows),
+        "examples": rows[:3],
+        "owner": owner,
+        "impact": f"{len(rows)} finding(s) prevent this validation run from passing.",
+        "decision": decision,
     }
 
 
@@ -88,10 +102,13 @@ def build_sprint2_validation_report(
     reconciliation: dict | None,
     *,
     run_id: str,
+    actual_dataset_checksum: str,
 ) -> dict:
     """Build the Sprint 2 Validation Report (S2-DATA-04) from already-published
     stage artifacts. Re-checks stage linkage rather than trusting it, per the
     established pattern of re-validating at every pipeline stage boundary."""
+    if prevalidation.get("status") != "COMPLETE":
+        raise ValueError(f"Pre-validation run {prevalidation.get('run_id')} is not COMPLETE.")
     if score_dataset_result.get("status") != "COMPLETE":
         raise ValueError(f"Score dataset run {score_dataset_result.get('run_id')} is not COMPLETE.")
     if score_dataset_result.get("prevalidation_run_id") != prevalidation.get("run_id"):
@@ -99,7 +116,8 @@ def build_sprint2_validation_report(
     if score_dataset_result.get("source_run_id") != prevalidation.get("source_run_id"):
         raise ValueError("Score dataset result source_run_id does not match the pre-validation source_run_id.")
 
-    excluded_ids = {row.get("customer_id") for row in prevalidation.get("excluded", [])}
+    excluded_rows = prevalidation.get("excluded", [])
+    excluded_ids = {row.get("customer_id") for row in excluded_rows}
     join_only_quarantine = [
         row for row in score_dataset_result.get("quarantined", []) if row.get("customer_id") not in excluded_ids
     ]
@@ -120,14 +138,37 @@ def build_sprint2_validation_report(
     input_row_count = prevalidation.get("input_row_count", 0)
     eligible_count = len(prevalidation.get("eligible_customer_ids", []))
     valid_count = score_dataset_result.get("valid_count", len(dataset_rows))
-    rejected_count = len(excluded_ids)
+    rejected_count = len(excluded_rows)
     quarantined_count = len(join_only_quarantine)
 
     segment_counts = Counter(row.get("segment") for row in dataset_rows)
     segment_distribution = {segment: segment_counts.get(segment, 0) for segment in OFFICIAL_SEGMENTS}
-    unexpected_segments = sorted(
-        segment for segment in segment_counts if segment not in OFFICIAL_SEGMENTS
-    )
+    null_segment_rows = [row for row in dataset_rows if row.get("segment") is None]
+    invalid_segment_rows = [
+        row
+        for row in dataset_rows
+        if row.get("segment") is not None and row.get("segment") not in OFFICIAL_SEGMENTS
+    ]
+    unexpected_segments = sorted({str(row.get("segment")) for row in invalid_segment_rows})
+
+    output_issue_groups = []
+    if null_segment_rows:
+        output_issue_groups.append(
+            _finding_group("null_segment", null_segment_rows, _OUTPUT_OWNER, _REPAIR_DECISION)
+        )
+    if invalid_segment_rows:
+        output_issue_groups.append(
+            _finding_group("invalid_segment", invalid_segment_rows, _OUTPUT_OWNER, _REPAIR_DECISION)
+        )
+
+    customer_id_counts = Counter(repr(row.get("customer_id")) for row in dataset_rows)
+    duplicate_output_rows = [
+        row for row in dataset_rows if customer_id_counts[repr(row.get("customer_id"))] > 1
+    ]
+    if duplicate_output_rows:
+        output_issue_groups.append(
+            _finding_group("duplicate_output_row", duplicate_output_rows, _OUTPUT_OWNER, _REPAIR_DECISION)
+        )
 
     score_ranges = {
         field_name: _score_range_summary(dataset_rows, field_name, *_SCORE_COMPONENT_RANGE)
@@ -135,6 +176,63 @@ def build_sprint2_validation_report(
     }
     score_ranges["customer_score"] = _score_range_summary(dataset_rows, "customer_score", *_CUSTOMER_SCORE_RANGE)
     out_of_range_count = sum(field_summary["out_of_range_count"] for field_summary in score_ranges.values())
+    for field_name, (low, high) in {
+        **{field_name: _SCORE_COMPONENT_RANGE for field_name in _SCORE_COMPONENT_FIELDS},
+        "customer_score": _CUSTOMER_SCORE_RANGE,
+    }.items():
+        invalid_rows = [
+            row for row in dataset_rows if not _in_range(row.get(field_name), low, high)
+        ]
+        if invalid_rows:
+            output_issue_groups.append(
+                _finding_group(
+                    f"invalid_{field_name}", invalid_rows, _OUTPUT_OWNER, _REPAIR_DECISION
+                )
+            )
+
+    dataset_integrity = {
+        "row_count_matches": score_dataset_result.get("valid_count") == len(dataset_rows),
+        "checksum_matches": score_dataset_result.get("dataset_checksum") == actual_dataset_checksum,
+    }
+    if not dataset_integrity["row_count_matches"]:
+        output_issue_groups.append(
+            _finding_group(
+                "dataset_row_count_mismatch",
+                [{"reported": score_dataset_result.get("valid_count"), "actual": len(dataset_rows)}],
+                _OUTPUT_OWNER,
+                _REPAIR_DECISION,
+            )
+        )
+    if not dataset_integrity["checksum_matches"]:
+        output_issue_groups.append(
+            _finding_group(
+                "dataset_checksum_mismatch",
+                [{"reported": score_dataset_result.get("dataset_checksum"), "actual": actual_dataset_checksum}],
+                _OUTPUT_OWNER,
+                _REPAIR_DECISION,
+            )
+        )
+
+    reconciliation_summary = _reconciliation_summary(reconciliation)
+    if reconciliation_summary["passed"] is not True:
+        output_issue_groups.append(
+            _finding_group(
+                "reconciliation_not_passed",
+                [{"status": reconciliation_summary["status"], "failed_checks": reconciliation_summary["failed_checks"]}],
+                _RECONCILIATION_OWNER,
+                "Run and pass S2-ANL-04 reconciliation before approving this validation report.",
+            )
+        )
+
+    counts_reconciliation = {
+        "input_partition_balanced": input_row_count == valid_count + rejected_count + quarantined_count,
+        "eligible_partition_balanced": eligible_count == valid_count + quarantined_count,
+    }
+    passed = (
+        all(dataset_integrity.values())
+        and all(counts_reconciliation.values())
+        and not output_issue_groups
+    )
 
     return {
         "run_id": run_id,
@@ -142,24 +240,24 @@ def build_sprint2_validation_report(
         "prevalidation_run_id": prevalidation.get("run_id"),
         "score_dataset_run_id": score_dataset_result.get("run_id"),
         "status": "COMPLETE",
+        "validation_status": "PASS" if passed else "FAIL",
+        "passed": passed,
         "counts": {
             "input_row_count": input_row_count,
             "valid_count": valid_count,
             "rejected_count": rejected_count,
             "quarantined_count": quarantined_count,
         },
-        "counts_reconciliation": {
-            "input_partition_balanced": input_row_count == valid_count + rejected_count + quarantined_count,
-            "eligible_partition_balanced": eligible_count == valid_count + quarantined_count,
-        },
-        "issue_groups": issue_groups,
+        "counts_reconciliation": counts_reconciliation,
+        "issue_groups": issue_groups + output_issue_groups,
         "segment_distribution": segment_distribution,
         "unexpected_segments": unexpected_segments,
         "score_ranges": score_ranges,
         "out_of_range_count": out_of_range_count,
+        "dataset_integrity": dataset_integrity,
         "reproducibility": {
             "reproducibility_checksum": score_dataset_result.get("reproducibility_checksum"),
             "dataset_checksum": score_dataset_result.get("dataset_checksum"),
         },
-        "reconciliation": _reconciliation_summary(reconciliation),
+        "reconciliation": reconciliation_summary,
     }
