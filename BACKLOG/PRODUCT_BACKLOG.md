@@ -45,7 +45,7 @@ Team A API/Data Dictionary
 | `S2-DATA-01` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Kết quả pre-validation và danh sách dòng đủ điều kiện xử lý | Customer Feature Dataset, Business Metrics và Data Quality Report của Sprint 1; `S2-C360-01` | DONE |
 | `S2-DATA-02` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Scoring pipeline RFM-only có thể tái lập | `S2-DATA-01`, `S2-DOC-03` | DONE |
 | `S2-DATA-03` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Customer Score Dataset đã kiểm tra và tập dòng cách ly | `S2-C360-03`, `S2-DATA-02` | DONE |
-| `S2-DATA-04` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Sprint 2 Validation Report | `S2-DATA-01`, `S2-DATA-03`, `S2-ANL-04` | BACKLOG |
+| `S2-DATA-04` | Sprint 2 | Scoring Pipeline và Data Validation | Nguyễn Khánh Toàn | P0 | Sprint 2 Validation Report | `S2-DATA-01`, `S2-DATA-03`, `S2-ANL-04` | DONE |
 | `S2-ANL-01` | Sprint 2 | Insight API, Analytics và Dashboard | Nguyễn Tuấn Minh | P0 | Approved Customer Insight API specification | Customer Profile; `S2-C360-01`, `S2-DOC-03` | DONE |
 | `S2-ANL-02` | Sprint 2 | Insight API, Analytics và Dashboard | Nguyễn Tuấn Minh | P0 | Customer Insight API chạy được | `S2-ANL-01`, `S2-DATA-03` | DONE |
 | `S2-ANL-03` | Sprint 2 | Insight API, Analytics và Dashboard | Nguyễn Tuấn Minh | P0 | Dashboard đơn giản chạy được | `S2-DATA-03` | DONE |

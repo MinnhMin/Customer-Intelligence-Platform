@@ -9,6 +9,7 @@ from customer_intelligence.pipelines.sprint2 import (
     run_sprint2_scoring,
     run_sprint2_score_dataset,
     run_sprint2_segmentation,
+    run_sprint2_validation_report,
 )
 
 
@@ -30,6 +31,10 @@ def main() -> None:
     run5.add_argument("--prevalidation-run-id", required=True, help="run_id of the S2-DATA-01 result")
     run5.add_argument("--scoring-run-id", required=True, help="run_id of the S2-DATA-02 result")
     run5.add_argument("--segmentation-run-id", required=True, help="run_id of the S2-C360-03 result")
+    run6 = subparsers.add_parser("run-sprint2-validation-report")
+    run6.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 source snapshot")
+    run6.add_argument("--prevalidation-run-id", required=True, help="run_id of the S2-DATA-01 result")
+    run6.add_argument("--score-dataset-run-id", required=True, help="run_id of the S2-DATA-03 result")
     args = parser.parse_args()
     settings = Settings()
     if args.command == "run-sprint1":
@@ -47,6 +52,14 @@ def main() -> None:
             args.prevalidation_run_id,
             args.scoring_run_id,
             args.segmentation_run_id,
+            settings.output_dir,
+            settings.report_dir,
+        ))
+    elif args.command == "run-sprint2-validation-report":
+        print(run_sprint2_validation_report(
+            args.source_run_id,
+            args.prevalidation_run_id,
+            args.score_dataset_run_id,
             settings.output_dir,
             settings.report_dir,
         ))
