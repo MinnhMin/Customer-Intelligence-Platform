@@ -7,6 +7,7 @@ from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.datasets.score_dataset import build_customer_score_dataset
 from customer_intelligence.quality.audit import summarize_audit_events
 from customer_intelligence.quality.prevalidation import run_prevalidation
+from customer_intelligence.quality.validation_report import build_sprint2_validation_report
 from customer_intelligence.storage.snapshots import checksum_file, create_run_id
 
 
@@ -228,4 +229,54 @@ def run_sprint2_score_dataset(
         "valid_count": len(result.rows),
         "quarantined_count": len(result.quarantined),
         "reproducibility_checksum": result.reproducibility_checksum,
+    }
+
+
+def run_sprint2_validation_report(
+    source_run_id: str,
+    prevalidation_run_id: str,
+    score_dataset_run_id: str,
+    output_dir: Path,
+    report_dir: Path,
+) -> dict:
+    """S2-DATA-04: publish the Sprint 2 Validation Report from already-published
+    S2-DATA-01/S2-DATA-03 artifacts, folding in the S2-ANL-04 reconciliation
+    report when one has been generated for this score dataset run.
+    """
+    sprint2_report_dir = report_dir / "sprint2"
+    prevalidation = json.loads(
+        (sprint2_report_dir / prevalidation_run_id / "prevalidation_result.json").read_text(encoding="utf-8")
+    )[0]
+    score_dataset_result = json.loads(
+        (sprint2_report_dir / score_dataset_run_id / "score_dataset_result.json").read_text(encoding="utf-8")
+    )[0]
+    dataset_rows = json.loads(
+        (output_dir / "sprint2" / score_dataset_run_id / "customer_score_dataset.json").read_text(encoding="utf-8")
+    )
+
+    reconciliation_path = sprint2_report_dir / score_dataset_run_id / "reconciliation_report.json"
+    reconciliation = (
+        json.loads(reconciliation_path.read_text(encoding="utf-8"))[0] if reconciliation_path.exists() else None
+    )
+
+    run_id = create_run_id()
+    report = build_sprint2_validation_report(
+        prevalidation, score_dataset_result, dataset_rows, reconciliation, run_id=run_id,
+    )
+    if report["source_run_id"] != source_run_id:
+        raise ValueError(
+            f"Pre-validation run {prevalidation_run_id} belongs to source_run_id "
+            f"{report['source_run_id']}, not {source_run_id}."
+        )
+
+    write_json_records(sprint2_report_dir / run_id / "sprint2_validation_report.json", [report])
+    return {
+        "run_id": run_id,
+        "source_run_id": source_run_id,
+        "prevalidation_run_id": prevalidation_run_id,
+        "score_dataset_run_id": score_dataset_run_id,
+        "valid_count": report["counts"]["valid_count"],
+        "rejected_count": report["counts"]["rejected_count"],
+        "quarantined_count": report["counts"]["quarantined_count"],
+        "reconciliation_status": report["reconciliation"]["status"],
     }
