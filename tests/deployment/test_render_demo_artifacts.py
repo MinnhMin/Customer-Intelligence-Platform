@@ -80,3 +80,7 @@ def test_render_blueprint_runs_api_and_dashboard_from_the_same_demo_snapshot():
             "SOURCE_RUN_ID": SOURCE_RUN_ID,
             "SCORE_DATASET_RUN_ID": SCORE_RUN_ID,
         }
+
+
+def test_render_uses_the_supported_local_python_version():
+    assert Path(".python-version").read_text(encoding="utf-8").strip() == "3.13.5"
