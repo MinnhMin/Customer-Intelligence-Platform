@@ -15,11 +15,13 @@ same across issue types -- quarantine before publish, keep the reason.
 
 from collections import Counter
 
+from customer_intelligence.customer360.scoring import FORMULA_VERSION
 from customer_intelligence.dashboard.aggregations import OFFICIAL_SEGMENTS
 
 _SCORE_COMPONENT_FIELDS = ("recency_score", "frequency_score", "monetary_score")
 _SCORE_COMPONENT_RANGE = (1, 5)
 _CUSTOMER_SCORE_RANGE = (0, 100)
+_RFM_ACTIVE_COMPONENTS = ["R", "F", "M"]
 
 _PREVALIDATION_OWNER = "Nguyễn Khánh Toàn (S2-DATA-01 pre-validation)"
 _CARRIED_FORWARD_OWNER = "Sprint 1 (carried forward per S2-DATA-01)"
@@ -80,6 +82,24 @@ def _score_range_summary(rows: list[dict], field_name: str, low: int, high: int)
         "observed_max": max(numeric_values) if numeric_values else None,
         "out_of_range_count": len(out_of_range),
     }
+
+
+def _is_positive_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _customer_id_key(value):
+    """Canonicalize numeric-looking IDs for duplicate detection while validating type separately."""
+    if isinstance(value, bool):
+        return ("invalid", repr(value))
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        try:
+            return int(value.strip())
+        except ValueError:
+            pass
+    return ("invalid", repr(value))
 
 
 def _reconciliation_summary(reconciliation: dict | None) -> dict:
@@ -161,9 +181,17 @@ def build_sprint2_validation_report(
             _finding_group("invalid_segment", invalid_segment_rows, _OUTPUT_OWNER, _REPAIR_DECISION)
         )
 
-    customer_id_counts = Counter(repr(row.get("customer_id")) for row in dataset_rows)
+    invalid_customer_id_rows = [
+        row for row in dataset_rows if not _is_positive_int(row.get("customer_id"))
+    ]
+    if invalid_customer_id_rows:
+        output_issue_groups.append(
+            _finding_group("invalid_customer_id", invalid_customer_id_rows, _OUTPUT_OWNER, _REPAIR_DECISION)
+        )
+
+    customer_id_counts = Counter(_customer_id_key(row.get("customer_id")) for row in dataset_rows)
     duplicate_output_rows = [
-        row for row in dataset_rows if customer_id_counts[repr(row.get("customer_id"))] > 1
+        row for row in dataset_rows if customer_id_counts[_customer_id_key(row.get("customer_id"))] > 1
     ]
     if duplicate_output_rows:
         output_issue_groups.append(
@@ -188,6 +216,26 @@ def build_sprint2_validation_report(
                 _finding_group(
                     f"invalid_{field_name}", invalid_rows, _OUTPUT_OWNER, _REPAIR_DECISION
                 )
+            )
+
+    contract_checks = {
+        "invalid_engagement_score": [
+            row for row in dataset_rows if row.get("engagement_score") is not None
+        ],
+        "invalid_score_basis": [
+            row for row in dataset_rows if row.get("score_basis") != "RFM_ONLY"
+        ],
+        "invalid_active_components": [
+            row for row in dataset_rows if row.get("active_components") != _RFM_ACTIVE_COMPONENTS
+        ],
+        "invalid_formula_version": [
+            row for row in dataset_rows if row.get("formula_version") != FORMULA_VERSION
+        ],
+    }
+    for issue_type, invalid_rows in contract_checks.items():
+        if invalid_rows:
+            output_issue_groups.append(
+                _finding_group(issue_type, invalid_rows, _OUTPUT_OWNER, _REPAIR_DECISION)
             )
 
     dataset_integrity = {

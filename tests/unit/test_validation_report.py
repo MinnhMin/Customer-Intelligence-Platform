@@ -36,7 +36,7 @@ def _score_dataset_result(**overrides) -> dict:
     return result
 
 
-def _row(customer_id: int, **overrides) -> dict:
+def _row(customer_id, **overrides) -> dict:
     result = {
         "customer_id": customer_id,
         "segment": "VIP",
@@ -44,6 +44,10 @@ def _row(customer_id: int, **overrides) -> dict:
         "frequency_score": 4,
         "monetary_score": 4,
         "customer_score": 83,
+        "engagement_score": None,
+        "score_basis": "RFM_ONLY",
+        "active_components": ["R", "F", "M"],
+        "formula_version": "sprint2-score-rfm-v1",
     }
     result.update(overrides)
     return result
@@ -245,6 +249,43 @@ def test_invalid_output_rows_become_issue_groups_without_crashing():
     assert findings["duplicate_output_row"]["count"] == 2
     assert findings["invalid_customer_score"]["count"] == 1
     assert findings["invalid_monetary_score"]["count"] == 1
+
+
+def test_rfm_only_contract_violations_fail_validation():
+    report = _build(
+        dataset_rows=[
+            _row(
+                1,
+                engagement_score=2,
+                score_basis="RFME",
+                active_components=["R", "F", "M", "E"],
+                formula_version="sprint2-score-rfme-v1",
+            ),
+            _row(2),
+        ],
+        reconciliation={"passed": True, "checks": []},
+    )
+
+    findings = {group["issue_type"] for group in report["issue_groups"]}
+    assert report["validation_status"] == "FAIL"
+    assert {
+        "invalid_engagement_score",
+        "invalid_score_basis",
+        "invalid_active_components",
+        "invalid_formula_version",
+    } <= findings
+
+
+def test_customer_id_type_and_canonical_duplicates_fail_validation():
+    report = _build(
+        dataset_rows=[_row(1), _row("1")],
+        reconciliation={"passed": True, "checks": []},
+    )
+
+    findings = {group["issue_type"] for group in report["issue_groups"]}
+    assert report["validation_status"] == "FAIL"
+    assert "invalid_customer_id" in findings
+    assert "duplicate_output_row" in findings
 
 
 def test_mismatched_prevalidation_linkage_raises():

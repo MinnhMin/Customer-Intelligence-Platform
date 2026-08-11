@@ -5,7 +5,7 @@ Mentor Report \| Team B - Customer Intelligence Platform
 | **MỤC TIÊU** | **KẾT QUẢ** |
 |---|---|
 | Chuyển Customer 360 Sprint 1 thành Customer Segmentation, RFM-only Score, Customer Insight API và Dashboard có thể giải thích, đối soát và tái lập. | Customer Score Dataset, Validation Report, bốn Insight API endpoint, Dashboard ba khu vực và evidence tích hợp đầu-cuối. |
-| **KIỂM CHỨNG NỘI BỘ**<br>16/16 task bắt buộc DONE<br>100/100 customer hợp lệ<br>510 passed | **GIỚI HẠN**<br>Acceptance và deployment demo dùng synthetic fixture; chưa xác nhận Team A production hoặc Team C tích hợp production. |
+| **KIỂM CHỨNG NỘI BỘ**<br>16/16 task bắt buộc DONE<br>100/100 customer hợp lệ<br>512 passed | **GIỚI HẠN**<br>Acceptance và deployment demo dùng synthetic fixture; chưa xác nhận Team A production hoặc Team C tích hợp production. |
 
 # Tổng quan Customer Segmentation & Insight Engine
 
@@ -346,7 +346,7 @@ hợp production.
 | Scenario segmentation | 8/8 PASS | Sáu segment, precedence và fallback có explanation. |
 | Acceptance fixture | 100/100 valid | 0 rejected, 0 quarantined. |
 | Reconciliation | 6/6 PASS | Dataset, API, Dashboard, revenue và metadata khớp. |
-| Test suite | 510 passed | Unit, contract, integration, deployment artifact và negative path. |
+| Test suite | 512 passed | Unit, contract, integration, deployment artifact và negative path. |
 | Health demo | API/Dashboard 200 | Render synthetic services truy cập được tại evidence time. |
 
 Kiểm chứng là nội bộ và chạy trên synthetic fixture. Nó chứng minh implementation
