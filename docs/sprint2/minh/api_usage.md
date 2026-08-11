@@ -45,12 +45,48 @@ authentication/authorization, rate limit, pagination ở phía API.
 
 | Môi trường | Base URL |
 |---|---|
-| **Hosted / deployed** | **Chưa được phát hành.** |
+| **Hosted demo (synthetic)** | `https://customer-intelligence-api-demo.onrender.com` |
+| Swagger UI demo | `https://customer-intelligence-api-demo.onrender.com/docs` |
 | Local demo (Team B) | `http://127.0.0.1:8000` — xem [Phụ lục A](#phụ-lục-a-team-b--demo-local). |
 
-- Chưa có Base URL hosted/deployed ổn định.
+- Hosted demo đã sẵn sàng để Team C gọi thử end-to-end mà không cần chạy API cục bộ.
 - Đường dẫn Sprint 2 là **unversioned**: dùng `/customer/{id}/segment`, **không** dùng
   `/v1/customer/{id}/segment`. Việc hợp nhất vào `/v1` là phạm vi Sprint 3.
+
+### 2.1. Giới hạn của hosted demo
+
+Hosted demo là môi trường thử nghiệm, **không phải production deployment**:
+
+- Đây là **public demo chạy trên synthetic fixture**; dữ liệu trả về là dữ liệu sinh
+  tổng hợp, không phải dữ liệu khách hàng thật.
+- **Không** gửi dữ liệu khách hàng thật, token, cookie hay bất kỳ credential nào tới
+  endpoint này.
+- API **chưa** có authentication/authorization và **chưa** cấu hình CORS (xem
+  [§9](#9-giới-hạn-pii-authcors)).
+- Hạ tầng Render Free có thể **cold start / sleep**: request đầu tiên có thể chậm vài
+  chục giây. **Không có SLA**, không cam kết uptime hay thời gian phản hồi.
+- **Không** dùng số liệu từ demo làm kết quả business/production; đó là output minh họa
+  của fixture synthetic.
+
+### 2.2. Quickstart cho Team C trên hosted demo
+
+Copy-paste trong PowerShell (dùng `curl.exe` để tránh alias `Invoke-WebRequest`):
+
+```powershell
+$baseUrl = "https://customer-intelligence-api-demo.onrender.com"
+
+curl.exe -i "$baseUrl/health"
+curl.exe -i "$baseUrl/customer/1/profile"
+curl.exe -i "$baseUrl/customer/1/segment"
+curl.exe -i "$baseUrl/customer/1/score"
+curl.exe -i "$baseUrl/segments"
+```
+
+- `customer 1` là **synthetic demo customer** của fixture, không phải customer thật;
+  các id khác có thể trả `404` tùy fixture.
+- Request đầu tiên có thể chậm do cold start — hãy chờ và thử lại trước khi kết luận
+  API lỗi.
+- Có thể thử tương tác trực tiếp trên [Swagger UI demo](https://customer-intelligence-api-demo.onrender.com/docs).
 
 ---
 
@@ -356,7 +392,31 @@ Ràng buộc nhất quán cần kiểm giữa hai endpoint của cùng customer 
 
 ## 7. Nguyên tắc release / đối chiếu metadata
 
-Khi Team B host API sau này:
+**Snapshot của hosted demo hiện tại** (synthetic, không phải production):
+
+| Cấu hình | Giá trị |
+|---|---|
+| `SOURCE_RUN_ID` | `render-demo-source-v1` |
+| `SCORE_DATASET_RUN_ID` | `render-demo-score-v1` |
+| `as_of_date` | `2026-07-23` |
+| `data_version` | `sprint1` |
+
+Team C **phải kiểm** `as_of_date`, `data_version` và `run_id` trong `meta` của mọi
+Insight response (`/customer/...` và `/segments`) trước khi dùng dữ liệu, để chắc
+chắn đang đọc đúng snapshot. Endpoint `/health` chỉ là liveness probe nên không có
+`meta` snapshot.
+
+Cách đọc `meta.run_id` cho đúng:
+
+- `/customer/{id}/profile` → `meta.run_id` là **source run ID** (`SOURCE_RUN_ID`).
+- `/customer/{id}/segment` và `/customer/{id}/score` → `meta.run_id` là **score dataset
+  run ID** (`SCORE_DATASET_RUN_ID`).
+- Vì vậy `run_id` của `/profile` **khác** `run_id` của `/segment` / `/score` là **đúng
+  thiết kế**, không phải lỗi dữ liệu.
+- Ngược lại, `/segment` và `/score` của cùng một customer **phải khớp nhau** về
+  `as_of_date`, `data_version`, `run_id` và `customer_score`.
+
+Nguyên tắc chung khi đối chiếu release:
 
 - Team C **đối chiếu metadata response** (`as_of_date`, `data_version`, `run_id`,
   `segment_catalog_version`) với **release note do Team B cung cấp** để chắc chắn đang
@@ -389,15 +449,17 @@ Khi Team B host API sau này:
   `customer_id`, `name` và thuộc tính ít nhạy cảm (`gender`, `nationality`).
 - API Sprint 2 **chưa** có authentication/authorization và **chưa** cấu hình CORS.
   Vì vậy **không** dùng để public dữ liệu thật ra ngoài; chỉ phục vụ consumer nội bộ
-  trong môi trường được kiểm soát. Access control và public exposure là phạm vi Sprint 3.
+  trong môi trường được kiểm soát. Cũng vì lý do này, hosted demo ở [§2](#2-base-url)
+  chỉ chạy **synthetic fixture** (xem [§2.1](#21-giới-hạn-của-hosted-demo)). Access
+  control và public exposure là phạm vi Sprint 3.
 - Không log/echo PII trong error hay response.
 
 ---
 
 ## Phụ lục A: Team B / demo local
 
-Phần này dành cho người chạy API cục bộ để demo/thử. Consumer thông thường chỉ cần
-Base URL do Team B cung cấp.
+Phần này dành cho **Team B phát triển và debug** — người chạy API cục bộ. Consumer chỉ
+cần Base URL ở [§2](#2-base-url) (hosted demo hoặc Base URL do Team B cung cấp).
 
 **Base URL local:** `http://127.0.0.1:8000`
 **Swagger UI local:** `http://127.0.0.1:8000/docs`
@@ -422,7 +484,8 @@ API là service artifact-backed: nó đọc Customer Profile / Feature Dataset (
 và Customer Score Dataset (`SCORE_DATASET_RUN_ID`) đã publish từ đĩa. Chi tiết cấu hình
 run ID nằm trong [API Implementation Evidence](customer_insight_api_implementation.md).
 
-> Local demo **không** phải deployment. Xem [§2 Base URL](#2-base-url).
+> Local demo **không** phải deployment, và hosted demo ở [§2 Base URL](#2-base-url)
+> cũng **không** phải production deployment.
 
 ---
 
