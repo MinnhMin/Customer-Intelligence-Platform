@@ -12,6 +12,11 @@ import json
 from datetime import date
 from pathlib import Path
 
+from customer_intelligence.api.repository import (
+    _validate_score_checksum,
+    _validate_score_lineage,
+    _validate_score_rows,
+)
 from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.experiments.kmeans import (
     DEFAULT_K_MAX,
@@ -19,7 +24,7 @@ from customer_intelligence.experiments.kmeans import (
     EXPERIMENT_VERSION,
     build_experiment,
 )
-from customer_intelligence.storage.snapshots import create_run_id
+from customer_intelligence.storage.snapshots import checksum_file, create_run_id
 
 
 def _read_one(path: Path) -> dict:
@@ -88,13 +93,11 @@ def run_sprint2_kmeans_experiment(
     score_dataset_result = _read_one(
         sprint2_report_dir / score_dataset_run_id / "score_dataset_result.json"
     )
-    if score_dataset_result.get("status") != "COMPLETE":
-        raise ValueError(f"Score dataset run {score_dataset_run_id} is not COMPLETE.")
-    if score_dataset_result.get("source_run_id") != source_run_id:
-        raise ValueError(
-            f"Score dataset run {score_dataset_run_id} belongs to source_run_id "
-            f"{score_dataset_result.get('source_run_id')}, not {source_run_id}."
-        )
+    _validate_score_lineage(
+        score_dataset_result,
+        run_id=score_dataset_run_id,
+        source_run_id=source_run_id,
+    )
     # The eligibility we cluster on comes from `prevalidation_run_id`; the segments we compare
     # against must come from a score dataset built on that SAME pre-validation run. Sharing a
     # source_run_id is not enough -- two pre-validation runs of one source can differ. Reject a
@@ -107,14 +110,20 @@ def run_sprint2_kmeans_experiment(
             f"{prevalidation_run_id!r}; eligibility and segments must share one pre-validation run."
         )
 
-    feature_rows = json.loads(
-        (output_dir / source_run_id / "customer_feature_dataset.json").read_text(encoding="utf-8")
-    )
-    score_rows = json.loads(
-        (output_dir / "sprint2" / score_dataset_run_id / "customer_score_dataset.json").read_text(
-            encoding="utf-8"
+    feature_dataset_path = output_dir / source_run_id / "customer_feature_dataset.json"
+    expected_checksum = prevalidation.get("feature_dataset_checksum")
+    if not isinstance(expected_checksum, str) or not expected_checksum:
+        raise ValueError(f"Pre-validation run {prevalidation_run_id} has no feature_dataset_checksum.")
+    if checksum_file(feature_dataset_path) != expected_checksum:
+        raise ValueError(
+            f"Feature Dataset checksum does not match pre-validation run {prevalidation_run_id}; "
+            "the file was modified or is from a different run."
         )
-    )
+    feature_rows = json.loads(feature_dataset_path.read_text(encoding="utf-8"))
+    score_dataset_path = output_dir / "sprint2" / score_dataset_run_id / "customer_score_dataset.json"
+    _validate_score_checksum(score_dataset_path, score_dataset_result, run_id=score_dataset_run_id)
+    score_rows = json.loads(score_dataset_path.read_text(encoding="utf-8"))
+    _validate_score_rows(score_rows, run_id=score_dataset_run_id)
 
     segment_by_customer = {row["customer_id"]: row["segment"] for row in score_rows}
 

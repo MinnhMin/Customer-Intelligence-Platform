@@ -94,6 +94,10 @@ def _validate_money(value, field_name: str, *, required: bool) -> Decimal | None
         raise CLVExperimentError(f"{field_name} must be finite (no NaN/Infinity), got {value!r}.")
     if amount < 0:
         raise CLVExperimentError(f"{field_name} must be non-negative, got {value!r}.")
+    try:
+        amount.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        raise CLVExperimentError(f"{field_name} exceeds supported decimal precision.") from exc
     return amount
 
 
@@ -130,6 +134,7 @@ def _validate_row(row: dict) -> _ValidatedRow:
     """Parse and hard-validate one eligible Feature Dataset row; fail fast on bad data."""
     customer_id = _positive_int_id(row.get("customer_id"))
     total_revenue = _validate_money(row.get("total_revenue"), "total_revenue", required=True)
+    assert total_revenue is not None
     avg_spending = _validate_money(row.get("avg_spending"), "avg_spending", required=False)
     booking_count = _validate_booking_count(row.get("booking_count"))
     recency_days = _validate_recency(row.get("days_since_last_booking"))
@@ -143,6 +148,11 @@ def _validate_row(row: dict) -> _ValidatedRow:
     for label, booking_date in (("first_booking_date", first_booking_date), ("last_booking_date", last_booking_date)):
         if booking_date is not None and booking_date > as_of_date:
             raise CLVExperimentError(f"Customer {customer_id}: {label} {booking_date} is after as_of_date {as_of_date}.")
+    if first_booking_date is not None and last_booking_date is not None and first_booking_date > last_booking_date:
+        raise CLVExperimentError(
+            f"Customer {customer_id}: first_booking_date {first_booking_date} is after "
+            f"last_booking_date {last_booking_date}."
+        )
 
     if booking_count > 0 and (first_booking_date is None or last_booking_date is None):
         raise CLVExperimentError(
@@ -233,6 +243,7 @@ def compute_customer_clv(row: dict) -> dict:
     if valid.avg_spending is None:
         return _no_projection(REASON_NO_PAID)
 
+    assert valid.first_booking_date is not None
     observation_days = (valid.as_of_date - valid.first_booking_date).days + 1
     observation_months = max(Decimal(1), Decimal(observation_days) / DAYS_PER_MONTH)
     historical_booking_rate = Decimal(valid.booking_count) / observation_months
@@ -273,7 +284,10 @@ def _summary(values: list[Decimal]) -> dict:
     if not values:
         return {key: None for key in (*_PERCENTILES, "total")}
     ordered = sorted(values)
-    quant = lambda amount: amount.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+    def quant(amount: Decimal) -> Decimal:
+        return amount.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+
     return {
         "min": quant(ordered[0]),
         "median": quant(_percentile(ordered, Decimal("0.50"))),
@@ -313,6 +327,11 @@ def build_clv_experiment(
 
     An eligible customer with no Feature Dataset row is a hard error (no silent drop).
     """
+    eligible_sorted = sorted({_positive_int_id(cid) for cid in eligible_customer_ids})
+    if not eligible_sorted:
+        raise CLVExperimentError("No eligible customers to estimate CLV for.")
+    eligible_ids = set(eligible_sorted)
+
     rows_by_id: dict[int, dict] = {}
     for row in feature_rows:
         raw_id = row.get("customer_id")
@@ -320,13 +339,11 @@ def build_clv_experiment(
             customer_id = _positive_int_id(raw_id)
         except CLVExperimentError:
             continue  # eligibility is the S2-DATA-01 gate; unrelated malformed rows are ignored
+        if customer_id not in eligible_ids:
+            continue
         if customer_id in rows_by_id:
             raise CLVExperimentError(f"Duplicate customer_id {customer_id} in the Feature Dataset.")
         rows_by_id[customer_id] = row
-
-    eligible_sorted = sorted({_positive_int_id(cid) for cid in eligible_customer_ids})
-    if not eligible_sorted:
-        raise CLVExperimentError("No eligible customers to estimate CLV for.")
 
     output_rows: list[dict] = []
     for customer_id in eligible_sorted:

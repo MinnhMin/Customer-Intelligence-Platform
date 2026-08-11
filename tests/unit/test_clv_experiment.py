@@ -145,6 +145,11 @@ def test_total_revenue_overflow_to_float_is_moot_but_decimal_ok():
     assert out["historical_value"] == Decimal("1000000000.00")
 
 
+def test_money_that_cannot_be_serialized_is_rejected():
+    with pytest.raises(CLVExperimentError, match="precision"):
+        compute_customer_clv(_row(1, 0, "1e9999", None, None, None, None))
+
+
 @pytest.mark.parametrize("bad", ["-5.00", "NaN", "Infinity", "xyz"])
 def test_invalid_avg_spending_rejected(bad):
     with pytest.raises(CLVExperimentError):
@@ -169,6 +174,11 @@ def test_missing_booking_dates_when_bookings_exist_fails():
 def test_booking_date_after_as_of_fails():
     with pytest.raises(CLVExperimentError, match="after as_of_date"):
         compute_customer_clv(_row(1, 1, "50.00", "50.00", "2026-08-01", "2026-08-01", 0))
+
+
+def test_first_booking_date_after_last_booking_date_fails():
+    with pytest.raises(CLVExperimentError, match="first_booking_date"):
+        compute_customer_clv(_row(1, 1, "50.00", "50.00", "2026-07-20", "2026-07-13", 10))
 
 
 def test_invalid_date_string_fails():
@@ -229,3 +239,17 @@ def test_missing_eligible_feature_row_fails():
             [1, 999],
             source_run_id="s", prevalidation_run_id="p", as_of_date=AS_OF, data_version="sprint1",
         )
+
+
+def test_quarantined_duplicate_rows_do_not_block_another_eligible_customer():
+    rows = [
+        _row(1, 1, "5.00", "5.00", "2026-01-10", _recent(10), 10),
+        _row(1, 1, "5.00", "5.00", "2026-01-10", _recent(10), 10),
+        _row(2, 1, "5.00", "5.00", "2026-01-10", _recent(10), 10),
+    ]
+
+    result = build_clv_experiment(
+        rows, [2], source_run_id="s", prevalidation_run_id="p", as_of_date=AS_OF, data_version="sprint1",
+    )
+
+    assert [row["customer_id"] for row in result.rows] == [2]

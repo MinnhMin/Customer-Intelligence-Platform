@@ -42,8 +42,9 @@ Core calculation **chỉ** phụ thuộc:
 - **`prevalidation_result.json`** của `PREVALIDATION_RUN_ID` (S2-DATA-01) để lấy
   `eligible_customer_ids`.
 
-Kiểm lineage trước khi chạy: pre-validation phải `status == "COMPLETE"` và
-`source_run_id == source_run_id` truyền vào. Chỉ tính customer trong `eligible_customer_ids`;
+Kiểm lineage trước khi chạy: pre-validation phải `status == "COMPLETE"`,
+`source_run_id == source_run_id` truyền vào và checksum Feature Dataset phải khớp checksum đã
+ghi trong pre-validation. Chỉ tính customer trong `eligible_customer_ids`;
 customer eligible nhưng **thiếu feature row** → **fail fast**, không âm thầm bỏ.
 
 **Không phụ thuộc Customer Score Dataset** trong core calculation (phân tích CLV theo segment
@@ -59,6 +60,15 @@ là optional, ngoài scope này).
 ## 3. Công thức v1 (`s2-clv-simple-v1`)
 
 Hằng số: `HORIZON_MONTHS = 12`, `DAYS_PER_MONTH = Decimal("30.4375")`.
+
+| Giá trị | Đơn vị |
+|---|---|
+| `historical_value`, `avg_spending`, `projected_future_value`, `clv_simple_total` | USD; `avg_spending` là USD trên mỗi booking có paid transaction hợp lệ |
+| `observation_days`, `days_since_last_booking` | ngày |
+| `observation_months`, `horizon_months` | tháng |
+| `historical_booking_rate` | booking/tháng |
+| `expected_future_bookings` | số booking kỳ vọng |
+| `activity_multiplier` | không đơn vị |
 
 Với customer có **booking hợp lệ và paid transaction hợp lệ**:
 
@@ -179,7 +189,7 @@ Output là **runtime artifact, không commit** (dưới `data/output` / `data/re
 Với no-projection: `observation_months`/`historical_booking_rate`/`activity_multiplier` là
 `null`, còn tiền và `expected_future_bookings` rõ ràng bằng 0.
 
-**`clv_experiment_report.json`** gồm: `run_id`, lineage source/prevalidation, artifact paths,
+**`clv_experiment_report.json`** gồm: `run_id`, lineage source/prevalidation,
 `formula_version`, `config` (horizon, days-per-month, bảng multiplier, rounding), tổng eligible,
 số có projection và số no-projection theo reason, `summary` (min/median/p75/p90/max/total cho
 `historical_value`, `projected_future_value`, `clv_simple_total`), `disclaimer`, và
@@ -189,7 +199,7 @@ số có projection và số no-projection theo reason, `summary` (min/median/p7
 
 | Chỉ số | eligible | có projection | no-projection |
 |---|---:|---:|---:|
-| Số customer | 100 | 65 | 35 (`NO_VALID_BOOKING_ACTIVITY`) |
+| Số customer | 100 | 65 | 35 (`NO_VALID_BOOKING_ACTIVITY_FOR_PROJECTION`) |
 
 | Summary | min | median | p75 | p90 | max | total |
 |---|---:|---:|---:|---:|---:|---:|

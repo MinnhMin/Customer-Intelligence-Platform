@@ -102,15 +102,18 @@ so sánh thì **cluster assignment không đổi** — các field đó không h�
   seed cố định nên chạy lại cho **cùng kết quả**.
 - **Metric ghi cho từng K:** `inertia`; `silhouette` (khi hợp lệ, ≥ 2 cluster); số lượng
   customer mỗi cluster; cluster nào **quá nhỏ** (dưới `SMALL_CLUSTER_FRACTION = 5%` × n).
+  K nào hội tụ thành ít cluster không rỗng hơn giá trị yêu cầu bị loại khỏi report và lựa chọn.
+- **Memory:** silhouette tính theo batch 128 customer, tránh cấp phát ma trận khoảng cách toàn
+  bộ `n × n × feature`; thời gian tính vẫn tăng theo số cặp customer.
 - **Chọn `recommended_k`:** silhouette cao nhất, **ưu tiên** nhóm K **không có cluster quá
   nhỏ** (tính diễn giải persona); khi hòa silhouette thì **ưu tiên K nhỏ hơn**. Nếu mọi K
   đều có cluster nhỏ thì chấp nhận đánh đổi và ghi rõ trong `recommended_reason`.
 - **Canonical cluster label:** sau khi fit, gán lại `cluster_id 0..K-1` theo profile centroid
   **tất định**: revenue trung bình giảm dần → frequency giảm dần → recency tăng dần. Nhờ đó
   cùng input/config luôn cho cùng nhãn cluster (không phải index ngẫu nhiên của K-Means).
-- **K=6** nằm trong dải mặc định nên luôn có trong `metrics_per_k` để so sánh cạnh sáu
-  segment; nếu `recommended_k != 6`, report thêm mục `comparison.k6`. **Không ép K=6** và
-  **không** gọi so sánh này là "accuracy".
+- **K=6** nằm trong dải mặc định và được ghi trong `metrics_per_k` nếu hội tụ đủ sáu cluster
+  không rỗng để so sánh cạnh sáu segment; nếu `recommended_k != 6`, report thêm mục
+  `comparison.k6`. **Không ép K=6** và **không** gọi so sánh này là "accuracy".
 
 ---
 
@@ -188,10 +191,10 @@ segment riêng, nên cluster tách rất "sạch"; dữ liệu thật sẽ nhi�
 | 5 | 0.502 | 0.971 | 5, 15, 15, 30, 35 | — |
 | **6** | **0.235** | **0.993** | 5, 10, 5, 15, 30, 35 | — |
 | 7 | 0.000 | 1.000 | 2, 3, 10, 5, 15, 30, 35 | cluster 0, 1 |
-| 8 | 0.000 | 1.000 | 2, 3, 10, 5, 15, 30, 35, 0 | cluster 0, 1, 7 |
 
-> K=7/8 đạt silhouette 1.0 nhưng bắt đầu **tách vụn** (cluster rỗng/rất nhỏ) nên bị loại khỏi
-> khuyến nghị — đúng lý do ưu tiên "không có cluster quá nhỏ".
+> K=7 đạt silhouette 1.0 nhưng bắt đầu **tách vụn** (cluster 2 và 3 customer) nên bị loại khỏi
+> khuyến nghị. K=8 hội tụ thành chỉ 7 cluster không rỗng trên fixture này, nên pipeline loại
+> nghiệm suy biến thay vì báo sai là K=8.
 
 **Bảng chéo `cluster_id × rule_based_segment` tại K=6:**
 

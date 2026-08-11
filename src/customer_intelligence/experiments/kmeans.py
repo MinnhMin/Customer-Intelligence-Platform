@@ -54,6 +54,8 @@ NO_BOOKING_RECENCY_DAYS = 3650
 SMALL_CLUSTER_FRACTION = 0.05
 # Silhouette below this is flagged as weak separation (advisory, not a hard failure).
 WEAK_SILHOUETTE = 0.25
+# Bound the pairwise-distance working set to avoid allocating an n x n x feature tensor.
+SILHOUETTE_BATCH_SIZE = 128
 
 OFFICIAL_SEGMENTS = (
     "VIP",
@@ -136,6 +138,11 @@ def preprocess(feature_rows: list[dict], eligible_customer_ids: list[int]) -> Pr
     Rejects wrong types, NaN/Infinity, negative revenue and duplicate ids -- the experiment
     must not quietly consume malformed input. Never mutates the input rows.
     """
+    eligible_sorted = sorted({_positive_int(cid) for cid in eligible_customer_ids})
+    if not eligible_sorted:
+        raise KMeansExperimentError("No eligible customers to cluster.")
+    eligible_ids = set(eligible_sorted)
+
     rows_by_id: dict[int, dict] = {}
     for row in feature_rows:
         raw_id = row.get("customer_id")
@@ -145,13 +152,11 @@ def preprocess(feature_rows: list[dict], eligible_customer_ids: list[int]) -> Pr
             # Non-eligible malformed ids in the wider dataset are ignored here; eligibility
             # is the S2-DATA-01 gate. An eligible id that is malformed is caught below.
             continue
+        if customer_id not in eligible_ids:
+            continue
         if customer_id in rows_by_id:
             raise KMeansExperimentError(f"Duplicate customer_id {customer_id} in the Feature Dataset.")
         rows_by_id[customer_id] = row
-
-    eligible_sorted = sorted({_positive_int(cid) for cid in eligible_customer_ids})
-    if not eligible_sorted:
-        raise KMeansExperimentError("No eligible customers to cluster.")
 
     customer_ids: list[int] = []
     has_booking: list[float] = []
@@ -203,7 +208,7 @@ def preprocess(feature_rows: list[dict], eligible_customer_ids: list[int]) -> Pr
         total_revenue=np.asarray(revenue_raw),
         has_booking=np.asarray(has_booking),
         scaler_mean=[float(v) for v in mean],
-        scaler_std=[float(v) for v in std],
+        scaler_std=[float(v) for v in safe_std],
         imputed_recency_count=imputed_recency_count,
     )
 
@@ -280,7 +285,9 @@ def fit_kmeans(
     return best
 
 
-def silhouette_score(matrix: np.ndarray, labels: np.ndarray) -> float | None:
+def silhouette_score(
+    matrix: np.ndarray, labels: np.ndarray, *, batch_size: int = SILHOUETTE_BATCH_SIZE
+) -> float | None:
     """Mean silhouette over all points, or None when fewer than 2 clusters are present.
 
     Singleton clusters contribute 0 (sklearn convention) instead of being undefined.
@@ -288,24 +295,23 @@ def silhouette_score(matrix: np.ndarray, labels: np.ndarray) -> float | None:
     unique = np.unique(labels)
     if unique.shape[0] < 2:
         return None
-    diff = matrix[:, None, :] - matrix[None, :, :]
-    dist = np.sqrt(np.einsum("ijf,ijf->ij", diff, diff))
+    if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+        raise KMeansExperimentError(f"batch_size must be a positive integer, got {batch_size!r}.")
     n = matrix.shape[0]
     scores = np.zeros(n)
-    for i in range(n):
-        own = labels == labels[i]
-        own_others = own.copy()
-        own_others[i] = False
-        if not own_others.any():
-            scores[i] = 0.0
-            continue
-        a = dist[i, own_others].mean()
-        b = np.inf
-        for label in unique:
-            if label == labels[i]:
+    for start in range(0, n, batch_size):
+        stop = min(start + batch_size, n)
+        diff = matrix[start:stop, None, :] - matrix[None, :, :]
+        distances = np.sqrt(np.einsum("bnf,bnf->bn", diff, diff))
+        for offset, i in enumerate(range(start, stop)):
+            own = labels == labels[i]
+            own_others = own.copy()
+            own_others[i] = False
+            if not own_others.any():
                 continue
-            b = min(b, dist[i, labels == label].mean())
-        scores[i] = (b - a) / max(a, b) if max(a, b) > 0 else 0.0
+            a = distances[offset, own_others].mean()
+            b = min(distances[offset, labels == label].mean() for label in unique if label != labels[i])
+            scores[i] = (b - a) / max(a, b) if max(a, b) > 0 else 0.0
     return float(scores.mean())
 
 
@@ -377,6 +383,8 @@ def evaluate_k_range(
     for k in valid_ks:
         labels, _centers, inertia = fit_kmeans(pre.matrix, k, random_state=random_state, n_init=n_init)
         labels = canonicalize(labels, pre.recency_imputed, pre.booking_count, pre.total_revenue)
+        if len(np.unique(labels)) != k:
+            continue
         labels_by_k[k] = labels
         sizes = _cluster_sizes(labels, k)
         small = sorted(int(c) for c, size in sizes.items() if size < small_threshold)
@@ -391,6 +399,8 @@ def evaluate_k_range(
             "n_customers": n,
             "small_cluster_threshold": small_threshold,
         })
+    if not metrics:
+        raise KMeansExperimentError("No K in range produced the requested number of non-empty clusters.")
     return metrics, labels_by_k
 
 
@@ -570,6 +580,7 @@ def build_experiment(
                               "monetary_score", "avg_spending"],
         "no_booking_recency_days": NO_BOOKING_RECENCY_DAYS,
         "small_cluster_fraction": SMALL_CLUSTER_FRACTION,
+        "silhouette_batch_size": SILHOUETTE_BATCH_SIZE,
         "log_transform": "log1p(recency_imputed), log1p(booking_count), log1p(total_revenue)",
         "scaling": "z-score per feature (StandardScaler semantics)",
     }

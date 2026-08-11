@@ -15,7 +15,7 @@ from pathlib import Path
 
 from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.experiments.clv import FORMULA_VERSION, build_clv_experiment
-from customer_intelligence.storage.snapshots import create_run_id
+from customer_intelligence.storage.snapshots import checksum_file, create_run_id
 
 
 def _read_one(path: Path) -> dict:
@@ -45,11 +45,19 @@ def run_sprint2_clv_experiment(
             f"{prevalidation.get('source_run_id')}, not {source_run_id}."
         )
 
-    feature_rows = json.loads(
-        (output_dir / source_run_id / "customer_feature_dataset.json").read_text(encoding="utf-8")
-    )
+    feature_dataset_path = output_dir / source_run_id / "customer_feature_dataset.json"
+    expected_checksum = prevalidation.get("feature_dataset_checksum")
+    if not isinstance(expected_checksum, str) or not expected_checksum:
+        raise ValueError(f"Pre-validation run {prevalidation_run_id} has no feature_dataset_checksum.")
+    if checksum_file(feature_dataset_path) != expected_checksum:
+        raise ValueError(
+            f"Feature Dataset checksum does not match pre-validation run {prevalidation_run_id}; "
+            "the file was modified or is from a different run."
+        )
+    feature_rows = json.loads(feature_dataset_path.read_text(encoding="utf-8"))
 
-    eligible_rows = [row for row in feature_rows if row.get("customer_id") in set(prevalidation.get("eligible_customer_ids", []))]
+    eligible_ids = set(prevalidation.get("eligible_customer_ids", []))
+    eligible_rows = [row for row in feature_rows if row.get("customer_id") in eligible_ids]
     as_of_dates = {row.get("as_of_date") for row in eligible_rows}
     if len(as_of_dates) > 1:
         raise ValueError("Feature Dataset eligible rows have inconsistent as_of_date values.")

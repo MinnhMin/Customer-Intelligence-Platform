@@ -33,6 +33,7 @@ def run_sprint2_prevalidation(source_run_id: str, output_dir: Path, report_dir: 
         "source_run_id": source_run_id,
         "status": "REJECTED" if result.batch_rejected else "COMPLETE",
         "batch_rejection_reason": result.batch_rejection_reason,
+        "feature_dataset_checksum": checksum_file(feature_dataset_path),
         "input_row_count": len(feature_rows),
         "eligible_customer_ids": result.eligible_customer_ids,
         "eligible_count": len(result.eligible_customer_ids),

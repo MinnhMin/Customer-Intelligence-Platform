@@ -15,6 +15,7 @@ import pytest
 from customer_intelligence.experiments.clv import FORMULA_VERSION
 from customer_intelligence.pipelines.sprint2_clv import run_sprint2_clv_experiment
 from customer_intelligence.reconciliation.fixture import build_reconciliation_fixture
+from customer_intelligence.storage.snapshots import checksum_file
 
 
 def _build_snapshot(tmp_path: Path) -> dict:
@@ -49,6 +50,17 @@ def _run(snapshot: dict) -> dict:
         snapshot["output_dir"],
         snapshot["report_dir"],
     )
+
+
+def _feature_dataset_path(snapshot: dict) -> Path:
+    return snapshot["output_dir"] / snapshot["source_run_id"] / "customer_feature_dataset.json"
+
+
+def _sync_feature_dataset_checksum(snapshot: dict) -> None:
+    path = snapshot["report_dir"] / "sprint2" / snapshot["prevalidation_run_id"] / "prevalidation_result.json"
+    prevalidation = json.loads(path.read_text(encoding="utf-8"))
+    prevalidation[0]["feature_dataset_checksum"] = checksum_file(_feature_dataset_path(snapshot))
+    path.write_text(json.dumps(prevalidation, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def test_clv_output_one_row_per_eligible_customer(tmp_path):
@@ -144,6 +156,17 @@ def test_rejects_eligible_customer_missing_feature_row(tmp_path):
         _run(snapshot)
 
 
+def test_rejects_feature_dataset_changed_after_prevalidation(tmp_path):
+    snapshot = _build_snapshot(tmp_path)
+    path = _feature_dataset_path(snapshot)
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    rows[0]["total_revenue"] = "999.00"
+    path.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="checksum"):
+        _run(snapshot)
+
+
 def test_experiment_is_reproducible_for_same_snapshot(tmp_path):
     snapshot = _build_snapshot(tmp_path)
     first = _run(snapshot)
@@ -152,7 +175,10 @@ def test_experiment_is_reproducible_for_same_snapshot(tmp_path):
     assert first["reproducibility_checksum"] == second["reproducibility_checksum"]
     r1 = json.loads((snapshot["output_dir"] / first["output_path"]).read_text(encoding="utf-8"))
     r2 = json.loads((snapshot["output_dir"] / second["output_path"]).read_text(encoding="utf-8"))
-    strip = lambda rows: [{k: v for k, v in r.items()} for r in sorted(rows, key=lambda x: x["customer_id"])]
+
+    def strip(rows: list[dict]) -> list[dict]:
+        return [dict(row) for row in sorted(rows, key=lambda row: row["customer_id"])]
+
     assert strip(r1) == strip(r2)
 
 
@@ -171,6 +197,7 @@ def _tamper_first_eligible_data_version(snapshot: dict, new_value) -> None:
 def test_rejects_mixed_data_versions_across_eligible_rows(tmp_path):
     snapshot = _build_snapshot(tmp_path)
     _tamper_first_eligible_data_version(snapshot, "sprint1-other")
+    _sync_feature_dataset_checksum(snapshot)
     with pytest.raises(ValueError, match="data_version"):
         _run(snapshot)
 
@@ -179,6 +206,7 @@ def test_rejects_mixed_data_versions_across_eligible_rows(tmp_path):
 def test_rejects_null_or_empty_data_version(tmp_path, bad_value):
     snapshot = _build_snapshot(tmp_path)
     _tamper_first_eligible_data_version(snapshot, bad_value)
+    _sync_feature_dataset_checksum(snapshot)
     with pytest.raises(ValueError, match="data_version"):
         _run(snapshot)
 

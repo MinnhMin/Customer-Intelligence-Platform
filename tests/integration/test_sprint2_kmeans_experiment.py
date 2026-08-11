@@ -14,6 +14,7 @@ import pytest
 from customer_intelligence.experiments.kmeans import EXPERIMENT_VERSION, OFFICIAL_SEGMENTS
 from customer_intelligence.pipelines.sprint2_kmeans import run_sprint2_kmeans_experiment
 from customer_intelligence.reconciliation.fixture import build_reconciliation_fixture
+from customer_intelligence.storage.snapshots import checksum_file
 
 
 def _build_snapshot(tmp_path: Path) -> dict:
@@ -92,7 +93,7 @@ def test_report_metrics_and_comparison_cover_six_segments(tmp_path):
     )[0]
 
     ks = [m["k"] for m in report["metrics_per_k"]]
-    assert ks == [2, 3, 4, 5, 6, 7, 8]
+    assert ks == [2, 3, 4, 5, 6, 7]
     for metric in report["metrics_per_k"]:
         assert set(metric["cluster_sizes"]) == {str(c) for c in range(metric["k"])}
         assert sum(metric["cluster_sizes"].values()) == report["n_customers"]
@@ -123,7 +124,10 @@ def test_experiment_is_reproducible_for_same_snapshot(tmp_path):
 
     a1 = json.loads((snapshot["output_dir"] / first["assignments_path"]).read_text(encoding="utf-8"))
     a2 = json.loads((snapshot["output_dir"] / second["assignments_path"]).read_text(encoding="utf-8"))
-    strip = lambda rows: sorted((r["customer_id"], r["cluster_id"]) for r in rows)
+
+    def strip(rows: list[dict]) -> list[tuple[int, int]]:
+        return sorted((row["customer_id"], row["cluster_id"]) for row in rows)
+
     assert strip(a1) == strip(a2)
 
 
@@ -141,13 +145,29 @@ def _rewrite(path: Path, rows: list[dict]) -> None:
     path.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _sync_score_checksum(snapshot: dict) -> None:
+    dataset_path = _score_dataset_path(snapshot)
+    report_path = snapshot["report_dir"] / "sprint2" / snapshot["score_dataset_run_id"] / "score_dataset_result.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report[0]["dataset_checksum"] = checksum_file(dataset_path)
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _sync_feature_dataset_checksum(snapshot: dict) -> None:
+    report_path = snapshot["report_dir"] / "sprint2" / snapshot["prevalidation_run_id"] / "prevalidation_result.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report[0]["feature_dataset_checksum"] = checksum_file(_feature_dataset_path(snapshot))
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def test_rejects_mixed_data_version_in_score_dataset(tmp_path):
     snapshot = _build_snapshot(tmp_path)
     path = _score_dataset_path(snapshot)
     rows = json.loads(path.read_text(encoding="utf-8"))
     rows[0]["data_version"] = "sprint1-other"
     _rewrite(path, rows)
-    with pytest.raises(ValueError, match="Customer Score Dataset has mixed data_version"):
+    _sync_score_checksum(snapshot)
+    with pytest.raises(ValueError, match="Customer Score Dataset rows do not share a single data_version"):
         _run(snapshot)
 
 
@@ -161,6 +181,7 @@ def test_rejects_mixed_data_version_in_eligible_feature_rows(tmp_path):
             row["data_version"] = "sprint1-other"
             break
     _rewrite(path, rows)
+    _sync_feature_dataset_checksum(snapshot)
     with pytest.raises(ValueError, match="Feature Dataset eligible rows has mixed data_version"):
         _run(snapshot)
 
@@ -173,6 +194,7 @@ def test_rejects_data_version_mismatch_between_feature_and_score(tmp_path):
     for row in rows:
         row["data_version"] = "sprint1-other"
     _rewrite(path, rows)
+    _sync_score_checksum(snapshot)
     with pytest.raises(ValueError, match="data_version do not match"):
         _run(snapshot)
 
@@ -184,6 +206,7 @@ def test_rejects_as_of_date_mismatch_between_feature_and_score(tmp_path):
     for row in rows:
         row["as_of_date"] = "2026-07-24"  # valid ISO date, but a different snapshot day
     _rewrite(path, rows)
+    _sync_score_checksum(snapshot)
     with pytest.raises(ValueError, match="as_of_date do not match"):
         _run(snapshot)
 
@@ -220,6 +243,28 @@ def test_experiment_rejects_prevalidation_run_id_mismatch(tmp_path):
             snapshot["output_dir"],
             snapshot["report_dir"],
         )
+
+
+def test_experiment_rejects_score_dataset_checksum_mismatch(tmp_path):
+    snapshot = _build_snapshot(tmp_path)
+    path = _score_dataset_path(snapshot)
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    rows[0]["segment"] = "Potential"
+    _rewrite(path, rows)
+
+    with pytest.raises(ValueError, match="checksum"):
+        _run(snapshot)
+
+
+def test_experiment_rejects_feature_dataset_changed_after_prevalidation(tmp_path):
+    snapshot = _build_snapshot(tmp_path)
+    path = _feature_dataset_path(snapshot)
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    rows[0]["total_revenue"] = "999.00"
+    _rewrite(path, rows)
+
+    with pytest.raises(ValueError, match="checksum"):
+        _run(snapshot)
 
 
 def test_experiment_does_not_touch_official_score_dataset(tmp_path):

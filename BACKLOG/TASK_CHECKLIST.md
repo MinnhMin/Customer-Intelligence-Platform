@@ -84,9 +84,9 @@ Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRE
 
 Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRED`.
 
-- [ ] `S2-ANL-05` So sánh thử nghiệm K-Means — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 2 DoD
+- [x] `S2-ANL-05` So sánh thử nghiệm K-Means — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 — **Phụ thuộc:** Sprint 2 DoD — **Trạng thái:** `DONE`, artifact: [K-Means Experiment](../docs/sprint2/minh/kmeans_experiment.md)
 - [ ] `S2-C360-05` Xây dựng persona thử nghiệm — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 2 DoD
-- [ ] `S2-ANL-06` Tính CLV đơn giản thử nghiệm — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 2 DoD
+- [x] `S2-ANL-06` Tính CLV đơn giản thử nghiệm — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 — **Phụ thuộc:** Sprint 2 DoD — **Trạng thái:** `DONE`, artifact: [CLV Experiment](../docs/sprint2/minh/clv_experiment.md)
 - [ ] `S2-C360-06` Thử nghiệm Rule Engine cấu hình được — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 2 DoD, `S2-DOC-02`
 
 ## Sprint 3 - Recommendation & Customer Intelligence API

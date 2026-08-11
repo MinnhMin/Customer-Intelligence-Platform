@@ -17,6 +17,7 @@ from customer_intelligence.experiments.kmeans import (
     fit_kmeans,
     preprocess,
     select_recommended_k,
+    silhouette_score,
 )
 
 
@@ -99,6 +100,19 @@ def test_preprocess_raises_when_eligible_row_missing():
         preprocess([_row(1, 1, "5.00", 10)], [1, 999])
 
 
+def test_quarantined_duplicate_rows_do_not_block_another_eligible_customer():
+    rows = [
+        _row(1, 1, "5.00", 10),
+        _row(1, 1, "5.00", 10),
+        _row(2, 1, "5.00", 10),
+        _row(3, 1, "9.00", 20),
+    ]
+
+    pre = preprocess(rows, [2, 3])
+
+    assert pre.customer_ids == [2, 3]
+
+
 def test_preprocess_matrix_shape_and_scaling():
     rows, _ = _spread_rows(12)
     pre = preprocess(rows, [r["customer_id"] for r in rows])
@@ -106,6 +120,14 @@ def test_preprocess_matrix_shape_and_scaling():
     # z-score: every non-constant column has ~zero mean and unit variance.
     means = pre.matrix.mean(axis=0)
     assert np.allclose(means, 0, atol=1e-9)
+
+
+def test_preprocess_reports_effective_std_for_constant_features():
+    rows = [_row(1, 1, "5.00", 10), _row(2, 1, "5.00", 10)]
+
+    pre = preprocess(rows, [1, 2])
+
+    assert pre.scaler_std == [1.0, 1.0, 1.0, 1.0]
 
 
 # --- null recency handling -----------------------------------------------------------
@@ -181,6 +203,20 @@ def test_evaluate_k_range_filters_and_validates():
         evaluate_k_range(pre, k_min=1, k_max=4)
     with pytest.raises(KMeansExperimentError, match="No valid K"):
         evaluate_k_range(preprocess([_row(1, 1, "5.00", 10), _row(2, 1, "5.00", 10)], [1, 2]), k_min=3, k_max=8)
+
+
+def test_evaluate_k_range_skips_degenerate_empty_clusters():
+    rows = [_row(customer_id, 1, "5.00", 10) for customer_id in range(1, 5)]
+
+    with pytest.raises(KMeansExperimentError, match="non-empty clusters"):
+        evaluate_k_range(preprocess(rows, [1, 2, 3, 4]), k_min=2, k_max=3)
+
+
+def test_silhouette_score_processes_distances_in_batches():
+    matrix = np.array([[0.0], [0.1], [10.0], [10.1]])
+    labels = np.array([0, 0, 1, 1])
+
+    assert silhouette_score(matrix, labels, batch_size=2) == pytest.approx(0.99, abs=0.01)
 
 
 # --- recommended K selection ---------------------------------------------------------
