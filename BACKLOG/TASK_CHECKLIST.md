@@ -41,9 +41,9 @@ Checklist này dùng để tick tiến độ nhanh cho 64 task của ba Sprint. 
 - [x] `S1-DOC-01` Viết Customer Dictionary và Business Definition — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S1-C360-03`, `S1-ANL-02`, `S1-DATA-04` — **Trạng thái:** `DONE`, bàn giao [Customer Dictionary](../docs/customer_dictionary.md) và [Metric Definitions](../docs/metric_definitions.md)
 - [x] `S1-DOC-02` Viết README bàn giao Sprint 2 — **Owner:** Cao Đặng Quốc Vương — **Priority:** P1 — **Phụ thuộc:** `S1-DATA-05`, `S1-DOC-01` — **Trạng thái:** `DONE`, bàn giao: [README Sprint 2 Handoff](../README.md)
 
-### Bonus Challenge đã hoãn
+### Bonus Challenge
 
-Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRED`.
+Các task sau không tính vào Sprint Goal bắt buộc; task chưa triển khai giữ `P2 / DEFERRED`.
 
 - [x] `S1-ANL-04` Đặc tả thử nghiệm feature RFM — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 — **Phụ thuộc:** Sprint 1 DoD — **Trạng thái:** `DONE`, bàn giao: [Đặc tả Kỹ thuật RFM Features](../docs/sprint1/minh/rfm_feature_specification.md) và [Phân bố điểm RFM](../docs/sprint1/minh/rfm_distribution_summary.md)
 - [x] `S1-ANL-05` Định nghĩa thử nghiệm Customer Score — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 — **Phụ thuộc:** `S1-ANL-04`, Sprint 1 DoD — **Trạng thái:** `DONE`, bàn giao: [Định nghĩa Customer Score Thử nghiệm](../docs/sprint1/minh/customer_score_definition.md)
@@ -80,12 +80,12 @@ Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRE
 - [x] `S2-DOC-02` Viết Rule Definition segmentation — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S2-C360-02`, `S2-C360-04` — **Trạng thái:** `DONE`
 - [x] `S2-DOC-03` Viết Score Formula RFM-only và ghi nhận Engagement deferred — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** Business Metrics của Sprint 1, `S2-C360-01` — **Trạng thái:** `DONE`, approved draft: [Score Formula](../docs/sprint2/minh/score_formula.md)
 
-### Bonus Challenge đã hoãn
+### Bonus Challenge
 
-Các task sau không tính vào Sprint Goal bắt buộc và giữ `P2 / DEFERRED`.
+Các task sau không tính vào Sprint Goal bắt buộc; task chưa triển khai giữ `P2 / DEFERRED`.
 
 - [x] `S2-ANL-05` So sánh thử nghiệm K-Means — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 — **Phụ thuộc:** Sprint 2 DoD — **Trạng thái:** `DONE`, artifact: [K-Means Experiment](../docs/sprint2/minh/kmeans_experiment.md)
-- [ ] `S2-C360-05` Xây dựng persona thử nghiệm — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 2 DoD
+- [x] `S2-C360-05` Xây dựng persona thử nghiệm — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 — **Phụ thuộc:** Sprint 2 DoD — **Trạng thái:** `DONE`, artifact: [Customer Persona Experiment](../docs/sprint2/vuong020304/customer_persona_experiment.md)
 - [x] `S2-ANL-06` Tính CLV đơn giản thử nghiệm — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 — **Phụ thuộc:** Sprint 2 DoD — **Trạng thái:** `DONE`, artifact: [CLV Experiment](../docs/sprint2/minh/clv_experiment.md)
 - [ ] `S2-C360-06` Thử nghiệm Rule Engine cấu hình được — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 2 DoD, `S2-DOC-02`
 

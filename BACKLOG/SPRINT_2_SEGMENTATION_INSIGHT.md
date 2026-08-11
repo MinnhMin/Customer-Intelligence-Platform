@@ -145,13 +145,13 @@ Sử dụng dữ liệu đại diện, không nhạy cảm và giới hạn demo
 4. **Insight API:** Gọi `GET /customer/1001/segment` và `GET /customer/1001/score`, trình bày nội dung phản hồi gồm segment, score và explanation, sau đó gọi `GET /segments` và chứng minh kết quả khớp Customer Score Dataset.
 5. **Downstream consumer:** Từ Team C hoặc consumer được chỉ định, gọi thành công Customer Insight API; trình bày request/response đã khử dữ liệu nhạy cảm, mã trạng thái, thời điểm và snapshot/as-of date, rồi chứng minh kết quả được consumer tiếp nhận.
 
-## Thử thách bonus đã hoãn
+## Thử thách bonus
 
-Các hạng mục này là tùy chọn và không được làm chậm công việc P0. Mỗi hạng mục có trạng thái khởi tạo là `P2 / DEFERRED` và chỉ có thể triển khai sau khi đạt Sprint DoD.
+Các hạng mục này là tùy chọn và không được làm chậm công việc P0. Hạng mục chưa triển khai giữ trạng thái `P2 / DEFERRED`; hạng mục hoàn thành sau Sprint DoD được đánh dấu `DONE`.
 
 | ID | Bonus | Người phụ trách | Mức độ ưu tiên | Phụ thuộc | Sản phẩm bàn giao | Tiêu chí nghiệm thu | Trạng thái |
 |---|---|---|---|---|---|---|---|
 | `S2-ANL-05` | So sánh K-Means Clustering với rule-based segmentation. | Nguyễn Tuấn Minh | P2 | Sprint 2 DoD | Báo cáo thử nghiệm K-Means và bảng so sánh | Ghi rõ feature, cách chuẩn hóa, số cluster và seed; so sánh phân bố, khả năng giải thích và các trường hợp khác biệt với sáu segment rule-based; không thay thế đặc tả segmentation bắt buộc khi chưa được phê duyệt. | DONE |
-| `S2-C360-05` | Xây dựng persona như Luxury Traveler, Family Traveler và Business Traveler. | Cao Đặng Quốc Vương | P2 | Sprint 2 DoD | Bộ persona thử nghiệm và ánh xạ feature | Mỗi persona có mục đích, feature/rule hỗ trợ và ví dụ; nêu rõ persona có thể chồng lấp, trong khi mỗi customer vẫn chỉ thuộc đúng một trong sáu segment chính thức. | DEFERRED |
+| `S2-C360-05` | Xây dựng persona như Luxury Traveler, Family Traveler và Business Traveler. | Cao Đặng Quốc Vương | P2 | Sprint 2 DoD | [Bộ persona thử nghiệm và ánh xạ feature](../docs/sprint2/vuong020304/customer_persona_experiment.md) | Mỗi persona có mục đích, feature/rule hỗ trợ và ví dụ; nêu rõ persona có thể chồng lấp, trong khi mỗi customer vẫn chỉ thuộc đúng một trong sáu segment chính thức. | DONE |
 | `S2-ANL-06` | Tính Customer Lifetime Value (CLV) ở mức đơn giản. | Nguyễn Tuấn Minh | P2 | Sprint 2 DoD | Công thức CLV đơn giản và đầu ra mẫu | Công thức, kỳ quan sát, giả định, đơn vị và input field được ghi chép; có phép tính mẫu tái lập được, nêu rõ giới hạn và không được coi là mô hình dự báo dùng trong thực tế. | DONE |
 | `S2-C360-06` | Xây Business Rule Engine có thể cấu hình, đọc rule từ YAML hoặc JSON. | Cao Đặng Quốc Vương | P2 | Sprint 2 DoD, `S2-DOC-02` | Bản thử nghiệm Rule Engine và file cấu hình mẫu | Rule Engine đọc rule, precedence và fallback từ YAML hoặc JSON; thay đổi cấu hình hợp lệ làm thay đổi kết quả mà không cần sửa source code; cấu hình không hợp lệ bị từ chối kèm thông báo rõ ràng; bản thử nghiệm không làm chậm hoặc thay thế logic P0 của Sprint 2. | DEFERRED |
