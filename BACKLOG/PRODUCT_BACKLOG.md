@@ -57,7 +57,7 @@ Team A API/Data Dictionary
 | `S2-ANL-05` | Sprint 2 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Báo cáo thử nghiệm K-Means và bảng so sánh | Sprint 2 DoD | DONE |
 | `S2-C360-05` | Sprint 2 | Bonus Customer Segmentation | Cao Đặng Quốc Vương | P2 | [Bộ persona thử nghiệm và ánh xạ feature](../docs/sprint2/vuong020304/customer_persona_experiment.md) | Sprint 2 DoD | DONE |
 | `S2-ANL-06` | Sprint 2 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Công thức CLV đơn giản và đầu ra mẫu | Sprint 2 DoD | DONE |
-| `S2-C360-06` | Sprint 2 | Bonus Customer Segmentation | Cao Đặng Quốc Vương | P2 | Bản thử nghiệm Rule Engine và file cấu hình mẫu | Sprint 2 DoD, `S2-DOC-02` | DEFERRED |
+| `S2-C360-06` | Sprint 2 | Bonus Customer Segmentation | Cao Đặng Quốc Vương | P2 | [Rule Engine Experiment](../docs/sprint2/vuong020304/rule_engine_experiment.md) và [JSON config](../docs/sprint2/vuong020304/segmentation_rules_experiment.json) | Sprint 2 DoD, `S2-DOC-02` | DONE |
 | `S3-C360-01` | Sprint 3 | Recommendation Strategy và Rule Engine Design | Cao Đặng Quốc Vương | P0 | Recommendation Strategy v1.0 và ma trận persona-to-offer | Customer Profile, Customer Feature Dataset, Customer Segmentation và Customer Score của Sprint 2 | BACKLOG |
 | `S3-C360-02` | Sprint 3 | Recommendation Strategy và Rule Engine Design | Cao Đặng Quốc Vương | P0 | Rule schema, file mẫu và đặc tả precedence/fallback | `S3-C360-01`, `S2-DOC-02`, `S2-DOC-03` | BACKLOG |
 | `S3-C360-03` | Sprint 3 | Recommendation Strategy và Rule Engine Design | Cao Đặng Quốc Vương | P0 | Bộ kịch bản rule đã review và biên bản quyết định nghiệp vụ | `S3-C360-02`, `S3-DATA-03` | BACKLOG |

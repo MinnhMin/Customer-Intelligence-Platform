@@ -1,6 +1,6 @@
 # Draft configuration for S2-C360-02.
 # This file externalizes thresholds for review; S2-C360-03 applies the approved rule logic.
-# Generic YAML/JSON loading remains deferred to S2-C360-06.
+# S2-C360-06 delivered an isolated JSON-only experiment; generic YAML/JSON loading remains Sprint 3 scope.
 version: s2-segmentation-draft-v1
 status: approved_draft
 as_of_date_field: as_of_date

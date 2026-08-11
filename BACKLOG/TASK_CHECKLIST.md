@@ -87,7 +87,7 @@ Các task sau không tính vào Sprint Goal bắt buộc; task chưa triển kha
 - [x] `S2-ANL-05` So sánh thử nghiệm K-Means — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 — **Phụ thuộc:** Sprint 2 DoD — **Trạng thái:** `DONE`, artifact: [K-Means Experiment](../docs/sprint2/minh/kmeans_experiment.md)
 - [x] `S2-C360-05` Xây dựng persona thử nghiệm — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 — **Phụ thuộc:** Sprint 2 DoD — **Trạng thái:** `DONE`, artifact: [Customer Persona Experiment](../docs/sprint2/vuong020304/customer_persona_experiment.md)
 - [x] `S2-ANL-06` Tính CLV đơn giản thử nghiệm — **Owner:** Nguyễn Tuấn Minh — **Priority:** P2 — **Phụ thuộc:** Sprint 2 DoD — **Trạng thái:** `DONE`, artifact: [CLV Experiment](../docs/sprint2/minh/clv_experiment.md)
-- [ ] `S2-C360-06` Thử nghiệm Rule Engine cấu hình được — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 / DEFERRED — **Phụ thuộc:** Sprint 2 DoD, `S2-DOC-02`
+- [x] `S2-C360-06` Thử nghiệm Rule Engine JSON-only — **Owner:** Cao Đặng Quốc Vương — **Priority:** P2 — **Phụ thuộc:** Sprint 2 DoD, `S2-DOC-02` — **Trạng thái:** `DONE`, artifact: [Rule Engine Experiment](../docs/sprint2/vuong020304/rule_engine_experiment.md) và [JSON config](../docs/sprint2/vuong020304/segmentation_rules_experiment.json)
 
 ## Sprint 3 - Recommendation & Customer Intelligence API
 

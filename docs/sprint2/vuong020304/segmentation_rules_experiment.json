@@ -1,0 +1,66 @@
+{
+  "version": "s2-rule-engine-experiment-v1",
+  "precedence": [
+    "SEG_CHURN_RISK",
+    "SEG_VIP",
+    "SEG_HIGH_VALUE",
+    "SEG_NEW_CUSTOMER",
+    "SEG_INACTIVE"
+  ],
+  "rules": {
+    "SEG_CHURN_RISK": {
+      "segment": "Churn Risk",
+      "conditions": [
+        {"field": "has_valid_booking", "operator": "eq", "value": true},
+        {"field": "recency_days", "operator": "gt", "value": 180},
+        {"field": "recency_days", "operator": "lte", "value": 365}
+      ],
+      "explanation_template": "Customer có booking hợp lệ gần nhất cách as_of_date {recency_days} ngày, thuộc Churn Risk [181..365]."
+    },
+    "SEG_VIP": {
+      "segment": "VIP",
+      "conditions": [
+        {"field": "has_valid_booking", "operator": "eq", "value": true},
+        {"field": "rfm_sum", "operator": "gte", "value": 10},
+        {"field": "m_score", "operator": "gte", "value": 3},
+        {"field": "frequency_cnt", "operator": "gte", "value": 5},
+        {"field": "recency_days", "operator": "lte", "value": 180}
+      ],
+      "explanation_template": "Customer đạt RFM sum {rfm_sum}, M score {m_score}, frequency {frequency_cnt} và recency {recency_days} ngày; đủ điều kiện VIP."
+    },
+    "SEG_HIGH_VALUE": {
+      "segment": "High Value",
+      "conditions": [
+        {"field": "has_valid_booking", "operator": "eq", "value": true},
+        {"field": "rfm_sum", "operator": "gte", "value": 7},
+        {"field": "rfm_sum", "operator": "lte", "value": 9},
+        {"field": "m_score", "operator": "gte", "value": 3},
+        {"field": "recency_days", "operator": "lte", "value": 180}
+      ],
+      "explanation_template": "Customer đạt RFM sum {rfm_sum}, M score {m_score} và recency {recency_days} ngày; thuộc High Value."
+    },
+    "SEG_NEW_CUSTOMER": {
+      "segment": "New Customer",
+      "conditions": [
+        {"field": "profile_age_days", "operator": "gte", "value": 0},
+        {"field": "profile_age_days", "operator": "lte", "value": 30},
+        {"field": "booking_count", "operator": "eq", "value": 0},
+        {"field": "avg_spending", "operator": "is_null"}
+      ],
+      "explanation_template": "Profile được tạo {profile_age_days} ngày trước as_of_date, chưa có booking và chưa có paid transaction hợp lệ."
+    },
+    "SEG_INACTIVE": {
+      "segment": "Inactive",
+      "conditions": [
+        {"field": "has_valid_booking", "operator": "eq", "value": true},
+        {"field": "recency_days", "operator": "gt", "value": 365}
+      ],
+      "explanation_template": "Customer có booking hợp lệ gần nhất cách as_of_date {recency_days} ngày, vượt ngưỡng Inactive >365 ngày."
+    }
+  },
+  "fallback": {
+    "rule_id": "SEG_POTENTIAL_FALLBACK",
+    "segment": "Potential",
+    "explanation_template": "Customer hợp lệ không khớp rule chuyên biệt nào; áp dụng Potential fallback."
+  }
+}

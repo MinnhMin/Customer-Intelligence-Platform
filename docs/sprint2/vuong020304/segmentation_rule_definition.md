@@ -357,7 +357,7 @@ Các threshold draft được lưu tại
 [`segmentation_rules_draft.yaml`](segmentation_rules_draft.yaml), thay vì chỉ
 nằm trong prose hoặc source code. File config hiện là artifact review cho
 `S2-C360-02`; `S2-C360-03` đã triển khai logic rule cố định theo Rule Definition
-đã phê duyệt. Generic YAML/JSON loader là bonus `S2-C360-06`, hiện `DEFERRED`.
+đã phê duyệt. S2-C360-06 delivered an isolated JSON-only experiment; generic YAML/JSON loading remains Sprint 3 scope.
 Thay đổi config draft không đồng nghĩa rule production đã được phê duyệt.
 
 Primary segment vẫn chỉ có một giá trị theo precedence. Output draft luôn có

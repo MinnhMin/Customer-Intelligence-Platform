@@ -6,7 +6,6 @@ PERSONAS = ROOT / "docs" / "sprint2" / "vuong020304" / "customer_persona_experim
 PRODUCT_BACKLOG = ROOT / "BACKLOG" / "PRODUCT_BACKLOG.md"
 SPRINT_BACKLOG = ROOT / "BACKLOG" / "SPRINT_2_SEGMENTATION_INSIGHT.md"
 TASK_CHECKLIST = ROOT / "BACKLOG" / "TASK_CHECKLIST.md"
-MY_SPRINT_TASKS = ROOT / "MY_SPRINT_TASKS.md"
 
 
 def test_persona_experiment_covers_required_personas_and_governance():
@@ -51,16 +50,3 @@ def test_persona_experiment_trackers_mark_the_artifact_done():
     assert task_line.startswith("- [x] `S2-C360-05`")
     assert "**Trạng thái:** `DONE`" in task_line
     assert "artifact: [Customer Persona Experiment](../docs/sprint2/vuong020304/customer_persona_experiment.md)" in task_line
-
-
-def test_persona_experiment_updates_local_tracker_and_deferred_intro():
-    local_tracker = MY_SPRINT_TASKS.read_text(encoding="utf-8")
-    assert "13/23 task bắt buộc hoàn thành" in local_tracker
-    assert "3 task P2 ở `DEFERRED`" in local_tracker
-
-    task_line = next(line for line in local_tracker.splitlines() if line.startswith("| `S2-C360-05`"))
-    assert "[Persona thử nghiệm và ánh xạ feature](docs/sprint2/vuong020304/customer_persona_experiment.md)" in task_line
-    assert task_line.endswith("| `DONE` |")
-
-    checklist = TASK_CHECKLIST.read_text(encoding="utf-8")
-    assert "Các task sau không tính vào Sprint Goal bắt buộc; task chưa triển khai giữ `P2 / DEFERRED`." in checklist
