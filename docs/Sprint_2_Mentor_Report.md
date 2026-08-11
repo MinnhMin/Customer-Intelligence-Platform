@@ -335,6 +335,30 @@ Designated downstream HTTP consumer đã gọi thật `GET /customer/1/profile`,
 lưu timestamp và response đã khử nhạy cảm. Đây không phải xác nhận Team C đã tích
 hợp production.
 
+### Demo triển khai
+
+Customer Insight API và Customer Intelligence Dashboard đã được deploy dưới dạng
+synthetic demo. API cung cấp health check và bốn endpoint Insight; Dashboard hiển
+thị Segment Distribution, Revenue by Segment và VIP List trên cùng snapshot.
+
+| Demo | URL |
+|---|---|
+| Customer Insight API | `https://customer-intelligence-api-demo.onrender.com` |
+| Swagger UI | `https://customer-intelligence-api-demo.onrender.com/docs` |
+| Customer Intelligence Dashboard | `https://customer-intelligence-dashboard-demo.onrender.com` |
+
+![Customer Intelligence Dashboard: KPI, phân bố segment, doanh thu và VIP List.](sprint2/evidence/dashboard.png){width=6.35in}
+
+*Hình 1. Customer Intelligence Dashboard với snapshot, KPI, hai biểu đồ phân tích và VIP List.*
+
+![Customer 1 Profile API response: profile, features và metadata snapshot.](sprint2/evidence/customer_1_profile.png){width=6.35in}
+
+*Hình 2. API response `GET /customer/1/profile` với HTTP 200, profile synthetic, feature và metadata.*
+
+![Customer Insight API Swagger UI với health check và bốn endpoint Insight.](sprint2/evidence/insight_api.png){width=6.35in}
+
+*Hình 3. Swagger UI của Customer Insight API với health check và bốn endpoint Insight.*
+
 # Quality Gate: Validation và kiểm thử đầu-cuối
 
 | **SPRINT 1**<br>ARTIFACT | **→** | **PRE-**<br>VALIDATION | **→** | **SCORE +**<br>SEGMENT | **→** | **DATASET +**<br>RECONCILIATION | **→** | **API +**<br>DASHBOARD |
@@ -458,6 +482,7 @@ Processor là scope Sprint 3.
 | Segmentation và Rule Definition | `docs/sprint2/*/segmentation_framework.md`, `segmentation_rule_definition.md` |
 | Scenario và integration evidence | `docs/sprint2/*/segmentation_scenario_validation.md`, `sprint2_integration_evidence.md` |
 | Score, API, Dashboard và reconciliation | `docs/sprint2/*/score_formula.md`, `customer_insight_api_implementation.md`, `dashboard_implementation.md`, `reconciliation_implementation.md` |
+| Deployment screenshots | `docs/sprint2/evidence/dashboard.png`, `customer_1_profile.png`, `insight_api.png` |
 | Bonus | `kmeans_experiment.md`, `customer_persona_experiment.md`, `clv_experiment.md`, `rule_engine_experiment.md` |
 
 ## 3. Lệnh verification
