@@ -1,0 +1,913 @@
+openapi: 3.0.3
+info:
+  title: Customer Intelligence API v1 (DRAFT)
+  version: 1.0.0-draft
+  x-spec-version: sprint3-customer-intelligence-api-v1-draft
+  x-task: S3-ANL-01
+  x-status: DRAFT — chờ Team C và Cao Đặng Quốc Vương review
+  x-authentication-status: PENDING_TEAM_A_CONFIRMATION
+  description: |
+    Contract draft cho Customer Intelligence API v1 (task `S3-ANL-01`). Tài liệu này
+    KHÔNG triển khai route/runtime, KHÔNG sửa Business Rule, scoring pipeline hay
+    Recommendation Pipeline.
+
+    Đặc tả đầy đủ: `docs/sprint3/minh/customer_intelligence_api_v1_draft.md`.
+    Contract gaps: `docs/sprint3/minh/customer_intelligence_api_contract_gaps_draft.md`.
+
+    Nguồn chuẩn của rule/fallback là `S3-C360-02`
+    (`docs/sprint3/vuong020304/recommendation_rule_schema.md` +
+    `recommendation_rules_v1.yaml`). Mock Team C
+    (`team-c-api-contract/openapi.yaml`) chỉ là preview fixture, không phải
+    business rule production.
+
+    Điểm cần chốt trước khi implement (`S3-ANL-02`): envelope v1
+    (`success/message/data` ở đây vs `data/meta/error` của API Sprint 2), việc
+    Team C có dùng `/insight` hay không, `evidence.matched_conditions` /
+    `evidence.missing_features`, và timeout/retry/authentication.
+servers:
+  # `servers.url` KHÔNG chứa `/v1`: tiền tố phiên bản đã nằm trong từng path bên
+  # dưới. URL đầy đủ = server URL + path, ví dụ:
+  # http://localhost:8000 + /v1/customer/1001/summary
+  #   -> http://localhost:8000/v1/customer/1001/summary
+  - url: https://TBD.example
+    description: Host production chưa được chốt; chỉ base path `/v1` trong path là contract.
+  - url: http://localhost:8000
+    description: Host local (runtime sẽ do S3-ANL-02 triển khai).
+tags:
+  - name: Customer Intelligence
+    description: Summary, insight và recommendation của một customer trên cùng một snapshot.
+paths:
+  /v1/customer/{id}/summary:
+    get:
+      tags: [Customer Intelligence]
+      summary: Customer summary (profile rút gọn + segment + score + recommendation chính)
+      description: |
+        Route logic chính thức: `GET /customer/{id}/summary`.
+        Trả profile đã lọc PII, segment + explanation, tổng `customer_score`,
+        favorite hotel/location, last booking, primary recommendation và
+        explanation rút gọn. KHÔNG trả breakdown RFM (dùng `/insight`).
+      operationId: getCustomerSummaryV1
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+      responses:
+        '200':
+          description: Customer summary retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SummaryResponse'
+              examples:
+                rule_matched:
+                  $ref: '#/components/examples/SummaryRuleMatched'
+                fallback:
+                  $ref: '#/components/examples/SummaryFallback'
+        '400':
+          $ref: '#/components/responses/InvalidCustomerId'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+        '409':
+          $ref: '#/components/responses/ScoreNotReady'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/customer/{id}/insight:
+    get:
+      tags: [Customer Intelligence]
+      summary: Customer insight (segment + RFM breakdown + feature evidence)
+      description: |
+        Route logic chính thức: `GET /customer/{id}/insight`.
+        Trả profile/context được phép hiển thị, segment + business explanation,
+        `recency_score` / `frequency_score` / `monetary_score` / `customer_score`,
+        `engagement_score = null`, `score_basis = RFM_ONLY`, `formula_version`,
+        feature evidence, `as_of_date` và `data_version`.
+        KHÔNG tạo Engagement Score proxy từ RFM hoặc booking.
+      operationId: getCustomerInsightV1
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+      responses:
+        '200':
+          description: Customer insight retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsightResponse'
+              examples:
+                rule_matched:
+                  $ref: '#/components/examples/InsightScored'
+        '400':
+          $ref: '#/components/responses/InvalidCustomerId'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+        '409':
+          $ref: '#/components/responses/ScoreNotReady'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/customer/{id}/recommendation:
+    get:
+      tags: [Customer Intelligence]
+      summary: Customer recommendation (rule-based, có explanation và evidence)
+      description: |
+        Route logic chính thức: `GET /customer/{id}/recommendation`.
+        Trả danh sách recommendation theo `rank`, kèm offer `code`/`title`,
+        `rule_id`, `rule_version`, explanation đã render và evidence.
+        Khi không có rule `enabled` nào đủ điều kiện khớp, trả fallback theo
+        `S3-C360-02`: `rule_id = SYSTEM_FALLBACK`, `rank = 1`,
+        `evidence.outcome = NO_ELIGIBLE_RULE_MATCHED`, active `rule_version`,
+        `GENERAL_OFFER` / `Ưu đãi phổ thông` và explanation đã render đầy đủ.
+      operationId: getCustomerRecommendationV1
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+      responses:
+        '200':
+          description: Customer recommendations retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationResponse'
+              examples:
+                rule_matched:
+                  $ref: '#/components/examples/RecommendationRuleMatched'
+                fallback:
+                  $ref: '#/components/examples/RecommendationFallback'
+        '400':
+          $ref: '#/components/responses/InvalidCustomerId'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+        '409':
+          $ref: '#/components/responses/ScoreNotReady'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  parameters:
+    CustomerId:
+      name: id
+      in: path
+      required: true
+      description: |
+        Canonical `customer_id` (`S1-C360-02`). Chỉ chấp nhận số nguyên dương
+        canonical (`>= 1`, không dấu `+`, không số 0 đứng đầu, không thập phân).
+        Không cho phép tra cứu bằng email/phone. Giá trị không hợp lệ trả
+        `400 INVALID_CUSTOMER_ID`; giá trị hợp lệ nhưng không tồn tại trả
+        `404 CUSTOMER_NOT_FOUND`.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+      example: 1001
+  responses:
+    InvalidCustomerId:
+      description: '`id` không phải canonical positive integer.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            invalid_customer_id:
+              summary: ID sai định dạng
+              value:
+                success: false
+                code: INVALID_CUSTOMER_ID
+                message: Customer id must be a positive integer.
+                request_id: req-2026-07-23-0000000000000004
+                data: null
+    CustomerNotFound:
+      description: '`id` hợp lệ nhưng customer không tồn tại trong snapshot đang phục vụ.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            customer_not_found:
+              summary: Customer không tồn tại
+              value:
+                success: false
+                code: CUSTOMER_NOT_FOUND
+                message: No customer found for the requested id.
+                request_id: req-2026-07-23-0000000000000005
+                data: null
+    ScoreNotReady:
+      description: |
+        Customer hợp lệ và tồn tại, nhưng Customer Score Dataset của snapshot hiện
+        hành chưa sẵn sàng (chưa phát hành hoặc chưa có row tương ứng). Không trả
+        dữ liệu stale dưới dạng response thành công và không dùng `404`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            score_not_ready:
+              summary: Score Dataset chưa sẵn sàng
+              value:
+                success: false
+                code: SCORE_NOT_READY
+                message: Customer score dataset is not ready for the current snapshot.
+                request_id: req-2026-07-23-0000000000000006
+                data: null
+    InternalError:
+      description: Lỗi máy chủ không lường trước; message không lộ chi tiết nội bộ.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            internal_error:
+              summary: Lỗi dịch vụ
+              value:
+                success: false
+                code: INTERNAL_ERROR
+                message: Customer Intelligence service is temporarily unavailable.
+                request_id: req-2026-07-23-0000000000000007
+                data: null
+  schemas:
+    SummaryResponse:
+      type: object
+      required: [success, message, request_id, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+          description: Thông điệp trung tính cho người đọc; không chứa PII, không chứa chi tiết nội bộ.
+        request_id:
+          $ref: '#/components/schemas/RequestId'
+        data:
+          $ref: '#/components/schemas/SummaryData'
+    InsightResponse:
+      type: object
+      required: [success, message, request_id, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        request_id:
+          $ref: '#/components/schemas/RequestId'
+        data:
+          $ref: '#/components/schemas/InsightData'
+    RecommendationResponse:
+      type: object
+      required: [success, message, request_id, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        request_id:
+          $ref: '#/components/schemas/RequestId'
+        data:
+          $ref: '#/components/schemas/RecommendationData'
+    ErrorResponse:
+      type: object
+      required: [success, code, message, request_id, data]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        code:
+          type: string
+          description: Mã lỗi ổn định. v1 không định nghĩa `422` (xem spec §7).
+          enum:
+            - INVALID_CUSTOMER_ID
+            - CUSTOMER_NOT_FOUND
+            - SCORE_NOT_READY
+            - INTERNAL_ERROR
+        message:
+          type: string
+          description: |
+            Mô tả người-đọc-được. Không lộ PII, stack trace, query, path hệ thống,
+            lý do quarantine chi tiết hay tồn tại/không tồn tại của dữ liệu nhạy cảm.
+        request_id:
+          $ref: '#/components/schemas/RequestId'
+        data:
+          type: object
+          nullable: true
+          enum: [null]
+          description: Luôn `null` ở response lỗi.
+    RequestId:
+      type: string
+      minLength: 1
+      description: |
+        Định danh request do server sinh, dùng để đối soát log giữa Team B và
+        Team C. Có mặt ở MỌI response (thành công và lỗi). Không chứa PII và
+        không phải định danh snapshot (`as_of_date` / `data_version` /
+        `rule_version` / `formula_version` mới là metadata dữ liệu).
+      example: req-2026-07-23-0000000000000001
+    SummaryData:
+      type: object
+      description: |
+        Summary KHÔNG chứa breakdown RFM (`recency_score` / `frequency_score` /
+        `monetary_score`); dùng `/v1/customer/{id}/insight` cho breakdown.
+      required:
+        - customer_id
+        - display_name
+        - segment
+        - score
+        - favorite_hotel
+        - last_booking_date
+        - primary_recommendation
+        - explanation
+        - as_of_date
+        - data_version
+        - rule_version
+      properties:
+        customer_id:
+          type: integer
+          format: int64
+          minimum: 1
+        display_name:
+          type: string
+          nullable: true
+          description: |
+            Tên hiển thị không nhạy cảm. `email`, `phone`, `birthday` KHÔNG BAO GIỜ
+            được trả. Field ở trạng thái CONDITIONAL: chỉ trả giá trị nếu contract
+            cho phép lộ tên ra ngoài Team B; nếu chưa được duyệt thì trả `null`.
+          x-status: CONDITIONAL_PII_APPROVAL
+        segment:
+          $ref: '#/components/schemas/SegmentBlock'
+        score:
+          $ref: '#/components/schemas/SummaryScore'
+        favorite_hotel:
+          $ref: '#/components/schemas/FavoriteHotel'
+        last_booking_date:
+          type: string
+          format: date
+          nullable: true
+          description: Ngày booking hợp lệ gần nhất; `null` là giá trị nghiệp vụ hợp lệ.
+        primary_recommendation:
+          $ref: '#/components/schemas/PrimaryRecommendation'
+        explanation:
+          type: string
+          minLength: 1
+          description: |
+            Explanation rút gọn của summary. Bằng ĐÚNG chuỗi
+            `primary_recommendation.explanation` đã render; service không viết lại,
+            không tóm tắt và không sinh câu mới.
+        as_of_date:
+          type: string
+          format: date
+          description: Ngày chốt snapshot; giống nhau giữa summary/insight/recommendation.
+        data_version:
+          type: string
+          minLength: 1
+        rule_version:
+          type: string
+          minLength: 1
+          description: |
+            Phiên bản ruleset RECOMMENDATION đang active (`S3-C360-02` `version`).
+            Phiên bản rule segmentation nằm ở `segment.rule_version`; phiên bản
+            công thức score nằm ở `score.formula_version`.
+    InsightData:
+      type: object
+      required:
+        - customer_id
+        - profile
+        - segment
+        - score
+        - features
+        - as_of_date
+        - data_version
+      properties:
+        customer_id:
+          type: integer
+          format: int64
+          minimum: 1
+        profile:
+          $ref: '#/components/schemas/ProfileBlock'
+        segment:
+          $ref: '#/components/schemas/SegmentBlock'
+        score:
+          $ref: '#/components/schemas/InsightScore'
+        features:
+          $ref: '#/components/schemas/FeatureEvidence'
+        as_of_date:
+          type: string
+          format: date
+        data_version:
+          type: string
+          minLength: 1
+    RecommendationData:
+      type: object
+      required:
+        - customer_id
+        - recommendations
+        - as_of_date
+        - data_version
+        - rule_version
+      properties:
+        customer_id:
+          type: integer
+          format: int64
+          minimum: 1
+        recommendations:
+          type: array
+          minItems: 1
+          description: |
+            Sắp xếp tăng dần theo `rank`. v1 chỉ có một recommendation chính
+            (`rank = 1`) theo `S3-C360-01`; mảng vẫn giữ dạng list để version sau
+            mở rộng mà không đổi shape.
+          items:
+            $ref: '#/components/schemas/Recommendation'
+        as_of_date:
+          type: string
+          format: date
+        data_version:
+          type: string
+          minLength: 1
+        rule_version:
+          type: string
+          minLength: 1
+          description: Phiên bản ruleset recommendation đang active; khớp `recommendations[].rule_version`.
+    SegmentBlock:
+      type: object
+      required: [code, label, rule_id, rule_version, explanation]
+      properties:
+        code:
+          type: string
+          description: |
+            Giá trị segment canonical do Customer Score Dataset của Sprint 2 phát
+            hành. v1 KHÔNG tự tạo hệ mã mới (mock Team C dùng GOLD/SILVER/BRONZE
+            chỉ là preview fixture).
+          enum: ['VIP', 'High Value', 'Potential', 'New Customer', 'Inactive', 'Churn Risk']
+        label:
+          type: string
+          minLength: 1
+          description: Tên hiển thị; trong v1 bằng `code` cho tới khi có display catalog được duyệt.
+        rule_id:
+          type: string
+          minLength: 1
+          description: Rule segmentation quyết định segment (`S2-C360-03`).
+        rule_version:
+          type: string
+          minLength: 1
+          description: Phiên bản rule SEGMENTATION (Sprint 2), không phải ruleset recommendation.
+        explanation:
+          type: string
+          minLength: 1
+          description: Giải thích nghiệp vụ vì sao customer thuộc segment này.
+    SummaryScore:
+      type: object
+      required: [customer_score, score_scale, formula_version]
+      properties:
+        customer_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Điểm tổng đã chuẩn hóa; bằng đúng `score.customer_score` của `/insight` trên cùng snapshot.
+        score_scale:
+          type: string
+          enum: ['0..100']
+          description: |
+            Thang điểm production. Mock Team C dùng `3..15` (RFM thô, preview);
+            đây là khác biệt contract cần Team C xác nhận.
+        formula_version:
+          type: string
+          minLength: 1
+    InsightScore:
+      type: object
+      required:
+        - recency_score
+        - frequency_score
+        - monetary_score
+        - engagement_score
+        - customer_score
+        - score_scale
+        - score_basis
+        - active_components
+        - formula_version
+      properties:
+        recency_score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        frequency_score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        monetary_score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        engagement_score:
+          type: integer
+          nullable: true
+          enum: [null]
+          description: |
+            LUÔN `null` trong v1 (`S2-DOC-03` §4). Không được tạo Engagement proxy
+            từ RFM, booking hay bất kỳ feature nào; chỉ formula version mới có
+            behavioral input mới được bật field này.
+        customer_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        score_scale:
+          type: string
+          enum: ['0..100']
+        score_basis:
+          type: string
+          enum: ['RFM_ONLY']
+        active_components:
+          type: array
+          items:
+            type: string
+            enum: ['R', 'F', 'M']
+          minItems: 3
+          maxItems: 3
+        formula_version:
+          type: string
+          minLength: 1
+    ProfileBlock:
+      type: object
+      description: |
+        Chỉ chứa thuộc tính profile/context được phép hiển thị. `email`, `phone`,
+        `birthday` bị loại trừ có chủ đích khỏi mọi endpoint v1.
+      required: [display_name, gender, nationality, created_at]
+      properties:
+        display_name:
+          type: string
+          nullable: true
+          x-status: CONDITIONAL_PII_APPROVAL
+        gender:
+          type: string
+          nullable: true
+        nationality:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          description: Thời điểm tạo hồ sơ (tenure context), không dùng để suy diễn New Customer.
+    FeatureEvidence:
+      type: object
+      description: Feature evidence tối thiểu để diễn giải segment/score; nguồn Customer Feature Dataset (`S1-ANL-02`).
+      required:
+        - booking_count
+        - total_revenue
+        - avg_spending
+        - last_booking_date
+        - days_since_last_booking
+        - favorite_hotel
+      properties:
+        booking_count:
+          type: integer
+          minimum: 0
+        total_revenue:
+          type: string
+          description: Decimal dạng string (USD) để tránh sai số floating point.
+        avg_spending:
+          type: string
+          nullable: true
+        last_booking_date:
+          type: string
+          format: date
+          nullable: true
+        days_since_last_booking:
+          type: integer
+          nullable: true
+        favorite_hotel:
+          $ref: '#/components/schemas/FavoriteHotel'
+    FavoriteHotel:
+      type: object
+      required: [hotel_id, location]
+      properties:
+        hotel_id:
+          type: integer
+          nullable: true
+        location:
+          type: string
+          nullable: true
+    PrimaryRecommendation:
+      type: object
+      description: |
+        Recommendation `rank = 1` của cùng customer/snapshot; các field trùng tên
+        phải khớp tuyệt đối với `/v1/customer/{id}/recommendation`.
+      required: [code, title, rule_id, rule_version, explanation]
+      properties:
+        code:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+        rule_id:
+          type: string
+          minLength: 1
+        rule_version:
+          type: string
+          minLength: 1
+        explanation:
+          type: string
+          minLength: 1
+          description: Explanation đã render, không còn placeholder chưa thay thế.
+    Recommendation:
+      type: object
+      required: [rank, code, title, rule_id, rule_version, evidence, explanation]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          description: v1 luôn `1` cho recommendation chính; fallback cũng dùng `rank = 1`.
+        code:
+          type: string
+          minLength: 1
+          description: Offer code theo production matrix `S3-C360-02` §7, hoặc `GENERAL_OFFER` khi fallback.
+        title:
+          type: string
+          minLength: 1
+        rule_id:
+          type: string
+          minLength: 1
+          description: Rule đã match, hoặc `SYSTEM_FALLBACK` khi không có rule đủ điều kiện.
+        rule_version:
+          type: string
+          minLength: 1
+          description: Luôn là `version` của ruleset đang active, kể cả với fallback.
+        evidence:
+          $ref: '#/components/schemas/RecommendationEvidence'
+        explanation:
+          type: string
+          minLength: 1
+          description: |
+            Explanation đã render từ `explanation_template` của rule đã match
+            (hoặc của fallback). Không được rỗng, không còn placeholder, không
+            được bịa evidence.
+    RecommendationEvidence:
+      type: object
+      description: |
+        Evidence và metadata snapshot dùng để truy vết recommendation về segment,
+        score và rule của Sprint 2/3.
+      required:
+        - outcome
+        - detail
+        - segment
+        - segmentation_rule_id
+        - segmentation_rule_version
+        - customer_score
+        - recency_score
+        - frequency_score
+        - monetary_score
+        - secondary_flags
+        - formula_version
+        - as_of_date
+        - data_version
+      properties:
+        outcome:
+          type: string
+          enum: [MATCHED, NO_ELIGIBLE_RULE_MATCHED]
+        detail:
+          type: string
+          nullable: true
+          description: |
+            Với fallback bằng đúng `Không có rule đủ điều kiện nào khớp customer.`
+            theo `S3-C360-02` §10; có thể `null` khi `outcome = MATCHED`.
+        segment:
+          type: string
+          enum: ['VIP', 'High Value', 'Potential', 'New Customer', 'Inactive', 'Churn Risk']
+        segmentation_rule_id:
+          type: string
+          minLength: 1
+        segmentation_rule_version:
+          type: string
+          minLength: 1
+        customer_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: |
+            Điểm tổng thang `0..100`. Mock Team C dùng `total_score` thang `3..15`
+            (preview); khác biệt này cần Team C xác nhận.
+        recency_score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        frequency_score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        monetary_score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        secondary_flags:
+          type: array
+          description: Cờ phụ không quyết định; giữ trong evidence, không tạo persona thứ hai.
+          items:
+            type: string
+            enum: ['VIP']
+        formula_version:
+          type: string
+          minLength: 1
+        as_of_date:
+          type: string
+          format: date
+        data_version:
+          type: string
+          minLength: 1
+        matched_conditions:
+          type: array
+          x-status: PROPOSED
+          description: |
+            ĐỀ XUẤT — chưa chốt. Chỉ trở thành contract sau khi Rule Processor
+            (`S3-DATA-01`) xác nhận output evidence. Consumer không được coi field
+            này là bắt buộc trong v1 draft.
+          items:
+            $ref: '#/components/schemas/MatchedCondition'
+        missing_features:
+          type: array
+          x-status: PROPOSED
+          description: |
+            ĐỀ XUẤT — chưa chốt. Tên field bị thiếu khi rule bị đánh dấu
+            `NOT_EVALUATED_MISSING_FEATURE` (`S3-C360-02` §9). Chỉ trở thành
+            contract sau khi `S3-DATA-01` xác nhận.
+          items:
+            type: string
+    MatchedCondition:
+      type: object
+      x-status: PROPOSED
+      required: [field, operator, expected, actual]
+      properties:
+        field:
+          type: string
+          description: v1 chỉ có `segment` theo `S3-C360-02` §6.
+        operator:
+          type: string
+          description: v1 chỉ có `eq`.
+        expected:
+          type: string
+        actual:
+          type: string
+  examples:
+    SummaryRuleMatched:
+      value:
+        success: true
+        message: Customer summary retrieved.
+        request_id: req-2026-07-23-0000000000000001
+        data:
+          customer_id: 1001
+          display_name: Yuki Tanaka
+          segment:
+            code: VIP
+            label: VIP
+            rule_id: SEG_VIP
+            rule_version: s2-segmentation-draft-v1
+            explanation: 'Đạt rule VIP theo S2-C360-02; không có rule precedence cao hơn khớp.'
+          score:
+            customer_score: 83
+            score_scale: '0..100'
+            formula_version: sprint2-score-rfm-v1
+          favorite_hotel:
+            hotel_id: 10
+            location: Da Nang
+          last_booking_date: '2026-07-20'
+          primary_recommendation:
+            code: LUXURY_PACKAGE
+            title: Luxury Resort Package
+            rule_id: REC-VIP-001
+            rule_version: '1.0'
+            explanation: 'Gợi ý Luxury Resort Package vì customer thuộc VIP, có customer_score = 83 và RFM evidence 5/4/4.'
+          explanation: 'Gợi ý Luxury Resort Package vì customer thuộc VIP, có customer_score = 83 và RFM evidence 5/4/4.'
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+    SummaryFallback:
+      value:
+        success: true
+        message: Customer summary retrieved.
+        request_id: req-2026-07-23-0000000000000002
+        data:
+          customer_id: 1002
+          display_name: Mai Nguyen
+          segment:
+            code: New Customer
+            label: New Customer
+            rule_id: SEG_NEW_CUSTOMER
+            rule_version: s2-segmentation-draft-v1
+            explanation: 'Khớp rule New Customer theo S2-C360-02 trên snapshot hiện hành.'
+          score:
+            customer_score: 24
+            score_scale: '0..100'
+            formula_version: sprint2-score-rfm-v1
+          favorite_hotel:
+            hotel_id: null
+            location: null
+          last_booking_date: null
+          primary_recommendation:
+            code: GENERAL_OFFER
+            title: Ưu đãi phổ thông
+            rule_id: SYSTEM_FALLBACK
+            rule_version: '1.0'
+            explanation: Áp dụng Ưu đãi phổ thông vì không có rule đủ điều kiện nào khớp customer.
+          explanation: Áp dụng Ưu đãi phổ thông vì không có rule đủ điều kiện nào khớp customer.
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+    InsightScored:
+      value:
+        success: true
+        message: Customer insight retrieved.
+        request_id: req-2026-07-23-0000000000000003
+        data:
+          customer_id: 1001
+          profile:
+            display_name: Yuki Tanaka
+            gender: null
+            nationality: Japanese
+            created_at: '2026-01-05T00:00:00+00:00'
+          segment:
+            code: VIP
+            label: VIP
+            rule_id: SEG_VIP
+            rule_version: s2-segmentation-draft-v1
+            explanation: 'Đạt rule VIP theo S2-C360-02; không có rule precedence cao hơn khớp.'
+          score:
+            recency_score: 5
+            frequency_score: 4
+            monetary_score: 4
+            engagement_score: null
+            customer_score: 83
+            score_scale: '0..100'
+            score_basis: RFM_ONLY
+            active_components: ['R', 'F', 'M']
+            formula_version: sprint2-score-rfm-v1
+          features:
+            booking_count: 5
+            total_revenue: '350.00'
+            avg_spending: '70.00'
+            last_booking_date: '2026-07-20'
+            days_since_last_booking: 3
+            favorite_hotel:
+              hotel_id: 10
+              location: Da Nang
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+    RecommendationRuleMatched:
+      value:
+        success: true
+        message: Customer recommendations retrieved.
+        request_id: req-2026-07-23-0000000000000008
+        data:
+          customer_id: 1001
+          recommendations:
+            - rank: 1
+              code: LUXURY_PACKAGE
+              title: Luxury Resort Package
+              rule_id: REC-VIP-001
+              rule_version: '1.0'
+              evidence:
+                outcome: MATCHED
+                detail: null
+                segment: VIP
+                segmentation_rule_id: SEG_VIP
+                segmentation_rule_version: s2-segmentation-draft-v1
+                customer_score: 83
+                recency_score: 5
+                frequency_score: 4
+                monetary_score: 4
+                secondary_flags: []
+                formula_version: sprint2-score-rfm-v1
+                as_of_date: '2026-07-23'
+                data_version: sprint1
+                matched_conditions:
+                  - field: segment
+                    operator: eq
+                    expected: VIP
+                    actual: VIP
+                missing_features: []
+              explanation: 'Gợi ý Luxury Resort Package vì customer thuộc VIP, có customer_score = 83 và RFM evidence 5/4/4.'
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+    RecommendationFallback:
+      value:
+        success: true
+        message: Customer recommendations retrieved.
+        request_id: req-2026-07-23-0000000000000009
+        data:
+          customer_id: 1002
+          recommendations:
+            - rank: 1
+              code: GENERAL_OFFER
+              title: Ưu đãi phổ thông
+              rule_id: SYSTEM_FALLBACK
+              rule_version: '1.0'
+              evidence:
+                outcome: NO_ELIGIBLE_RULE_MATCHED
+                detail: Không có rule đủ điều kiện nào khớp customer.
+                segment: New Customer
+                segmentation_rule_id: SEG_NEW_CUSTOMER
+                segmentation_rule_version: s2-segmentation-draft-v1
+                customer_score: 24
+                recency_score: 2
+                frequency_score: 1
+                monetary_score: 1
+                secondary_flags: []
+                formula_version: sprint2-score-rfm-v1
+                as_of_date: '2026-07-23'
+                data_version: sprint1
+                matched_conditions: []
+                missing_features: []
+              explanation: Áp dụng Ưu đãi phổ thông vì không có rule đủ điều kiện nào khớp customer.
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
