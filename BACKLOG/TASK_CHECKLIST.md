@@ -93,7 +93,7 @@ Các task sau không tính vào Sprint Goal bắt buộc; task chưa triển kha
 
 ### Recommendation Strategy và Rule Engine Design
 
-- [ ] `S3-C360-01` Định nghĩa Recommendation Strategy rule-based — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** Customer Profile, Customer Feature Dataset, Customer Segmentation và Customer Score của Sprint 2
+- [ ] `S3-C360-01` Định nghĩa Recommendation Strategy rule-based — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** Customer Profile, Customer Feature Dataset, Customer Segmentation và Customer Score của Sprint 2 — **Trạng thái:** `REVIEW`, artifact: [Recommendation Strategy v1.0](../docs/sprint3/vuong020304/recommendation_strategy_v1.md), chờ PR review và merge vào `develop`
 - [ ] `S3-C360-02` Định nghĩa schema rule YAML/JSON và precedence — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-C360-01`, `S2-DOC-02`, `S2-DOC-03`
 - [ ] `S3-C360-03` Review và kiểm thử Business Rule — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-C360-02`, `S3-DATA-03`
 - [ ] `S3-INT-01` Thống nhất API contract với Team C — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-C360-01`, contract Customer Insight API Sprint 2
