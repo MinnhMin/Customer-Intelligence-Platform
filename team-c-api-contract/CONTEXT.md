@@ -1,53 +1,74 @@
-# Context: Team C Mock Preview
+# Context: Team C Customer Intelligence API v1
 
 ## Mục đích
 
-Bộ này giúp Team C phát triển client và luồng hiển thị AI Concierge song song
-với Team B. Đây là contract preview, không phải Customer Intelligence backend
-production.
+Bộ contract này là mock preview contract-first để Team C tích hợp luồng AI Concierge
+với Customer Intelligence Platform v1.0. Đây là mock phục vụ phát triển và
+kiểm thử contract, không phải Customer Intelligence backend production.
 
-## Phạm vi API
+## Phạm vi route
 
-Chỉ có hai route:
+API v1 công bố ba route:
 
 ```text
 GET /v1/customer/{id}/summary
+GET /v1/customer/{id}/insight
 GET /v1/customer/{id}/recommendation
 ```
 
-Không thêm `/insight`, `/profile`, `/segment`, `/score` hoặc `/segments` vì
-Team C hiện chỉ yêu cầu summary và recommendation.
+Trong đợt tích hợp đầu tiên, **Team C chỉ tích hợp summary và
+recommendation**. Route insight vẫn phải tồn tại trong contract v1 để phục vụ
+consumer khác hoặc phạm vi mở rộng sau này.
 
-## Cái gì đã có căn cứ từ Sprint 1?
+Các route Sprint 2 như `/customer/{id}/profile`, `/customer/{id}/segment`,
+`/customer/{id}/score` và `/segments` không phải route public của API v1.
 
-- Customer Profile và canonical `customer_id`.
-- Customer Feature Dataset với booking, revenue, recency và favorite hotel.
-- Data Quality Report, audit event và xử lý record lỗi.
-- RFM experimental với ba thành phần Recency, Frequency và Monetary; điểm tổng
-  có dải `3..15`.
+## Envelope và authentication
 
-Các nội dung trên đã được kiểm tra bằng contract-backed mock/test của Sprint 1.
-Team A live API và production data chưa được smoke test hoặc đối soát.
+Mọi response v1 dùng envelope thống nhất `{data, meta, error}`:
 
-## Cái gì chỉ là preview?
+```json
+{
+  "data": {},
+  "meta": {},
+  "error": null
+}
+```
 
-Score/tier và recommendation trong response là fixture tổng hợp để Team C
-kiểm tra mapping, loading, fallback và error handling. `score_scale`,
-`formula_version`, `data_version` và `rule_version` phải được đọc từ response,
-không hard-code vào business logic.
+Response lỗi có `data = null` và `error` gồm `code`, `message`,
+`request_id`, cùng `customer_id` nếu xác định được. `meta` mang
+`as_of_date`, `data_version`, `rule_version` và `request_id`.
 
-Customer Score, Segmentation, Recommendation rules và AI Concierge integration
-chưa phải output production của Sprint 1. Các giá trị trong mock có thể thay đổi
-khi Business Rule Sprint 2/3 được Lead phê duyệt.
+Mock hiện **không authentication**. Không cần API key hoặc Bearer token để gọi
+mock. Security scheme chỉ được bổ sung sau khi Team A xác nhận cơ chế tương
+thích; điều này không chặn việc phát triển route và client.
 
-Không dùng rule `booking_count = 0 -> New Customer`: Sprint 1 đã ghi rõ
-`booking_count = 0` không đồng nghĩa customer chưa từng đặt phòng.
+## Dữ liệu và version
+
+Mock dùng shape của Sprint 2/3 để Team C phát triển client:
+
+- `customer_score` có dải `0..100`.
+- `recency_score`, `frequency_score`, `monetary_score` có dải `1..5`.
+- `engagement_score = null` và `score_basis = RFM_ONLY`.
+- `formula_version = sprint2-score-rfm-v1` trong fixture đại diện.
+- `rule_version = "1.0"` trong fixture đại diện cho active recommendation ruleset.
+- `data_version = sprint1` và `as_of_date = 2026-07-23` trong fixture đại diện.
+
+Các giá trị trong mock là fixture contract, không phải dữ liệu production.
+Team C phải đọc version và metadata từ response, không hard-code vào business
+logic.
+
+Không dùng rule `booking_count = 0 -> New Customer`: `booking_count = 0` không
+đồng nghĩa customer chưa từng đặt phòng. New Customer hiện vẫn là persona
+excluded và chỉ có thể dùng sau khi Team A đóng lifecycle/timezone gate.
 
 ## Quy tắc tích hợp cho Team C
 
-- Giữ client theo envelope `success/message/data`.
-- Xử lý HTTP `400`, `404` và `500`.
+- Chỉ bắt buộc tích hợp `summary` và `recommendation` trong đợt đầu.
 - Hiển thị recommendation theo `rank`.
+- Hiển thị `rule_id`, `rule_version`, evidence và explanation.
 - Có nhánh `SYSTEM_FALLBACK` khi `evidence.outcome` là
   `NO_ELIGIBLE_RULE_MATCHED`.
-- Không dùng score/tier/recommendation mock để ra quyết định kinh doanh.
+- Xử lý HTTP `400`, `404`, `409` và `500`.
+- Không dùng score hoặc recommendation mock để ra quyết định kinh doanh ngoài
+  contract đã thống nhất.
