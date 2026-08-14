@@ -68,7 +68,7 @@ không phải một phần của API production.
 |---|---:|---|---|
 | `matched` | `1001` | summary/recommendation/insight | VIP, score RFM và Luxury Resort Package. |
 | `churn_risk` | `1004` | summary/recommendation | Churn Risk và Win-back Offer. |
-| `fallback` | `1003` | summary/recommendation/insight | `SYSTEM_FALLBACK` khi không có rule đủ điều kiện. |
+| `fallback` | `1002` | summary/recommendation/insight | New Customer đã được segmentation xác nhận theo lifecycle; recommendation dùng `SYSTEM_FALLBACK`. |
 | `customer_not_found` | `9999` | mọi route customer | Kiểm tra HTTP `404`. |
 | `data_not_ready` | `1001` | mọi route customer | Kiểm tra HTTP `409`. |
 
@@ -81,7 +81,7 @@ curl.exe "http://localhost:4010/v1/customer/1001/summary" `
 curl.exe "http://localhost:4010/v1/customer/1004/summary" `
   -H "Prefer: example=churn_risk"
 
-curl.exe "http://localhost:4010/v1/customer/1003/summary" `
+curl.exe "http://localhost:4010/v1/customer/1002/summary" `
   -H "Prefer: example=fallback"
 ```
 
@@ -97,7 +97,7 @@ curl.exe "http://localhost:4010/v1/customer/1001/recommendation" `
 curl.exe "http://localhost:4010/v1/customer/1004/recommendation" `
   -H "Prefer: example=churn_risk"
 
-curl.exe "http://localhost:4010/v1/customer/1003/recommendation" `
+curl.exe "http://localhost:4010/v1/customer/1002/recommendation" `
   -H "Prefer: example=fallback"
 ```
 

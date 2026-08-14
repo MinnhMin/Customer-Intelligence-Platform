@@ -39,6 +39,9 @@ Route insight không phải phạm vi tích hợp bắt buộc của Team C tron
 - Không trả email, phone hoặc ngày sinh đầy đủ.
 - Fallback dùng `SYSTEM_FALLBACK`, `NO_ELIGIBLE_RULE_MATCHED`,
   `GENERAL_OFFER` và `Ưu đãi phổ thông`.
+- Fixture fallback dùng customer `1002`, trong đó `New Customer` đã được
+  segmentation xác nhận theo lifecycle; không suy diễn từ `booking_count = 0`
+  riêng lẻ.
 - Mã lỗi gồm `INVALID_CUSTOMER_ID`, `CUSTOMER_NOT_FOUND`, `DATA_NOT_READY` và
   `INTERNAL_ERROR`.
 - Timeout đề xuất là 5 giây; retry tối đa 2 lần cho lỗi kết nối hoặc

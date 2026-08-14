@@ -42,8 +42,8 @@ Success:
   "data": {},
   "meta": {
     "as_of_date": "2026-07-23",
-  "data_version": "sprint1",
-  "rule_version": "1.0",
+      "data_version": "sprint1",
+      "rule_version": "1.0",
     "request_id": "req-example"
   },
   "error": null
@@ -55,7 +55,7 @@ Error có `data = null`, `meta` và `error` gồm `code`, `message`, `request_id
 
 | HTTP | Code | Ý nghĩa |
 |---:|---|---|
-| `400` | `INVALID_CUSTOMER_ID` | ID không phải số nguyên dương. |
+| `400` | `INVALID_CUSTOMER_ID` | ID không khớp pattern `^[1-9][0-9]*$`. |
 | `404` | `CUSTOMER_NOT_FOUND` | Customer không tồn tại trong snapshot. |
 | `409` | `DATA_NOT_READY` | Snapshot, score dataset hoặc ruleset chưa sẵn sàng. |
 | `500` | `INTERNAL_ERROR` | Lỗi service ngoài dự kiến. |
@@ -72,6 +72,10 @@ Error có `data = null`, `meta` và `error` gồm `code`, `message`, `request_id
 - Fixture v1 dùng `rule_version = "1.0"` cho active recommendation ruleset.
 - Fallback dùng `SYSTEM_FALLBACK`, `NO_ELIGIBLE_RULE_MATCHED`,
   `GENERAL_OFFER`, `Ưu đãi phổ thông` và explanation đã render.
+- v1 chỉ trả tối đa một recommendation; recommendation và fallback luôn có
+  `rank = 1`.
+- `New Customer` chỉ xuất hiện khi segmentation upstream đã xác nhận lifecycle;
+  không suy diễn persona này chỉ từ `booking_count = 0`.
 
 Team C đọc các version từ response, không hard-code vào business logic.
 

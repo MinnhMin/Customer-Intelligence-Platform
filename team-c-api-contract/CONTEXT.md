@@ -59,8 +59,10 @@ Team C phải đọc version và metadata từ response, không hard-code vào b
 logic.
 
 Không dùng rule `booking_count = 0 -> New Customer`: `booking_count = 0` không
-đồng nghĩa customer chưa từng đặt phòng. New Customer hiện vẫn là persona
-excluded và chỉ có thể dùng sau khi Team A đóng lifecycle/timezone gate.
+đồng nghĩa customer chưa từng đặt phòng. Fixture fallback có thể mang segment
+`New Customer` chỉ khi upstream đã xác nhận lifecycle; đây là evidence để đi vào
+fallback, không phải active recommendation persona. `New Customer` vẫn nằm trong
+`excluded_personas` cho đến khi Team A đóng lifecycle/timezone gate.
 
 ## Quy tắc tích hợp cho Team C
 

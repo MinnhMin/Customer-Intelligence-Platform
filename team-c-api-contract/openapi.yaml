@@ -106,9 +106,9 @@ components:
       required: true
       description: Positive canonical customer ID.
       schema:
-        type: integer
-        minimum: 1
-      example: 1001
+        type: string
+        pattern: '^[1-9][0-9]*$'
+      example: '1001'
   responses:
     InvalidCustomerId:
       description: Customer ID is invalid.
@@ -276,6 +276,7 @@ components:
         recommendations:
           type: array
           minItems: 1
+          maxItems: 1
           items:
             $ref: '#/components/schemas/Recommendation'
         as_of_date:
@@ -322,7 +323,7 @@ components:
       properties:
         value:
           type: string
-          enum: [VIP, High Value, Potential, Inactive, 'Churn Risk']
+          enum: [VIP, High Value, Potential, 'New Customer', Inactive, 'Churn Risk']
         rule_id:
           type: string
         rule_version:
@@ -388,6 +389,7 @@ components:
         rank:
           type: integer
           minimum: 1
+          enum: [1]
         code:
           type: string
         title:
@@ -531,7 +533,7 @@ components:
             rule_version: s2-segmentation-draft-v1
             explanation: Customer có nguy cơ rời bỏ theo recency.
           score:
-            customer_score: 76
+            customer_score: 58
             recency_score: 2
             frequency_score: 4
             monetary_score: 4
@@ -557,25 +559,25 @@ components:
     FallbackSummary:
       value:
         data:
-          customer_id: 1003
-          display_name: Mock Potential Customer
+          customer_id: 1002
+          display_name: Mock New Customer
           segment:
-            value: Potential
-            rule_id: SEG_POTENTIAL_FALLBACK
+            value: New Customer
+            rule_id: SEG_NEW_CUSTOMER
             rule_version: s2-segmentation-draft-v1
-            explanation: Customer hợp lệ không khớp rule chuyên biệt.
+            explanation: Customer thuộc New Customer theo lifecycle snapshot.
           score:
-            customer_score: 30
-            recency_score: 2
+            customer_score: 0
+            recency_score: 1
             frequency_score: 1
-            monetary_score: 2
+            monetary_score: 1
             engagement_score: null
             score_basis: RFM_ONLY
             formula_version: sprint2-score-rfm-v1
           favorite_hotel:
-            hotel_id: 5
-            location: Ha Noi
-          last_booking_date: '2026-06-10'
+            hotel_id: null
+            location: null
+          last_booking_date: null
           primary_recommendation:
             code: GENERAL_OFFER
             title: Ưu đãi phổ thông
@@ -586,7 +588,7 @@ components:
           as_of_date: '2026-07-23'
           data_version: sprint1
           rule_version: '1.0'
-          request_id: req-summary-1003
+          request_id: req-summary-1002
         error: null
     MatchedInsight:
       value:
@@ -626,26 +628,26 @@ components:
     FallbackInsight:
       value:
         data:
-          customer_id: 1003
+          customer_id: 1002
           profile:
-            customer_id: 1003
-            display_name: Mock Potential Customer
+            customer_id: 1002
+            display_name: Mock New Customer
           features:
-            booking_count: 1
-            total_revenue: '30.00'
-            avg_spending: '30.00'
-            last_booking_date: '2026-06-10'
-            days_since_last_booking: 43
+            booking_count: 0
+            total_revenue: '0'
+            avg_spending: null
+            last_booking_date: null
+            days_since_last_booking: null
           segment:
-            value: Potential
-            rule_id: SEG_POTENTIAL_FALLBACK
+            value: New Customer
+            rule_id: SEG_NEW_CUSTOMER
             rule_version: s2-segmentation-draft-v1
-            explanation: Customer hợp lệ không khớp rule chuyên biệt.
+            explanation: Customer thuộc New Customer theo lifecycle snapshot.
           score:
-            customer_score: 30
-            recency_score: 2
+            customer_score: 0
+            recency_score: 1
             frequency_score: 1
-            monetary_score: 2
+            monetary_score: 1
             engagement_score: null
             score_basis: RFM_ONLY
             formula_version: sprint2-score-rfm-v1
@@ -656,7 +658,7 @@ components:
           as_of_date: '2026-07-23'
           data_version: sprint1
           rule_version: '1.0'
-          request_id: req-insight-1003
+          request_id: req-insight-1002
         error: null
     MatchedRecommendations:
       value:
@@ -715,7 +717,7 @@ components:
     FallbackRecommendations:
       value:
         data:
-          customer_id: 1003
+          customer_id: 1002
           recommendations:
             - rank: 1
               code: GENERAL_OFFER
@@ -724,7 +726,7 @@ components:
               rule_version: '1.0'
               evidence:
                 outcome: NO_ELIGIBLE_RULE_MATCHED
-                segment: Potential
+                segment: New Customer
                 detail: Không có rule đủ điều kiện nào khớp customer.
                 matched_conditions: []
                 missing_features: []
@@ -733,5 +735,5 @@ components:
           as_of_date: '2026-07-23'
           data_version: sprint1
           rule_version: '1.0'
-          request_id: req-recommendation-1003
+          request_id: req-recommendation-1002
         error: null

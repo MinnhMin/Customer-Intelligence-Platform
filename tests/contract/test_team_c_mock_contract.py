@@ -129,6 +129,36 @@ def test_team_c_mock_declares_named_error_examples_and_fallback_detail():
     assert fallback["data"]["recommendations"][0]["evidence"]["detail"]
 
 
+def test_team_c_mock_enforces_six_segments_and_single_rank_one_recommendation():
+    contract = load_contract()
+    schemas = contract["components"]["schemas"]
+
+    assert schemas["SegmentSummary"]["properties"]["value"]["enum"] == [
+        "VIP",
+        "High Value",
+        "Potential",
+        "New Customer",
+        "Inactive",
+        "Churn Risk",
+    ]
+    recommendations = schemas["RecommendationData"]["properties"]["recommendations"]
+    assert recommendations["maxItems"] == 1
+    assert schemas["Recommendation"]["properties"]["rank"]["enum"] == [1]
+
+
+def test_team_c_mock_examples_follow_rfm_only_formula():
+    contract = load_contract()
+    examples = contract["components"]["examples"]
+
+    for name in ("MatchedSummary", "ChurnRiskSummary", "FallbackSummary", "MatchedInsight", "FallbackInsight"):
+        score = examples[name]["value"]["data"]["score"]
+        raw = score["recency_score"] + score["frequency_score"] + score["monetary_score"]
+        expected = round((raw - 3) * 100 / 12)
+        assert score["customer_score"] == expected
+
+    assert examples["FallbackRecommendations"]["value"]["data"]["recommendations"][0]["evidence"]["segment"] == "New Customer"
+
+
 def test_team_c_summary_includes_reduced_profile_display_name():
     contract = load_contract()
     summary = contract["components"]["schemas"]["SummaryData"]
