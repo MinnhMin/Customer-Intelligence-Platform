@@ -5,7 +5,7 @@
 | **Task** | `S3-C360-02` - Định nghĩa schema rule YAML/JSON và precedence |
 | **Owner** | Cao Đặng Quốc Vương |
 | **Priority** | P0 |
-| **Trạng thái** | `REVIEW` |
+| **Trạng thái** | `DONE` |
 | **Phiên bản tài liệu** | `1.0` |
 | **Quyết định source-of-truth** | YAML là bản được chỉnh sửa và review; JSON là mirror tương đương |
 | **Phụ thuộc** | `S3-C360-01`, `S2-DOC-02`, `S2-DOC-03`, Customer Profile, Customer Feature Dataset và Customer Score Dataset của Sprint 2 |
