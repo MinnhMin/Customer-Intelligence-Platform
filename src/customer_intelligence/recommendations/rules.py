@@ -213,6 +213,39 @@ _EXPECTED_EXCLUDED_PERSONAS = {
     "Golf Lover": "golf_interest_signal",
 }
 _FALLBACK_RULE_ID = "SYSTEM_FALLBACK"
+_PINNED_MATRIX_VERSION = "1.0"
+_PINNED_PRODUCTION_MATRIX = {
+    "REC-CHURN-001": {
+        "priority": 600,
+        "persona": "Churn Risk",
+        "code": "WIN_BACK_OFFER",
+        "title": "Win-back Offer",
+    },
+    "REC-VIP-001": {
+        "priority": 500,
+        "persona": "VIP",
+        "code": "LUXURY_PACKAGE",
+        "title": "Luxury Resort Package",
+    },
+    "REC-HIGH-VALUE-001": {
+        "priority": 400,
+        "persona": "High Value",
+        "code": "PREMIUM_UPGRADE",
+        "title": "Premium Stay Upgrade",
+    },
+    "REC-INACTIVE-001": {
+        "priority": 200,
+        "persona": "Inactive",
+        "code": "REACTIVATION_OFFER",
+        "title": "Reactivation Offer",
+    },
+    "REC-POTENTIAL-001": {
+        "priority": 100,
+        "persona": "Potential",
+        "code": "DISCOVERY_OFFER",
+        "title": "Discovery Offer",
+    },
+}
 
 
 def _canonical_ruleset(ruleset: dict) -> dict:
@@ -398,6 +431,53 @@ def _validate_ruleset(config: Any) -> None:
         _validate_template(rule["explanation_template"], f"{path}.explanation_template")
 
     _validate_fallback(config["fallback"], config["version"])
+    _validate_pinned_production_matrix(config)
+
+
+def _validate_pinned_production_matrix(config: dict) -> None:
+    """Pin the released production matrix for the frozen ruleset version.
+
+    Only the released version is pinned. A different version stays governed by
+    the generic schema rules above so mapping and priority can change through
+    versioning alone, without a source change.
+    """
+    if config["version"] != _PINNED_MATRIX_VERSION:
+        return
+
+    rules = config["rules"]
+    actual_ids = {rule["rule_id"] for rule in rules}
+    expected_ids = set(_PINNED_PRODUCTION_MATRIX)
+
+    if missing := sorted(expected_ids - actual_ids):
+        _config_error(
+            "rules",
+            f"version '{_PINNED_MATRIX_VERSION}' requires production rule(s) "
+            f"{', '.join(missing)}",
+        )
+    if unexpected := sorted(actual_ids - expected_ids):
+        _config_error(
+            "rules",
+            f"version '{_PINNED_MATRIX_VERSION}' does not allow rule(s) "
+            f"{', '.join(unexpected)}",
+        )
+
+    for index, rule in enumerate(rules):
+        expected = _PINNED_PRODUCTION_MATRIX[rule["rule_id"]]
+        path = f"rules[{index}]"
+        if rule["enabled"] is not True:
+            _config_error(f"{path}.enabled", "must be true in the production matrix")
+        if rule["priority"] != expected["priority"]:
+            _config_error(f"{path}.priority", f"must equal {expected['priority']}")
+        if rule["persona"] != expected["persona"]:
+            _config_error(f"{path}.persona", f"must equal '{expected['persona']}'")
+        if rule["recommendation"]["code"] != expected["code"]:
+            _config_error(
+                f"{path}.recommendation.code", f"must equal '{expected['code']}'"
+            )
+        if rule["recommendation"]["title"] != expected["title"]:
+            _config_error(
+                f"{path}.recommendation.title", f"must equal '{expected['title']}'"
+            )
 
 
 def _validate_conditions(conditions: Any, persona: str, path: str) -> None:

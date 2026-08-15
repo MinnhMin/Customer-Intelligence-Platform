@@ -33,6 +33,22 @@ def new_processor():
     return processor_type()
 
 
+ENGINE_VERSION = "engine-fixture-1"
+
+
+def engine_config(canonical_config: dict, rules: list[dict]) -> dict:
+    """Build a synthetic ruleset for engine-mechanics tests.
+
+    Engine tests need rule IDs and tie-breaking priorities that the pinned
+    production matrix does not contain, so they run on their own version.
+    """
+    config = copy.deepcopy(canonical_config)
+    config["version"] = ENGINE_VERSION
+    config["fallback"]["rule_version"] = ENGINE_VERSION
+    config["rules"] = rules
+    return config
+
+
 def make_rule(
     rule_id: str,
     priority: int,
@@ -345,6 +361,98 @@ def test_load_rules_rejects_fallback_errors(tmp_path, canonical_config, mutate, 
         load_rules(write_json_rules(tmp_path, malformed))
 
 
+def find_rule(config: dict, rule_id: str) -> dict:
+    return next(rule for rule in config["rules"] if rule["rule_id"] == rule_id)
+
+
+def remap_persona(rule: dict, persona: str) -> None:
+    """Repoint a rule at another supported persona without breaking its schema."""
+    rule["persona"] = persona
+    for condition in rule["conditions"]["all"]:
+        condition["value"] = persona
+
+
+@pytest.mark.parametrize(
+    ("mutate", "path"),
+    [
+        (lambda config: config.__setitem__("rules", []), "rules"),
+        (
+            lambda config: config["rules"].remove(find_rule(config, "REC-VIP-001")),
+            "rules",
+        ),
+        (
+            lambda config: config["rules"].append(
+                make_rule("REC-EXTRA-001", 50, "EXTRA_CODE", "Extra title")
+            ),
+            "rules",
+        ),
+        (
+            lambda config: [rule.__setitem__("enabled", False) for rule in config["rules"]],
+            r"rules\[\d+\]\.enabled",
+        ),
+        (
+            lambda config: find_rule(config, "REC-VIP-001").__setitem__("priority", 999),
+            r"rules\[\d+\]\.priority",
+        ),
+        (
+            lambda config: remap_persona(find_rule(config, "REC-VIP-001"), "Inactive"),
+            r"rules\[\d+\]\.persona",
+        ),
+        (
+            lambda config: find_rule(config, "REC-VIP-001")["recommendation"].__setitem__(
+                "code", "WIN_BACK_OFFER"
+            ),
+            r"rules\[\d+\]\.recommendation\.code",
+        ),
+        (
+            lambda config: find_rule(config, "REC-VIP-001")["recommendation"].__setitem__(
+                "title", "Another title"
+            ),
+            r"rules\[\d+\]\.recommendation\.title",
+        ),
+    ],
+)
+def test_load_rules_pins_production_matrix_for_released_version(
+    tmp_path, canonical_config, mutate, path
+):
+    malformed = copy.deepcopy(canonical_config)
+    mutate(malformed)
+
+    with pytest.raises(ValueError, match=path):
+        load_rules(write_json_rules(tmp_path, malformed))
+
+
+def test_load_rules_pins_matrix_regardless_of_physical_rule_order(
+    tmp_path, canonical_config
+):
+    reordered = copy.deepcopy(canonical_config)
+    reordered["rules"].reverse()
+
+    assert load_rules(write_json_rules(tmp_path, reordered, "reordered.json"))
+
+    broken = copy.deepcopy(reordered)
+    find_rule(broken, "REC-CHURN-001")["recommendation"]["code"] = "DISCOVERY_OFFER"
+
+    with pytest.raises(ValueError, match=r"rules\[\d+\]\.recommendation\.code"):
+        load_rules(write_json_rules(tmp_path, broken, "broken.json"))
+
+
+def test_load_rules_does_not_pin_matrix_for_a_newer_version(tmp_path, canonical_config):
+    updated = copy.deepcopy(canonical_config)
+    updated["version"] = "1.1"
+    updated["fallback"]["rule_version"] = "1.1"
+    find_rule(updated, "REC-VIP-001")["recommendation"] = {
+        "code": "LUXURY_PACKAGE_PLUS",
+        "title": "Luxury Resort Package Plus",
+    }
+    find_rule(updated, "REC-CHURN-001")["priority"] = 50
+
+    loaded = load_rules(write_json_rules(tmp_path, updated))
+
+    assert loaded["version"] == "1.1"
+    assert find_rule(loaded, "REC-VIP-001")["recommendation"]["code"] == "LUXURY_PACKAGE_PLUS"
+
+
 def test_rule_processor_matches_enabled_rule_with_snapshot_evidence():
     processor = new_processor()
     processor.activate(RULES_YAML)
@@ -392,13 +500,15 @@ def test_rule_processor_matches_enabled_rule_with_snapshot_evidence():
 def test_rule_processor_skips_disabled_rules_and_sorts_priority_then_rule_id(
     tmp_path, canonical_config
 ):
-    config = copy.deepcopy(canonical_config)
-    config["rules"] = [
-        make_rule("Z-SAME", 500, "Z_CODE", "Z title"),
-        make_rule("DISABLED-HIGH", 900, "DISABLED_CODE", "Disabled title", enabled=False),
-        make_rule("LOW", 100, "LOW_CODE", "Low title"),
-        make_rule("A-SAME", 500, "A_CODE", "A title"),
-    ]
+    config = engine_config(
+        canonical_config,
+        [
+            make_rule("Z-SAME", 500, "Z_CODE", "Z title"),
+            make_rule("DISABLED-HIGH", 900, "DISABLED_CODE", "Disabled title", enabled=False),
+            make_rule("LOW", 100, "LOW_CODE", "Low title"),
+            make_rule("A-SAME", 500, "A_CODE", "A title"),
+        ],
+    )
     processor = new_processor()
     processor.activate(write_json_rules(tmp_path, config))
 
@@ -416,11 +526,13 @@ def test_rule_processor_skips_disabled_rules_and_sorts_priority_then_rule_id(
 def test_rule_processor_is_independent_of_physical_rule_order_and_format(
     tmp_path, canonical_config
 ):
-    config = copy.deepcopy(canonical_config)
-    config["rules"] = [
-        make_rule("Z-SAME", 500, "Z_CODE", "Z title"),
-        make_rule("A-SAME", 500, "A_CODE", "A title"),
-    ]
+    config = engine_config(
+        canonical_config,
+        [
+            make_rule("Z-SAME", 500, "Z_CODE", "Z title"),
+            make_rule("A-SAME", 500, "A_CODE", "A title"),
+        ],
+    )
     reversed_config = copy.deepcopy(config)
     reversed_config["rules"].reverse()
 
@@ -563,17 +675,19 @@ def test_rule_processor_treats_null_condition_feature_as_missing():
 def test_rule_processor_missing_explanation_feature_continues_to_next_rule(
     tmp_path, canonical_config, facts
 ):
-    config = copy.deepcopy(canonical_config)
-    config["rules"] = [
-        make_rule(
-            "MISSING-EVIDENCE",
-            900,
-            "MISSING_CODE",
-            "Missing evidence title",
-            explanation_template="Gợi ý {customer_score}.",
-        ),
-        make_rule("COMPLETE-EVIDENCE", 800, "COMPLETE_CODE", "Complete title"),
-    ]
+    config = engine_config(
+        canonical_config,
+        [
+            make_rule(
+                "MISSING-EVIDENCE",
+                900,
+                "MISSING_CODE",
+                "Missing evidence title",
+                explanation_template="Gợi ý {customer_score}.",
+            ),
+            make_rule("COMPLETE-EVIDENCE", 800, "COMPLETE_CODE", "Complete title"),
+        ],
+    )
     processor = new_processor()
     processor.activate(write_json_rules(tmp_path, config))
 
@@ -596,16 +710,18 @@ def test_rule_processor_missing_explanation_feature_continues_to_next_rule(
 def test_rule_processor_missing_explanation_feature_ends_in_configured_fallback(
     tmp_path, canonical_config
 ):
-    config = copy.deepcopy(canonical_config)
-    config["rules"] = [
-        make_rule(
-            "MISSING-EVIDENCE",
-            900,
-            "MISSING_CODE",
-            "Missing evidence title",
-            explanation_template="Gợi ý {customer_score}.",
-        )
-    ]
+    config = engine_config(
+        canonical_config,
+        [
+            make_rule(
+                "MISSING-EVIDENCE",
+                900,
+                "MISSING_CODE",
+                "Missing evidence title",
+                explanation_template="Gợi ý {customer_score}.",
+            )
+        ],
+    )
     processor = new_processor()
     processor.activate(write_json_rules(tmp_path, config))
 
@@ -615,7 +731,7 @@ def test_rule_processor_missing_explanation_feature_ends_in_configured_fallback(
     assert result["code"] == "GENERAL_OFFER"
     assert result["title"] == "Ưu đãi phổ thông"
     assert result["rule_id"] == "SYSTEM_FALLBACK"
-    assert result["rule_version"] == "1.0"
+    assert result["rule_version"] == ENGINE_VERSION
     assert result["evidence"] == {
         "outcome": "NO_ELIGIBLE_RULE_MATCHED",
         "segment": "VIP",
@@ -862,3 +978,45 @@ def test_rule_processor_rejects_rollback_without_previous_valid_ruleset():
 
     with pytest.raises(ValueError, match=r"previous"):
         processor.rollback()
+
+
+def test_rule_processor_applies_mapping_change_through_versioning_without_source_change(
+    tmp_path, canonical_config
+):
+    """S3-DATA-04: a new version may change mapping and priority via config only."""
+    updated = copy.deepcopy(canonical_config)
+    updated["version"] = "1.1"
+    updated["fallback"]["rule_version"] = "1.1"
+    find_rule(updated, "REC-VIP-001")["recommendation"] = {
+        "code": "LUXURY_PACKAGE_PLUS",
+        "title": "Luxury Resort Package Plus",
+    }
+    find_rule(updated, "REC-CHURN-001")["priority"] = 50
+
+    facts = {
+        "segment": "VIP",
+        "customer_score": 91,
+        "recency_score": 5,
+        "frequency_score": 4,
+        "monetary_score": 5,
+    }
+
+    processor = new_processor()
+    processor.activate(RULES_YAML)
+    before = processor.evaluate(facts)
+    assert before["code"] == "LUXURY_PACKAGE"
+    assert before["rule_version"] == "1.0"
+
+    processor.activate(write_json_rules(tmp_path, updated, "rules-1-1.json"))
+    after = processor.evaluate(facts)
+
+    assert processor.active_version == "1.1"
+    assert after["code"] == "LUXURY_PACKAGE_PLUS"
+    assert after["title"] == "Luxury Resort Package Plus"
+    assert after["rule_id"] == "REC-VIP-001"
+    assert after["rule_version"] == "1.1"
+
+    processor.rollback()
+
+    assert processor.active_version == "1.0"
+    assert processor.evaluate(facts) == before
