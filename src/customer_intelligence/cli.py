@@ -11,6 +11,7 @@ from customer_intelligence.pipelines.sprint2 import (
     run_sprint2_segmentation,
     run_sprint2_validation_report,
 )
+from customer_intelligence.pipelines.sprint3 import run_sprint3_recommendations
 
 
 def main() -> None:
@@ -50,6 +51,13 @@ def main() -> None:
     )
     run8.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 source snapshot")
     run8.add_argument("--prevalidation-run-id", required=True, help="run_id of the S2-DATA-01 result")
+    run9 = subparsers.add_parser(
+        "run-sprint3-recommendations",
+        help="S3-DATA-02: publish the Recommendation Dataset for one snapshot and ruleset.",
+    )
+    run9.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 source snapshot")
+    run9.add_argument("--score-dataset-run-id", required=True, help="run_id of the S2-DATA-03 result")
+    run9.add_argument("--rules-path", required=True, help="path to the YAML or JSON recommendation ruleset")
     args = parser.parse_args()
     settings = Settings()
     if args.command == "run-sprint1":
@@ -96,6 +104,14 @@ def main() -> None:
         print(run_sprint2_clv_experiment(
             args.source_run_id,
             args.prevalidation_run_id,
+            settings.output_dir,
+            settings.report_dir,
+        ))
+    elif args.command == "run-sprint3-recommendations":
+        print(run_sprint3_recommendations(
+            args.source_run_id,
+            args.score_dataset_run_id,
+            args.rules_path,
             settings.output_dir,
             settings.report_dir,
         ))

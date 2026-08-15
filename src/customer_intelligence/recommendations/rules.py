@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import hashlib
 import json
 import threading
 from pathlib import Path
@@ -34,7 +36,28 @@ class RuleProcessor:
             return self._active_ruleset["version"] if self._active_ruleset else None
 
     def activate(self, path: str | Path) -> None:
-        candidate = load_rules(path)
+        # load_rules parses a fresh object per call, so the processor already
+        # owns what it activates here.
+        self._activate_owned(load_rules(path))
+
+    def activate_ruleset(self, ruleset: dict) -> None:
+        """Validate and activate an already-parsed ruleset.
+
+        A pipeline that fingerprints a ruleset for its lineage record must
+        evaluate from that same content; loading the file a second time here
+        would leave room for fingerprinting one config and evaluating another.
+
+        The caller keeps its own reference, so the copy is taken before
+        validation: an active ruleset that still aliased caller state could be
+        edited after activation, which would bypass both validation and the
+        pinned production matrix.
+        """
+        candidate = copy.deepcopy(ruleset)
+        _validate_ruleset(candidate)
+        self._activate_owned(candidate)
+
+    def _activate_owned(self, candidate: dict) -> None:
+        """Activate a validated ruleset that no caller can still reach."""
         with self._state_lock:
             candidate_fingerprint = _canonical_ruleset(candidate)
             if self._active_ruleset is not None and candidate["version"] == self._active_ruleset["version"]:
@@ -260,6 +283,26 @@ def _canonical_ruleset(ruleset: dict) -> dict:
         key=lambda rule: rule["rule_id"],
     )
     return canonical
+
+
+def ruleset_fingerprint(ruleset: dict) -> str:
+    """Return a SHA-256 fingerprint of a parsed ruleset's meaningful content.
+
+    Hashing the parsed object rather than the file bytes is what makes the
+    YAML source-of-truth and its JSON mirror fingerprint identically, and what
+    makes a purely presentational reordering of `rules` a no-op. Any change
+    that alters evaluation -- mapping, priority, persona, template, fallback,
+    version -- changes the fingerprint.
+    """
+    canonical = _canonical_ruleset(ruleset)
+    payload = json.dumps(
+        canonical,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def load_rules(path: str | Path) -> dict:

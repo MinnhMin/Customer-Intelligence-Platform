@@ -8,7 +8,7 @@ import pytest
 
 import customer_intelligence.recommendations as recommendations
 import customer_intelligence.recommendations.rules as rules_module
-from customer_intelligence.recommendations import load_rules
+from customer_intelligence.recommendations import load_rules, ruleset_fingerprint
 
 
 ROOT = Path(__file__).parents[2]
@@ -451,6 +451,143 @@ def test_load_rules_does_not_pin_matrix_for_a_newer_version(tmp_path, canonical_
 
     assert loaded["version"] == "1.1"
     assert find_rule(loaded, "REC-VIP-001")["recommendation"]["code"] == "LUXURY_PACKAGE_PLUS"
+
+
+def _retag_version(config: dict) -> None:
+    """Move off the baseline version the test already applies."""
+    config["version"] = "1.2"
+    config["fallback"]["rule_version"] = "1.2"
+
+
+def test_ruleset_fingerprint_is_equal_for_equivalent_yaml_and_json():
+    assert ruleset_fingerprint(load_rules(RULES_YAML)) == ruleset_fingerprint(load_rules(RULES_JSON))
+
+
+def test_ruleset_fingerprint_ignores_physical_rule_order(tmp_path, canonical_config):
+    reordered = copy.deepcopy(canonical_config)
+    reordered["rules"].reverse()
+    reordered["supported_personas"].reverse()
+    reordered["excluded_personas"].reverse()
+
+    assert ruleset_fingerprint(load_rules(write_json_rules(tmp_path, reordered))) == ruleset_fingerprint(
+        load_rules(RULES_YAML)
+    )
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(
+            lambda config: find_rule(config, "REC-VIP-001")["recommendation"].__setitem__(
+                "code", "LUXURY_PACKAGE_PLUS"
+            ),
+            id="mapping",
+        ),
+        pytest.param(
+            lambda config: find_rule(config, "REC-VIP-001").__setitem__("priority", 550),
+            id="priority",
+        ),
+        pytest.param(
+            lambda config: find_rule(config, "REC-POTENTIAL-001").__setitem__(
+                "explanation_template", "Gợi ý {recommendation.title} cho {segment}."
+            ),
+            id="template",
+        ),
+        pytest.param(_retag_version, id="version"),
+    ],
+)
+def test_ruleset_fingerprint_changes_when_meaning_changes(tmp_path, canonical_config, mutate):
+    changed = copy.deepcopy(canonical_config)
+    changed["version"] = "1.1"
+    changed["fallback"]["rule_version"] = "1.1"
+    mutate(changed)
+
+    baseline = copy.deepcopy(canonical_config)
+    baseline["version"] = "1.1"
+    baseline["fallback"]["rule_version"] = "1.1"
+
+    changed_path = write_json_rules(tmp_path, changed, "changed.json")
+    baseline_path = write_json_rules(tmp_path, baseline, "baseline.json")
+
+    assert changed != baseline
+    assert ruleset_fingerprint(load_rules(changed_path)) != ruleset_fingerprint(
+        load_rules(baseline_path)
+    )
+
+
+def test_activate_ruleset_validates_the_in_memory_object(tmp_path, canonical_config):
+    processor = new_processor()
+    processor.activate_ruleset(copy.deepcopy(canonical_config))
+    assert processor.active_version == "1.0"
+
+    malformed = copy.deepcopy(canonical_config)
+    find_rule(malformed, "REC-VIP-001")["recommendation"]["code"] = "WIN_BACK_OFFER"
+    with pytest.raises(ValueError, match=r"rules\[\d+\]\.recommendation\.code"):
+        processor.activate_ruleset(malformed)
+
+    assert processor.active_version == "1.0"
+
+
+def test_activate_ruleset_does_not_alias_the_caller_object():
+    """Mutating the caller's ruleset after activation must not reach evaluation.
+
+    An aliased active ruleset would let any caller edit mapping, priority or
+    persona after validation, bypassing the pinned v1 production matrix.
+    """
+    facts = {
+        "segment": "VIP",
+        "customer_score": 91,
+        "recency_score": 5,
+        "frequency_score": 4,
+        "monetary_score": 5,
+    }
+    ruleset = load_rules(RULES_YAML)
+    processor = new_processor()
+    processor.activate_ruleset(ruleset)
+    before = processor.evaluate(facts)
+
+    find_rule(ruleset, "REC-VIP-001")["recommendation"] = {
+        "code": "WIN_BACK_OFFER",
+        "title": "Win-back Offer",
+    }
+    find_rule(ruleset, "REC-VIP-001")["priority"] = 1
+    ruleset["version"] = "tampered"
+    ruleset["rules"].clear()
+
+    assert processor.evaluate(facts) == before
+    assert processor.evaluate(facts)["code"] == "LUXURY_PACKAGE"
+    assert processor.active_version == "1.0"
+
+
+def test_activate_ruleset_rejects_tampering_before_it_reaches_state():
+    ruleset = load_rules(RULES_YAML)
+    processor = new_processor()
+    processor.activate(RULES_YAML)
+
+    find_rule(ruleset, "REC-VIP-001")["recommendation"]["code"] = "WIN_BACK_OFFER"
+    ruleset["version"] = "1.0"
+    with pytest.raises(ValueError, match=r"rules\[\d+\]\.recommendation\.code"):
+        processor.activate_ruleset(ruleset)
+
+    assert processor.active_version == "1.0"
+    assert processor.evaluate({"segment": "VIP", "customer_score": 91, "recency_score": 5,
+                               "frequency_score": 4, "monetary_score": 5})["code"] == "LUXURY_PACKAGE"
+
+
+def test_activate_path_and_activate_ruleset_produce_the_same_evaluation():
+    facts = {
+        "segment": "VIP",
+        "customer_score": 91,
+        "recency_score": 5,
+        "frequency_score": 4,
+        "monetary_score": 5,
+    }
+    from_path = new_processor()
+    from_path.activate(RULES_YAML)
+    from_object = new_processor()
+    from_object.activate_ruleset(load_rules(RULES_YAML))
+
+    assert from_path.evaluate(facts) == from_object.evaluate(facts)
 
 
 def test_rule_processor_matches_enabled_rule_with_snapshot_evidence():

@@ -49,6 +49,61 @@ def test_cli_exposes_sprint2_validation_report_command(monkeypatch, capsys):
     assert "run-sprint2-validation-report" in capsys.readouterr().out
 
 
+def test_cli_exposes_sprint3_recommendations_command(monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["customer-intelligence", "--help"])
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+    assert exit_info.value.code == 0
+    assert "run-sprint3-recommendations" in capsys.readouterr().out
+
+
+def test_cli_sprint3_recommendations_passes_run_ids_and_rules_path(monkeypatch, capsys):
+    captured = {}
+
+    def fake_run(source_run_id, score_dataset_run_id, rules_path, output_dir, report_dir):
+        captured.update(
+            source_run_id=source_run_id,
+            score_dataset_run_id=score_dataset_run_id,
+            rules_path=rules_path,
+            output_dir=output_dir,
+            report_dir=report_dir,
+        )
+        return {"run_id": "rec-run"}
+
+    monkeypatch.setattr("customer_intelligence.cli.Settings", _fake_settings)
+    monkeypatch.setattr("customer_intelligence.cli.run_sprint3_recommendations", fake_run)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "customer-intelligence", "run-sprint3-recommendations",
+            "--source-run-id", "src-1",
+            "--score-dataset-run-id", "score-1",
+            "--rules-path", "rules.yaml",
+        ],
+    )
+
+    main()
+
+    assert captured == {
+        "source_run_id": "src-1",
+        "score_dataset_run_id": "score-1",
+        "rules_path": "rules.yaml",
+        "output_dir": "OUT_DIR",
+        "report_dir": "REPORT_DIR",
+    }
+    assert "rec-run" in capsys.readouterr().out
+
+
+def test_cli_sprint3_recommendations_requires_every_argument(monkeypatch):
+    monkeypatch.setattr(
+        "sys.argv",
+        ["customer-intelligence", "run-sprint3-recommendations", "--source-run-id", "src-1"],
+    )
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+    assert exit_info.value.code != 0
+
+
 def test_cli_exposes_bonus_experiment_commands(monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["customer-intelligence", "--help"])
     with pytest.raises(SystemExit) as exit_info:

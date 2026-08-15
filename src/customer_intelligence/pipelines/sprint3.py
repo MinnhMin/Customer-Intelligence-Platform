@@ -1,0 +1,289 @@
+import json
+import os
+from pathlib import Path
+
+from customer_intelligence.datasets.export import write_json_records
+from customer_intelligence.datasets.recommendation_dataset import (
+    build_recommendation_dataset,
+)
+from customer_intelligence.recommendations import (
+    RuleProcessor,
+    load_rules,
+    ruleset_fingerprint,
+)
+from customer_intelligence.storage.snapshots import checksum_file, create_run_id
+
+
+CANONICAL_V1_RULES_ENV_VAR = "CANONICAL_V1_RULES_PATH"
+
+# Repo-checkout default. This resolves `docs/` as a sibling of `src/`, which
+# holds when running from a checkout but not from an installed package, so
+# deployments point CANONICAL_V1_RULES_PATH at wherever they ship the baseline.
+_REPO_CANONICAL_V1_RULES_PATH = (
+    Path(__file__).parents[3]
+    / "docs"
+    / "sprint3"
+    / "vuong020304"
+    / "recommendation_rules_v1.yaml"
+)
+
+CANONICAL_V1_VERSION = "1.0"
+
+INVARIANT_APPLIED = "APPLIED"
+INVARIANT_NOT_APPLICABLE = "NOT_APPLICABLE"
+
+
+def canonical_v1_rules_path() -> Path:
+    override = os.environ.get(CANONICAL_V1_RULES_ENV_VAR)
+    return Path(override) if override else _REPO_CANONICAL_V1_RULES_PATH
+
+
+def canonical_v1_fingerprint() -> str:
+    """Fingerprint of the committed YAML source-of-truth.
+
+    Derived from the artifact rather than pinned as a literal so it cannot
+    drift away from the file it describes. A missing baseline is raised rather
+    than treated as "invariant not applicable": silently skipping the check is
+    exactly the failure mode the invariant exists to catch.
+    """
+    path = canonical_v1_rules_path()
+    if not path.exists():
+        raise ValueError(
+            f"Canonical v1 ruleset baseline not found at {path}. Set "
+            f"{CANONICAL_V1_RULES_ENV_VAR} to the baseline shipped with this "
+            "deployment; the canonical-v1 fallback invariant cannot be "
+            "evaluated without it."
+        )
+    baseline = load_rules(path)
+    # A deployment can relocate the baseline but cannot redefine what "canonical
+    # v1" means: any other version is a different contract, and comparing
+    # against it would silently retarget the invariant.
+    if baseline["version"] != CANONICAL_V1_VERSION:
+        raise ValueError(
+            f"Canonical v1 ruleset baseline at {path} declares version "
+            f"'{baseline['version']}', not '{CANONICAL_V1_VERSION}'."
+        )
+    return ruleset_fingerprint(baseline)
+
+
+def _read_json_list(path: Path, name: str) -> list[dict]:
+    records = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(records, list):
+        raise ValueError(f"{name} must contain a JSON array.")
+    return records
+
+
+def _read_score_report(report_dir: Path, score_dataset_run_id: str) -> dict:
+    path = report_dir / "sprint2" / score_dataset_run_id / "score_dataset_result.json"
+    records = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(records, list) or len(records) != 1:
+        raise ValueError("score_dataset_result.json must contain exactly one report object.")
+    return records[0]
+
+
+def _gate_score_report(
+    report: dict,
+    dataset_path: Path,
+    *,
+    source_run_id: str,
+    score_dataset_run_id: str,
+) -> None:
+    """Refuse to build on a Score Dataset that Sprint 2 did not publish cleanly."""
+    if report.get("status") != "COMPLETE":
+        raise ValueError(
+            f"Score dataset run {score_dataset_run_id} is not COMPLETE."
+        )
+    if report.get("run_id") != score_dataset_run_id:
+        raise ValueError("Score dataset report run_id does not match the requested run.")
+    if report.get("source_run_id") != source_run_id:
+        raise ValueError(
+            f"Score dataset run {score_dataset_run_id} belongs to source_run_id "
+            f"{report.get('source_run_id')}, not {source_run_id}."
+        )
+    expected_path = f"sprint2/{score_dataset_run_id}/customer_score_dataset.json"
+    if report.get("dataset_path") != expected_path:
+        raise ValueError("Score dataset report dataset_path does not match the requested run.")
+    expected_checksum = report.get("dataset_checksum")
+    if not expected_checksum:
+        raise ValueError("Score dataset report has no dataset_checksum.")
+    if checksum_file(dataset_path) != expected_checksum:
+        raise ValueError(
+            f"Score dataset artifact for run {score_dataset_run_id} does not match "
+            "the checksum recorded in its report."
+        )
+
+
+def _gate_prevalidation(
+    report_dir: Path,
+    prevalidation_run_id,
+    *,
+    source_run_id: str,
+    score_dataset_run_id: str,
+) -> str:
+    """Close the lineage chain the score report claims back to S2-DATA-01.
+
+    The Score Dataset report names the pre-validation run it descends from, but
+    naming it is not evidence: without this gate a report could carry a null,
+    stale or foreign `prevalidation_run_id` and the Recommendation Dataset would
+    publish that unverified claim as its own lineage.
+    """
+    if not isinstance(prevalidation_run_id, str) or not prevalidation_run_id.strip():
+        raise ValueError(
+            f"Score dataset run {score_dataset_run_id} records no prevalidation_run_id; "
+            "its lineage back to S2-DATA-01 cannot be established."
+        )
+
+    path = report_dir / "sprint2" / prevalidation_run_id / "prevalidation_result.json"
+    if not path.exists():
+        raise ValueError(
+            f"Pre-validation result for run {prevalidation_run_id} was not found at {path}."
+        )
+    records = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(records, list) or len(records) != 1:
+        raise ValueError("prevalidation_result.json must contain exactly one report object.")
+    prevalidation = records[0]
+
+    if prevalidation.get("status") != "COMPLETE":
+        raise ValueError(f"Pre-validation run {prevalidation_run_id} is not COMPLETE.")
+    if prevalidation.get("run_id") != prevalidation_run_id:
+        raise ValueError("Pre-validation result run_id does not match the requested run.")
+    if prevalidation.get("source_run_id") != source_run_id:
+        raise ValueError(
+            f"Pre-validation run {prevalidation_run_id} belongs to source_run_id "
+            f"{prevalidation.get('source_run_id')}, not {source_run_id}."
+        )
+    return prevalidation_run_id
+
+
+def run_sprint3_recommendations(
+    source_run_id: str,
+    score_dataset_run_id: str,
+    rules_path: str | Path,
+    output_dir: Path,
+    report_dir: Path,
+) -> dict:
+    """S3-DATA-02: publish the Recommendation Dataset for one snapshot and ruleset.
+
+    Reads only already-published artifacts: the Sprint 1 Customer Profile and
+    Feature Dataset for `source_run_id`, and the Sprint 2 Customer Score Dataset
+    for `score_dataset_run_id`. Scores and segments are consumed as published --
+    nothing is recomputed here.
+    """
+    source_dir = output_dir / source_run_id
+    profile_rows = _read_json_list(source_dir / "customer_dataset.json", "Customer Profile")
+    feature_rows = _read_json_list(
+        source_dir / "customer_feature_dataset.json", "Customer Feature Dataset"
+    )
+
+    score_dataset_path = (
+        output_dir / "sprint2" / score_dataset_run_id / "customer_score_dataset.json"
+    )
+    score_report = _read_score_report(report_dir, score_dataset_run_id)
+    _gate_score_report(
+        score_report,
+        score_dataset_path,
+        source_run_id=source_run_id,
+        score_dataset_run_id=score_dataset_run_id,
+    )
+    score_rows = _read_json_list(score_dataset_path, "Customer Score Dataset")
+    prevalidation_run_id = _gate_prevalidation(
+        report_dir,
+        score_report.get("prevalidation_run_id"),
+        source_run_id=source_run_id,
+        score_dataset_run_id=score_dataset_run_id,
+    )
+
+    input_valid_count = score_report.get("valid_count")
+    if input_valid_count != len(score_rows):
+        raise ValueError(
+            f"Score dataset artifact has {len(score_rows)} rows but its report records "
+            f"valid_count {input_valid_count}."
+        )
+
+    # Fingerprint and evaluate the same parsed object, so the lineage record
+    # cannot describe a different config than the one that produced the rows.
+    ruleset = load_rules(rules_path)
+    ruleset_checksum = ruleset_fingerprint(ruleset)
+    processor = RuleProcessor()
+    processor.activate_ruleset(ruleset)
+
+    run_id = create_run_id()
+    result = build_recommendation_dataset(
+        profile_rows,
+        feature_rows,
+        score_rows,
+        processor,
+        run_id=run_id,
+        source_run_id=source_run_id,
+        prevalidation_run_id=prevalidation_run_id,
+        score_dataset_run_id=score_dataset_run_id,
+        rule_version=ruleset["version"],
+        ruleset_checksum=ruleset_checksum,
+    )
+
+    output_count = len(result.rows)
+    quarantined_count = len(result.quarantined)
+    if input_valid_count != output_count + quarantined_count:
+        raise ValueError(
+            f"Reconciliation failed: input_valid_count {input_valid_count} != "
+            f"output_count {output_count} + quarantined_count {quarantined_count}."
+        )
+
+    # Recorded alongside the decision so an auditor can re-derive why the
+    # invariant was applied or skipped without guessing which baseline ran.
+    canonical_checksum = canonical_v1_fingerprint()
+    invariant_status = INVARIANT_NOT_APPLICABLE
+    if ruleset_checksum == canonical_checksum:
+        invariant_status = INVARIANT_APPLIED
+        fallback_ids = set(result.fallback_customer_ids)
+        unmatched_ids = set(result.unmatched_segment_customer_ids)
+        if fallback_ids != unmatched_ids:
+            raise ValueError(
+                "Canonical v1 fallback invariant failed: customers on SYSTEM_FALLBACK "
+                f"{sorted(fallback_ids)} do not equal customers segmented "
+                f"'New Customer' {sorted(unmatched_ids)}."
+            )
+
+    dataset_path = output_dir / "sprint3" / run_id / "customer_recommendation_dataset.json"
+    write_json_records(dataset_path, result.rows)
+
+    relative_dataset_path = f"sprint3/{run_id}/customer_recommendation_dataset.json"
+    write_json_records(report_dir / "sprint3" / run_id / "recommendation_dataset_result.json", [{
+        "run_id": run_id,
+        "source_run_id": source_run_id,
+        "prevalidation_run_id": prevalidation_run_id,
+        "score_dataset_run_id": score_dataset_run_id,
+        "status": "COMPLETE",
+        "as_of_date": result.as_of_date,
+        "data_version": result.data_version,
+        "rule_version": ruleset["version"],
+        "ruleset_checksum": ruleset_checksum,
+        "canonical_v1_checksum": canonical_checksum,
+        "input_valid_count": input_valid_count,
+        "output_count": output_count,
+        "quarantined_count": quarantined_count,
+        "reconciliation": {
+            "input_partition_balanced": input_valid_count == output_count + quarantined_count,
+            "fallback_invariant": invariant_status,
+        },
+        "churn_or_inactive_missing_recency_count": result.missing_recency_count,
+        "dataset_path": relative_dataset_path,
+        "dataset_checksum": checksum_file(dataset_path),
+        "reproducibility_checksum": result.reproducibility_checksum,
+        "quarantined": result.quarantined,
+    }])
+
+    return {
+        "run_id": run_id,
+        "source_run_id": source_run_id,
+        "prevalidation_run_id": prevalidation_run_id,
+        "score_dataset_run_id": score_dataset_run_id,
+        "rule_version": ruleset["version"],
+        "ruleset_checksum": ruleset_checksum,
+        "input_valid_count": input_valid_count,
+        "output_count": output_count,
+        "quarantined_count": quarantined_count,
+        "churn_or_inactive_missing_recency_count": result.missing_recency_count,
+        "fallback_invariant": invariant_status,
+        "reproducibility_checksum": result.reproducibility_checksum,
+    }
