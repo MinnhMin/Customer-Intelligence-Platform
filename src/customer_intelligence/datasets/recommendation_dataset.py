@@ -39,7 +39,6 @@ RECENCY_REQUIRED_SEGMENTS = frozenset({"Churn Risk", "Inactive"})
 MISSING_RECENCY_REASON = "lineage_inconsistency_missing_recency"
 
 FALLBACK_RULE_ID = "SYSTEM_FALLBACK"
-UNMATCHED_SEGMENT = "New Customer"
 
 
 @dataclass
@@ -144,6 +143,7 @@ def build_recommendation_dataset(
     score_dataset_run_id: str,
     rule_version: str,
     ruleset_checksum: str,
+    fallback_personas: set[str] | frozenset[str],
 ) -> RecommendationDatasetResult:
     """Evaluate every published Score Dataset row against one activated ruleset.
 
@@ -259,7 +259,7 @@ def build_recommendation_dataset(
 
         if recommendation["rule_id"] == FALLBACK_RULE_ID:
             fallback_customer_ids.append(customer_id)
-        if segment == UNMATCHED_SEGMENT:
+        if segment in fallback_personas:
             unmatched_segment_customer_ids.append(customer_id)
 
     reproducibility_checksum = _checksum({

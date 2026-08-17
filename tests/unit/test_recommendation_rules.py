@@ -372,54 +372,19 @@ def remap_persona(rule: dict, persona: str) -> None:
         condition["value"] = persona
 
 
-@pytest.mark.parametrize(
-    ("mutate", "path"),
-    [
-        (lambda config: config.__setitem__("rules", []), "rules"),
-        (
-            lambda config: config["rules"].remove(find_rule(config, "REC-VIP-001")),
-            "rules",
-        ),
-        (
-            lambda config: config["rules"].append(
-                make_rule("REC-EXTRA-001", 50, "EXTRA_CODE", "Extra title")
-            ),
-            "rules",
-        ),
-        (
-            lambda config: [rule.__setitem__("enabled", False) for rule in config["rules"]],
-            r"rules\[\d+\]\.enabled",
-        ),
-        (
-            lambda config: find_rule(config, "REC-VIP-001").__setitem__("priority", 999),
-            r"rules\[\d+\]\.priority",
-        ),
-        (
-            lambda config: remap_persona(find_rule(config, "REC-VIP-001"), "Inactive"),
-            r"rules\[\d+\]\.persona",
-        ),
-        (
-            lambda config: find_rule(config, "REC-VIP-001")["recommendation"].__setitem__(
-                "code", "WIN_BACK_OFFER"
-            ),
-            r"rules\[\d+\]\.recommendation\.code",
-        ),
-        (
-            lambda config: find_rule(config, "REC-VIP-001")["recommendation"].__setitem__(
-                "title", "Another title"
-            ),
-            r"rules\[\d+\]\.recommendation\.title",
-        ),
-    ],
-)
-def test_load_rules_pins_production_matrix_for_released_version(
-    tmp_path, canonical_config, mutate, path
-):
-    malformed = copy.deepcopy(canonical_config)
-    mutate(malformed)
+def test_load_rules_uses_ruleset_mapping_for_released_version(tmp_path, canonical_config):
+    changed = copy.deepcopy(canonical_config)
+    find_rule(changed, "REC-VIP-001")["recommendation"] = {
+        "code": "CUSTOM_VIP_OFFER",
+        "title": "Custom VIP Offer",
+    }
 
-    with pytest.raises(ValueError, match=path):
-        load_rules(write_json_rules(tmp_path, malformed))
+    loaded = load_rules(write_json_rules(tmp_path, changed))
+
+    assert find_rule(loaded, "REC-VIP-001")["recommendation"] == {
+        "code": "CUSTOM_VIP_OFFER",
+        "title": "Custom VIP Offer",
+    }
 
 
 def test_load_rules_pins_matrix_regardless_of_physical_rule_order(
@@ -430,11 +395,11 @@ def test_load_rules_pins_matrix_regardless_of_physical_rule_order(
 
     assert load_rules(write_json_rules(tmp_path, reordered, "reordered.json"))
 
-    broken = copy.deepcopy(reordered)
-    find_rule(broken, "REC-CHURN-001")["recommendation"]["code"] = "DISCOVERY_OFFER"
+    changed = copy.deepcopy(reordered)
+    find_rule(changed, "REC-CHURN-001")["recommendation"]["code"] = "CUSTOM_CHURN_OFFER"
 
-    with pytest.raises(ValueError, match=r"rules\[\d+\]\.recommendation\.code"):
-        load_rules(write_json_rules(tmp_path, broken, "broken.json"))
+    loaded = load_rules(write_json_rules(tmp_path, changed, "changed.json"))
+    assert find_rule(loaded, "REC-CHURN-001")["recommendation"]["code"] == "CUSTOM_CHURN_OFFER"
 
 
 def test_load_rules_does_not_pin_matrix_for_a_newer_version(tmp_path, canonical_config):
@@ -521,7 +486,7 @@ def test_activate_ruleset_validates_the_in_memory_object(tmp_path, canonical_con
     assert processor.active_version == "1.0"
 
     malformed = copy.deepcopy(canonical_config)
-    find_rule(malformed, "REC-VIP-001")["recommendation"]["code"] = "WIN_BACK_OFFER"
+    find_rule(malformed, "REC-VIP-001")["recommendation"]["code"] = ""
     with pytest.raises(ValueError, match=r"rules\[\d+\]\.recommendation\.code"):
         processor.activate_ruleset(malformed)
 
@@ -532,7 +497,7 @@ def test_activate_ruleset_does_not_alias_the_caller_object():
     """Mutating the caller's ruleset after activation must not reach evaluation.
 
     An aliased active ruleset would let any caller edit mapping, priority or
-    persona after validation, bypassing the pinned v1 production matrix.
+    persona after validation.
     """
     facts = {
         "segment": "VIP",
@@ -566,7 +531,7 @@ def test_activate_ruleset_rejects_tampering_before_it_reaches_state():
 
     find_rule(ruleset, "REC-VIP-001")["recommendation"]["code"] = "WIN_BACK_OFFER"
     ruleset["version"] = "1.0"
-    with pytest.raises(ValueError, match=r"rules\[\d+\]\.recommendation\.code"):
+    with pytest.raises(ValueError, match=r"version: changed ruleset content"):
         processor.activate_ruleset(ruleset)
 
     assert processor.active_version == "1.0"

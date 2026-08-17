@@ -1,0 +1,97 @@
+version: "1.0"
+supported_personas:
+  - "VIP"
+  - "High Value"
+  - "Churn Risk"
+  - "Inactive"
+  - "Potential"
+excluded_personas:
+  - persona: "New Customer"
+    missing_feature_definition: "customer_lifecycle_and_timezone_semantics"
+  - persona: "Family"
+    missing_feature_definition: "family_travel_signal"
+  - persona: "Business Traveler"
+    missing_feature_definition: "business_travel_signal"
+  - persona: "Golf Lover"
+    missing_feature_definition: "golf_interest_signal"
+precedence:
+  - "priority DESC"
+  - "rule_id ASC"
+rules:
+  - rule_id: "REC-CHURN-001"
+    enabled: true
+    priority: 600
+    persona: "Churn Risk"
+    conditions:
+      all:
+        - field: "segment"
+          operator: "eq"
+          value: "Churn Risk"
+    recommendation:
+      code: "WIN_BACK_OFFER"
+      title: "Win-back Offer"
+    explanation_template: "Gợi ý {recommendation.title} vì customer thuộc Churn Risk; booking hợp lệ gần nhất cách as_of_date {days_since_last_booking} ngày."
+  - rule_id: "REC-VIP-001"
+    enabled: true
+    priority: 500
+    persona: "VIP"
+    conditions:
+      all:
+        - field: "segment"
+          operator: "eq"
+          value: "VIP"
+    recommendation:
+      code: "LUXURY_PACKAGE"
+      title: "Luxury Resort Package"
+    explanation_template: "Gợi ý {recommendation.title} vì customer thuộc VIP, có customer_score = {customer_score} và RFM evidence {recency_score}/{frequency_score}/{monetary_score}."
+  - rule_id: "REC-HIGH-VALUE-001"
+    enabled: true
+    priority: 400
+    persona: "High Value"
+    conditions:
+      all:
+        - field: "segment"
+          operator: "eq"
+          value: "High Value"
+    recommendation:
+      code: "PREMIUM_UPGRADE"
+      title: "Premium Stay Upgrade"
+    explanation_template: "Gợi ý {recommendation.title} vì customer thuộc High Value với customer_score = {customer_score}; segment chưa đạt điều kiện VIP."
+  - rule_id: "REC-INACTIVE-001"
+    enabled: true
+    priority: 200
+    persona: "Inactive"
+    conditions:
+      all:
+        - field: "segment"
+          operator: "eq"
+          value: "Inactive"
+    recommendation:
+      code: "REACTIVATION_OFFER"
+      title: "Reactivation Offer"
+    explanation_template: "Gợi ý {recommendation.title} vì customer thuộc Inactive; booking hợp lệ gần nhất cách as_of_date {days_since_last_booking} ngày."
+  - rule_id: "REC-POTENTIAL-001"
+    enabled: true
+    priority: 100
+    persona: "Potential"
+    conditions:
+      all:
+        - field: "segment"
+          operator: "eq"
+          value: "Potential"
+    recommendation:
+      code: "DISCOVERY_OFFER"
+      title: "Discovery Offer"
+    explanation_template: "Gợi ý {recommendation.title} vì customer hợp lệ thuộc Potential nhưng chưa khớp nhóm ưu tiên chuyên biệt."
+fallback:
+  rule_id: "SYSTEM_FALLBACK"
+  rule_version: "1.0"
+  rank: 1
+  evidence:
+    outcome: "NO_ELIGIBLE_RULE_MATCHED"
+    detail: "Không có rule đủ điều kiện nào khớp customer."
+  recommendation:
+    code: "GENERAL_OFFER"
+    title: "Ưu đãi phổ thông"
+  explanation_template: "Áp dụng {recommendation.title} vì không có rule đủ điều kiện nào khớp customer."
+  explanation: "Áp dụng Ưu đãi phổ thông vì không có rule đủ điều kiện nào khớp customer."

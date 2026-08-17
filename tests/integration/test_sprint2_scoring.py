@@ -76,6 +76,27 @@ def test_scoring_skips_row_excluded_by_prevalidation(tmp_path):
     assert report["skipped"][0]["issue_types"] == ["negative_revenue"]
 
 
+def test_scoring_rejects_feature_dataset_changed_after_prevalidation(tmp_path):
+    sprint1_result = _run_sprint1(tmp_path)
+    source_run_id = sprint1_result["run_id"]
+    prevalidation_result = run_sprint2_prevalidation(
+        source_run_id, tmp_path / "output", tmp_path / "reports"
+    )
+
+    feature_dataset_path = tmp_path / "output" / source_run_id / "customer_feature_dataset.json"
+    rows = json.loads(feature_dataset_path.read_text(encoding="utf-8"))
+    rows[0]["booking_count"] += 1
+    feature_dataset_path.write_text(json.dumps(rows), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="checksum"):
+        run_sprint2_scoring(
+            source_run_id,
+            prevalidation_result["run_id"],
+            tmp_path / "output",
+            tmp_path / "reports",
+        )
+
+
 def test_scoring_rejects_rejected_prevalidation(tmp_path):
     sprint1_result = _run_sprint1(tmp_path)
     source_run_id = sprint1_result["run_id"]

@@ -95,6 +95,7 @@ def profile_row(customer_id: int) -> dict:
 
 
 def build(profiles, features, scores, rule_processor=None, **overrides):
+    ruleset = load_rules(RULES_YAML)
     kwargs = {
         "run_id": "rec-run",
         "source_run_id": "src-run",
@@ -102,6 +103,9 @@ def build(profiles, features, scores, rule_processor=None, **overrides):
         "score_dataset_run_id": "score-run",
         "rule_version": "1.0",
         "ruleset_checksum": "checksum",
+        "fallback_personas": {
+            item["persona"] for item in ruleset["excluded_personas"]
+        },
     }
     kwargs.update(overrides)
     return build_recommendation_dataset(
@@ -144,6 +148,17 @@ def test_new_customer_is_the_only_fallback_and_rows_sort_by_customer_id():
     assert [row["segment"] for row in result.rows if row["rule_id"] == "SYSTEM_FALLBACK"] == [
         "New Customer"
     ]
+
+
+def test_fallback_personas_follow_the_ruleset_excluded_personas():
+    result = build(
+        [profile_row(1)],
+        [feature_row(1)],
+        [score_row(1, "Family")],
+    )
+
+    assert result.fallback_customer_ids == [1]
+    assert result.unmatched_segment_customer_ids == [1]
 
 
 def test_segmentation_fields_never_overwrite_recommendation_fields():

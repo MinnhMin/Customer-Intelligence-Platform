@@ -16,14 +16,9 @@ from customer_intelligence.storage.snapshots import checksum_file, create_run_id
 
 CANONICAL_V1_RULES_ENV_VAR = "CANONICAL_V1_RULES_PATH"
 
-# Repo-checkout default. This resolves `docs/` as a sibling of `src/`, which
-# holds when running from a checkout but not from an installed package, so
-# deployments point CANONICAL_V1_RULES_PATH at wherever they ship the baseline.
-_REPO_CANONICAL_V1_RULES_PATH = (
-    Path(__file__).parents[3]
-    / "docs"
-    / "sprint3"
-    / "vuong020304"
+_PACKAGE_CANONICAL_V1_RULES_PATH = (
+    Path(__file__).parents[1]
+    / "recommendations"
     / "recommendation_rules_v1.yaml"
 )
 
@@ -35,11 +30,11 @@ INVARIANT_NOT_APPLICABLE = "NOT_APPLICABLE"
 
 def canonical_v1_rules_path() -> Path:
     override = os.environ.get(CANONICAL_V1_RULES_ENV_VAR)
-    return Path(override) if override else _REPO_CANONICAL_V1_RULES_PATH
+    return Path(override) if override else _PACKAGE_CANONICAL_V1_RULES_PATH
 
 
 def canonical_v1_fingerprint() -> str:
-    """Fingerprint of the committed YAML source-of-truth.
+    """Fingerprint of the packaged YAML source-of-truth.
 
     Derived from the artifact rather than pinned as a literal so it cannot
     drift away from the file it describes. A missing baseline is raised rather
@@ -219,6 +214,9 @@ def run_sprint3_recommendations(
         score_dataset_run_id=score_dataset_run_id,
         rule_version=ruleset["version"],
         ruleset_checksum=ruleset_checksum,
+        fallback_personas={
+            item["persona"] for item in ruleset["excluded_personas"]
+        },
     )
 
     output_count = len(result.rows)
@@ -240,8 +238,8 @@ def run_sprint3_recommendations(
         if fallback_ids != unmatched_ids:
             raise ValueError(
                 "Canonical v1 fallback invariant failed: customers on SYSTEM_FALLBACK "
-                f"{sorted(fallback_ids)} do not equal customers segmented "
-                f"'New Customer' {sorted(unmatched_ids)}."
+                f"{sorted(fallback_ids)} do not equal customers in excluded_personas "
+                f"{sorted(unmatched_ids)}."
             )
 
     dataset_path = output_dir / "sprint3" / run_id / "customer_recommendation_dataset.json"

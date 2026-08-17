@@ -311,6 +311,20 @@ def test_canonical_baseline_override_must_declare_version_one_zero(snapshot, tmp
     assert not (snapshot["output_dir"] / "sprint3").exists()
 
 
+def test_default_canonical_baseline_is_shipped_with_the_package(monkeypatch):
+    import customer_intelligence.pipelines.sprint3 as sprint3
+
+    monkeypatch.delenv("CANONICAL_V1_RULES_PATH", raising=False)
+    expected = (
+        Path(sprint3.__file__).resolve().parents[1]
+        / "recommendations"
+        / "recommendation_rules_v1.yaml"
+    )
+
+    assert sprint3.canonical_v1_rules_path() == expected
+    assert expected.is_file()
+
+
 def test_tampered_score_dataset_artifact_fails_the_batch(snapshot):
     dataset_path = (
         snapshot["output_dir"] / "sprint2" / snapshot["score_dataset_run_id"] / "customer_score_dataset.json"
@@ -424,3 +438,33 @@ def test_canonical_v1_invariant_failure_blocks_publication(snapshot, monkeypatch
         run(snapshot)
 
     assert not (snapshot["output_dir"] / "sprint3").exists()
+
+
+def test_canonical_fallback_invariant_uses_excluded_personas(snapshot):
+    score_dir = snapshot["output_dir"] / "sprint2" / snapshot["score_dataset_run_id"]
+    score_path = score_dir / "customer_score_dataset.json"
+    score_rows = json.loads(score_path.read_text(encoding="utf-8"))
+    target_id = score_rows[0]["customer_id"]
+    score_rows[0]["segment"] = "Family"
+    score_path.write_text(json.dumps(score_rows, ensure_ascii=False), encoding="utf-8")
+
+    from customer_intelligence.storage.snapshots import checksum_file
+
+    report_path = (
+        snapshot["report_dir"]
+        / "sprint2"
+        / snapshot["score_dataset_run_id"]
+        / "score_dataset_result.json"
+    )
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report[0]["dataset_checksum"] = checksum_file(score_path)
+    report_path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+
+    result = run(snapshot)
+    published = read_dataset(snapshot, result["run_id"])
+    recommendation_report = read_report(snapshot, result["run_id"])
+
+    assert recommendation_report["reconciliation"]["fallback_invariant"] == "APPLIED"
+    assert target_id in {
+        row["customer_id"] for row in published if row["rule_id"] == "SYSTEM_FALLBACK"
+    }

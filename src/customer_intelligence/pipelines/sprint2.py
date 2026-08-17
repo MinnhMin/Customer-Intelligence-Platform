@@ -70,6 +70,16 @@ def run_sprint2_scoring(source_run_id: str, prevalidation_run_id: str, output_di
         )
 
     feature_dataset_path = output_dir / source_run_id / "customer_feature_dataset.json"
+    expected_checksum = prevalidation.get("feature_dataset_checksum")
+    if not expected_checksum:
+        raise ValueError(
+            f"Pre-validation run {prevalidation_run_id} has no feature_dataset_checksum."
+        )
+    if checksum_file(feature_dataset_path) != expected_checksum:
+        raise ValueError(
+            f"Feature Dataset for source_run_id {source_run_id} does not match "
+            "the checksum recorded during pre-validation."
+        )
     feature_rows = json.loads(feature_dataset_path.read_text(encoding="utf-8"))
 
     run_id = create_run_id()
