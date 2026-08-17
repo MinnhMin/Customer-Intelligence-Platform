@@ -24,3 +24,10 @@ class Settings(BaseSettings):
     # artifact is missing, a valid non-quarantined customer answers
     # 409 SCORE_NOT_READY.
     score_dataset_run_id: str | None = None
+    # S3-ANL-02 Customer Intelligence API v1.
+    # RECOMMENDATION_DATASET_RUN_ID selects the published Recommendation Dataset
+    # (S3-DATA-02) that the three /v1 routes read. It must descend from the same
+    # SOURCE_RUN_ID and SCORE_DATASET_RUN_ID configured above; the v1 repository
+    # refuses to serve a response joined across different snapshots. While unset
+    # or its artifact is missing, /v1 answers 409 DATA_NOT_READY.
+    recommendation_dataset_run_id: str | None = None
