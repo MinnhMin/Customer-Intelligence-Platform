@@ -353,6 +353,33 @@ def test_fallback_customer_is_served_as_a_normal_recommendation(client):
     assert item["evidence"]["matched_conditions"] == []
 
 
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(
+            lambda row: row.__setitem__("rule_id", "REC-OTHER-001"),
+            id="fallback_outcome_with_non_fallback_rule",
+        ),
+        pytest.param(
+            lambda row: row["evidence"].__setitem__("outcome", "MATCHED"),
+            id="fallback_rule_with_matched_outcome",
+        ),
+    ],
+)
+def test_fallback_rule_and_outcome_must_agree(client, v1_dirs, mutate):
+    output_dir, report_dir = v1_dirs
+    dataset_path, _report_path = _rec_paths(output_dir, report_dir)
+    rows = _read(dataset_path)
+    fallback_row = next(row for row in rows if row["customer_id"] == FALLBACK_CUSTOMER)
+    mutate(fallback_row)
+    _publish_recommendation(output_dir, report_dir, rows)
+
+    response = client.get(f"/v1/customer/{FALLBACK_CUSTOMER}/recommendation")
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "INTERNAL_ERROR"
+
+
 # --- version semantics ---------------------------------------------------
 
 
@@ -753,6 +780,27 @@ def test_corrupt_source_artifact_is_500_not_409(v1_dirs):
     (output_dir / SOURCE_RUN_ID / "customer_feature_dataset.json").write_text("{not json", encoding="utf-8")
     client = _client_with(v1_dirs)
 
+    response = client.get(f"/v1/customer/{VIP_CUSTOMER}/summary")
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "INTERNAL_ERROR"
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(lambda profile: profile.__setitem__("name", None), id="null_name"),
+        pytest.param(lambda profile: profile.pop("name"), id="missing_name"),
+    ],
+)
+def test_summary_rejects_invalid_profile_name(v1_dirs, mutate):
+    output_dir, report_dir = v1_dirs
+    profile_path = output_dir / SOURCE_RUN_ID / "customer_dataset.json"
+    profiles = _read(profile_path)
+    mutate(profiles[0])
+    _write(profile_path, profiles)
+
+    client = _client_with(v1_dirs)
     response = client.get(f"/v1/customer/{VIP_CUSTOMER}/summary")
 
     assert response.status_code == 500

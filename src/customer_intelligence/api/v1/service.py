@@ -55,6 +55,17 @@ def _evidence(recommendation_row: dict) -> dict:
     }
 
 
+def _required_display_name(profile: dict, customer_id: int) -> str:
+    name = profile.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ApiErrorV1(
+            "INTERNAL_ERROR",
+            "Customer Profile has no valid name.",
+            customer_id=customer_id,
+        )
+    return name
+
+
 class IntelligenceServiceV1:
     def __init__(self, repository: V1SnapshotRepository):
         self._repository = repository
@@ -115,7 +126,7 @@ class IntelligenceServiceV1:
         feature = snapshots.source.features.get(customer_id, {})
         data = {
             "customer_id": customer_id,
-            "display_name": profile.get("name"),
+            "display_name": _required_display_name(profile, customer_id),
             "segment": _segment_summary(score_row),
             "score": _score_summary(score_row),
             "favorite_hotel": {

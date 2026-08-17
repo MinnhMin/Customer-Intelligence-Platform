@@ -43,6 +43,8 @@ _EVIDENCE_FIELDS = frozenset(
 _EVIDENCE_OUTCOMES = frozenset({"MATCHED", "NO_ELIGIBLE_RULE_MATCHED"})
 _MATCHED_CONDITION_FIELDS = frozenset({"field", "operator", "expected", "actual"})
 _MATCHED_CONDITION_OPERATORS = frozenset({"eq"})
+_FALLBACK_RULE_ID = "SYSTEM_FALLBACK"
+_FALLBACK_OUTCOME = "NO_ELIGIBLE_RULE_MATCHED"
 
 
 class DataNotReady(Exception):
@@ -166,6 +168,15 @@ def _validate_evidence(evidence, row_segment: str, *, customer_id: int) -> None:
         )
 
 
+def _validate_fallback_semantics(row: dict, *, customer_id: int) -> None:
+    rule_is_fallback = row["rule_id"] == _FALLBACK_RULE_ID
+    outcome_is_fallback = row["evidence"]["outcome"] == _FALLBACK_OUTCOME
+    if rule_is_fallback != outcome_is_fallback:
+        raise ValueError(
+            f"customer_id {customer_id}: fallback rule_id and evidence.outcome disagree."
+        )
+
+
 def _validate_rows(rows: list, report: dict, *, run_id: str) -> tuple[str, str, str]:
     """Validate the published rows and return their single (as_of_date, data_version, rule_version)."""
     output_count = report.get("output_count")
@@ -206,6 +217,7 @@ def _validate_rows(rows: list, report: dict, *, run_id: str) -> tuple[str, str, 
             raise ValueError(f"customer_id {customer_id}: segment must be a non-empty string.")
 
         _validate_evidence(row.get("evidence"), row["segment"], customer_id=customer_id)
+        _validate_fallback_semantics(row, customer_id=customer_id)
 
         as_of_dates.add(row["as_of_date"])
         data_versions.add(row["data_version"])
