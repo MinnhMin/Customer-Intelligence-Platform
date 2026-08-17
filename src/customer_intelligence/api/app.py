@@ -76,6 +76,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def health() -> dict:
         return {"status": "ok"}
 
+    @app.get("/customers", tags=["insight"], summary="List canonical customer IDs")
+    async def get_customers(request: Request) -> JSONResponse:
+        data, source = request.app.state.service.list_customer_ids()
+        return JSONResponse(status_code=200, content=responses.success(data, responses.profile_meta(source)))
+
     @app.get("/segments", tags=["insight"], summary="List the six official segments")
     async def get_segments(request: Request) -> JSONResponse:
         data, source = request.app.state.service.list_segments()

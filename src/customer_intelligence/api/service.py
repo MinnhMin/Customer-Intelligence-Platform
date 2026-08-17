@@ -135,3 +135,7 @@ class InsightService:
         source = self._source()
         data = {"segments": [dict(entry) for entry in SEGMENT_CATALOG]}
         return data, source
+
+    def list_customer_ids(self) -> tuple[dict, SourceSnapshot]:
+        source = self._source()
+        return {"customer_ids": sorted(source.profiles)}, source

@@ -31,6 +31,56 @@ def _assert_envelope(body):
     assert "generated_at" in body["meta"]
 
 
+# --- /customers ---
+
+def test_customers_returns_all_canonical_profile_ids_in_order(client, sids):
+    response = client.get("/customers")
+
+    assert response.status_code == 200
+    body = response.json()
+    _assert_envelope(body)
+    assert body["error"] is None
+    assert body["data"] == {
+        "customer_ids": [
+            sids.scored,
+            sids.scored_zero,
+            sids.quarantined,
+            sids.profile_only,
+        ]
+    }
+    assert body["meta"]["as_of_date"] == sids.as_of_date
+    assert body["meta"]["data_version"] == sids.data_version
+    assert body["meta"]["run_id"] == sids.source_run_id
+
+
+def test_customers_does_not_depend_on_score_dataset(ready_settings, sids):
+    client = _client_with(ready_settings, score_dataset_run_id=None)
+
+    response = client.get("/customers")
+
+    assert response.status_code == 200
+    assert response.json()["data"] == {
+        "customer_ids": [
+            sids.scored,
+            sids.scored_zero,
+            sids.quarantined,
+            sids.profile_only,
+        ]
+    }
+
+
+def test_customers_returns_500_when_source_is_unavailable(ready_settings):
+    client = _client_with(ready_settings, source_run_id=None)
+
+    response = client.get("/customers")
+
+    assert response.status_code == 500
+    body = response.json()
+    assert body["data"] is None
+    assert body["error"]["code"] == "INTERNAL_ERROR"
+    assert body["meta"]["run_id"] is None
+
+
 # --- /segments ---
 
 def test_segments_returns_six_official_segments(client, sids):
