@@ -22,9 +22,12 @@ schema, envelope và error code giống hệt nhau.
 | OpenAPI v1 (JSON) | `<base>/v1/openapi.json` |
 | Swagger Sprint 2 (không phải v1) | `<base>/docs`, `<base>/openapi.json` |
 
-`/v1/docs` và `/v1/openapi.json` được thêm trong chính commit của `S3-ANL-03` và
-**chỉ có hiệu lực sau khi commit này được deploy**. Trước thời điểm đó hai đường
-dẫn trả `404`; deploy không thuộc phạm vi task này.
+`render.yaml` và `scripts/build_render_demo_artifacts.py` cấu hình Render demo để
+build Recommendation Dataset cùng source/score snapshot, đặt
+`RECOMMENDATION_DATASET_RUN_ID=render-demo-recommendation-v1`, rồi phục vụ hai
+đường dẫn này từ app v1. Các đường dẫn chỉ có hiệu lực sau khi revision chứa
+thay đổi này được deploy; nếu hosted trả `404` thì đó là deployment cũ, không
+phải trạng thái route trong source hiện hành.
 
 `/v1/openapi.json` phục vụ đúng nội dung contract canonical: file YAML được parse
 và trả ở dạng JSON, không thêm, bớt hay sửa trường nào — kể cả `servers` và
@@ -155,10 +158,11 @@ chưa có. Ba nguyên nhân:
 Artifact **tồn tại nhưng không đọc được** không thuộc nhóm này: JSON hỏng, report
 thiếu trường, sai checksum hoặc lệch lineage đều là `500`, không phải `409`.
 
-Đây là **trạng thái hợp lệ đã được document**, không phải sự cố. Hosted demo hiện
-trả `409` cho cả ba route v1 vì môi trường demo chưa cấu hình Recommendation
-Dataset; `message` nêu rõ nguyên nhân. Bật `200` cho demo là quyết định riêng,
-không thuộc `S3-ANL-03`.
+Đây là **trạng thái hợp lệ đã được document**, không phải sự cố khi một runtime
+chưa publish dataset. Render demo sau revision này được build với Recommendation
+Dataset synthetic nên customer hợp lệ như `1001` dự kiến trả `200`; `409` vẫn là
+response đúng cho deployment thiếu artifact. Hosted URL đã kiểm tra hiện tại
+vẫn là revision cũ và trả `404` cho route v1 cho tới khi deploy revision mới.
 
 Phân biệt với `500`: `409` là "chưa có dữ liệu", `500` là "có dữ liệu nhưng
 không tin được". Client không được gộp hai trạng thái này.
@@ -189,8 +193,9 @@ theo sau - vì `/v1/openapi.json` phục vụ đúng nội dung canonical nên S
 
 ## 10. Ví dụ gọi
 
-Dùng ID synthetic. Trên hosted demo hiện tại, ba route v1 trả `409` cho tới khi
-Recommendation Dataset được cấu hình.
+Dùng ID synthetic. Sau khi deploy revision chứa Render artifact build mới, ba
+route v1 trả `200` cho customer có trong Recommendation Dataset. Trước deploy,
+hosted demo cũ có thể trả `404` vì chưa chứa route v1.
 
 Hạ tầng Render Free có **cold start**: request đầu tiên sau một thời gian không
 dùng có thể mất vài chục giây hoặc timeout. Chờ và gọi lại trước khi kết luận API
@@ -245,9 +250,11 @@ Lệnh thứ nhất trả `400 INVALID_CUSTOMER_ID`, lệnh thứ hai trả
 ## 11. Giới hạn hiện tại
 
 - Hosted demo phục vụ artifact synthetic, không phải dữ liệu khách hàng thật.
-- Ba route v1 trên demo đang ở trạng thái `409`; xem mục 7.
-- `S3-ANL-02` (runtime v1) vẫn ở trạng thái `IN PROGRESS - RELEASE BLOCKED`. Tài
-  liệu này mô tả contract và cách gọi, không tuyên bố runtime đã được nghiệm thu.
+- Render demo build đã bao gồm Recommendation Dataset và cấu hình run ID cho v1;
+  cần deploy revision mới rồi kiểm tra hosted URL trước khi tuyên bố release PASS.
+- `S3-ANL-02` (runtime v1) đã triển khai trong source và có local Render-artifact
+  verification, nhưng trạng thái hosted vẫn `PENDING DEPLOYMENT` cho tới khi
+  `/v1/docs`, `/v1/openapi.json` và một customer synthetic được kiểm tra trên URL thật.
 - Contract canonical nằm ngoài `src/` nên **không** được đóng gói vào wheel. Đây
   là lựa chọn có chủ đích để không tạo nguồn schema thứ hai. Xem mục 12 về cách
   chỉ định vị trí file khi triển khai.
@@ -261,6 +268,10 @@ theo thứ tự ưu tiên:
 |---|---|
 | Biến môi trường `CANONICAL_CONTRACT_PATH` | **Bắt buộc** với image đóng gói. Deploy mount hoặc copy `team-c-api-contract/openapi.yaml` vào một vị trí cố định rồi trỏ biến này tới đó, ví dụ `/app/contracts/openapi.yaml` |
 | Tìm ngược lên cây repository | Làm việc local và editable install (`pip install -e`), là cách build Render hiện dùng |
+
+Render demo cũng đặt `RECOMMENDATION_DATASET_RUN_ID=render-demo-recommendation-v1`;
+build command tạo artifact tương ứng trong `deploy/render/demo_artifacts` trước
+khi Uvicorn khởi động.
 
 `CANONICAL_CONTRACT_PATH` trỏ tới file không tồn tại là **lỗi**, trả
 `500 CANONICAL_CONTRACT_UNAVAILABLE`. Runtime **không** âm thầm quay về cơ chế tìm

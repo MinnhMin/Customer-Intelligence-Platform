@@ -14,6 +14,7 @@ from customer_intelligence.storage.snapshots import checksum_file
 
 SOURCE_RUN_ID = "render-demo-source-v1"
 SCORE_RUN_ID = "render-demo-score-v1"
+RECOMMENDATION_RUN_ID = "render-demo-recommendation-v1"
 
 
 def test_render_demo_artifacts_are_sanitized_and_loadable(tmp_path: Path):
@@ -46,15 +47,44 @@ def test_render_demo_artifacts_are_sanitized_and_loadable(tmp_path: Path):
     assert score_report["source_run_id"] == SOURCE_RUN_ID
     assert score_report["dataset_checksum"] == checksum_file(score_path)
 
+    recommendation_path = (
+        output_dir
+        / "sprint3"
+        / RECOMMENDATION_RUN_ID
+        / "customer_recommendation_dataset.json"
+    )
+    recommendation_report = json.loads(
+        (
+            report_dir
+            / "sprint3"
+            / RECOMMENDATION_RUN_ID
+            / "recommendation_dataset_result.json"
+        ).read_text(encoding="utf-8")
+    )[0]
+    assert recommendation_report["run_id"] == RECOMMENDATION_RUN_ID
+    assert recommendation_report["source_run_id"] == SOURCE_RUN_ID
+    assert recommendation_report["score_dataset_run_id"] == SCORE_RUN_ID
+    assert recommendation_report["dataset_checksum"] == checksum_file(recommendation_path)
+
     settings = Settings(
         output_dir=output_dir,
         report_dir=report_dir,
         source_run_id=SOURCE_RUN_ID,
         score_dataset_run_id=SCORE_RUN_ID,
+        recommendation_dataset_run_id=RECOMMENDATION_RUN_ID,
     )
-    response = TestClient(create_app(settings)).get("/customer/1/score")
+    client = TestClient(create_app(settings))
+    response = client.get("/customer/1/score")
 
     assert response.status_code == 200
+    for path in (
+        "/v1/customer/1/summary",
+        "/v1/customer/1/insight",
+        "/v1/customer/1/recommendation",
+    ):
+        assert client.get(path).status_code == 200
+    assert client.get("/v1/openapi.json").status_code == 200
+    assert client.get("/v1/docs").status_code == 200
     assert DashboardRepository(output_dir, report_dir, SCORE_RUN_ID).load().score_run_id == SCORE_RUN_ID
 
 
@@ -79,6 +109,7 @@ def test_render_blueprint_runs_api_and_dashboard_from_the_same_demo_snapshot():
             "REPORT_DIR": "deploy/render/demo_artifacts/reports",
             "SOURCE_RUN_ID": SOURCE_RUN_ID,
             "SCORE_DATASET_RUN_ID": SCORE_RUN_ID,
+            "RECOMMENDATION_DATASET_RUN_ID": RECOMMENDATION_RUN_ID,
         }
 
 

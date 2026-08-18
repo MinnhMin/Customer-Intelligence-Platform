@@ -6,11 +6,15 @@ import tempfile
 from pathlib import Path
 
 from customer_intelligence.reconciliation.fixture import build_reconciliation_fixture
+from customer_intelligence.pipelines.sprint3 import run_sprint3_recommendations
 from customer_intelligence.storage.snapshots import checksum_file
 
 
 SOURCE_RUN_ID = "render-demo-source-v1"
 SCORE_RUN_ID = "render-demo-score-v1"
+RECOMMENDATION_RUN_ID = "render-demo-recommendation-v1"
+PREVALIDATION_RUN_ID = "render-demo-prevalidation-v1"
+RULES_PATH = Path(__file__).resolve().parents[1] / "docs" / "sprint3" / "vuong020304" / "recommendation_rules_v1.yaml"
 
 
 def _read_records(path: Path) -> list[dict]:
@@ -59,16 +63,80 @@ def build(destination: Path) -> None:
         report = _read_records(
             fixture.report_dir / "sprint2" / fixture.final_run_id / "score_dataset_result.json"
         )[0]
+        prevalidation = _read_records(
+            fixture.report_dir
+            / "sprint2"
+            / report["prevalidation_run_id"]
+            / "prevalidation_result.json"
+        )[0]
+        prevalidation.update(
+            run_id=PREVALIDATION_RUN_ID,
+            source_run_id=SOURCE_RUN_ID,
+        )
+        _write_records(
+            report_dir
+            / "sprint2"
+            / PREVALIDATION_RUN_ID
+            / "prevalidation_result.json",
+            [prevalidation],
+        )
         report.update(
             run_id=SCORE_RUN_ID,
             source_run_id=SOURCE_RUN_ID,
-            prevalidation_run_id="render-demo-prevalidation-v1",
+            prevalidation_run_id=PREVALIDATION_RUN_ID,
             scoring_run_id="render-demo-scoring-v1",
             segmentation_run_id="render-demo-segmentation-v1",
             dataset_path=f"sprint2/{SCORE_RUN_ID}/customer_score_dataset.json",
             dataset_checksum=checksum_file(score_path),
         )
         _write_records(report_dir / "sprint2" / SCORE_RUN_ID / "score_dataset_result.json", [report])
+
+        recommendation = run_sprint3_recommendations(
+            SOURCE_RUN_ID,
+            SCORE_RUN_ID,
+            RULES_PATH,
+            output_dir,
+            report_dir,
+        )
+        recommendation_rows = _read_records(
+            output_dir
+            / "sprint3"
+            / recommendation["run_id"]
+            / "customer_recommendation_dataset.json"
+        )
+        for row in recommendation_rows:
+            row["run_id"] = RECOMMENDATION_RUN_ID
+        recommendation_path = (
+            output_dir
+            / "sprint3"
+            / RECOMMENDATION_RUN_ID
+            / "customer_recommendation_dataset.json"
+        )
+        _write_records(recommendation_path, recommendation_rows)
+
+        recommendation_report = _read_records(
+            report_dir
+            / "sprint3"
+            / recommendation["run_id"]
+            / "recommendation_dataset_result.json"
+        )[0]
+        recommendation_report.update(
+            run_id=RECOMMENDATION_RUN_ID,
+            source_run_id=SOURCE_RUN_ID,
+            prevalidation_run_id=PREVALIDATION_RUN_ID,
+            score_dataset_run_id=SCORE_RUN_ID,
+            dataset_path=(
+                f"sprint3/{RECOMMENDATION_RUN_ID}/customer_recommendation_dataset.json"
+            ),
+            dataset_checksum=checksum_file(recommendation_path),
+        )
+        _write_records(
+            report_dir
+            / "sprint3"
+            / RECOMMENDATION_RUN_ID
+            / "recommendation_dataset_result.json",
+            [recommendation_report],
+        )
 
 
 def main() -> None:
