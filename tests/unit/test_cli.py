@@ -168,3 +168,51 @@ def test_cli_dispatches_clv_experiment(monkeypatch, capsys):
     assert captured["prevalidation_run_id"] == "PREVAL"
     assert captured["output_dir"] == "OUT_DIR" and captured["report_dir"] == "REPORT_DIR"
     assert "clv-run-xyz" in capsys.readouterr().out
+
+
+def test_cli_exposes_sprint3_validation_report_command(monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["customer-intelligence", "--help"])
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+    assert exit_info.value.code == 0
+    assert "run-sprint3-validation-report" in capsys.readouterr().out
+
+
+def test_cli_dispatches_sprint3_validation_report(monkeypatch, capsys):
+    captured = {}
+
+    def fake_run(source_run_id, score_dataset_run_id, recommendation_run_id, rules_path, output_dir, report_dir):
+        captured.update(
+            source_run_id=source_run_id,
+            score_dataset_run_id=score_dataset_run_id,
+            recommendation_run_id=recommendation_run_id,
+            rules_path=rules_path,
+            output_dir=output_dir,
+            report_dir=report_dir,
+        )
+        return {"run_id": "validation-rec-xyz", "validation_status": "PASS"}
+
+    monkeypatch.setattr("customer_intelligence.cli.Settings", _fake_settings)
+    monkeypatch.setattr("customer_intelligence.cli.run_sprint3_validation_report", fake_run)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "customer-intelligence", "run-sprint3-validation-report",
+            "--source-run-id", "src-1",
+            "--score-dataset-run-id", "score-1",
+            "--recommendation-run-id", "rec-1",
+            "--rules-path", "rules.yaml",
+        ],
+    )
+
+    main()
+
+    assert captured == {
+        "source_run_id": "src-1",
+        "score_dataset_run_id": "score-1",
+        "recommendation_run_id": "rec-1",
+        "rules_path": "rules.yaml",
+        "output_dir": "OUT_DIR",
+        "report_dir": "REPORT_DIR",
+    }
+    assert "validation-rec-xyz" in capsys.readouterr().out

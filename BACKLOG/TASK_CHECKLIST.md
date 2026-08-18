@@ -102,7 +102,7 @@ Các task sau không tính vào Sprint Goal bắt buộc; task chưa triển kha
 
 - [ ] `S3-DATA-01` Triển khai YAML/JSON Rule Processor — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-C360-02`
 - [ ] `S3-DATA-02` Xây Recommendation Pipeline và Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-01`
-- [ ] `S3-DATA-03` Kiểm tra coverage, rule lỗi và output — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02`
+- [x] `S3-DATA-03` Kiểm tra coverage, rule lỗi và output — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02` — **Trạng thái:** `DONE`, artifact: `recommendation_validation_report.json` sinh bởi `pipelines/sprint3.py::run_sprint3_validation_report` (`quality/recommendation_validation_report.py`); rule/fallback coverage theo % trên toàn bộ rule kể cả rule 0 match, breakdown `supported_personas`/`excluded_personas`, phát hiện metadata thiếu, bản ghi trùng, fallback sai shape, rule gán sai persona/bị disable, cộng dồn quarantine từ S3-DATA-02; test: `pytest tests/unit/test_recommendation_validation_report.py tests/integration/test_sprint3_validation_report.py` (15 passed).
 - [ ] `S3-DATA-04` Chứng minh reload rule không sửa source — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02`, `S3-C360-03`
 
 ### Customer Intelligence API, Dashboard và API Documentation
