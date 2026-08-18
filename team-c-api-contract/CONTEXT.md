@@ -40,8 +40,10 @@ Response lỗi có `data = null` và `error` gồm `code`, `message`,
 `as_of_date`, `data_version`, `rule_version` và `request_id`.
 
 Mock hiện **không authentication**. Không cần API key hoặc Bearer token để gọi
-mock. Security scheme chỉ được bổ sung sau khi Team A xác nhận cơ chế tương
-thích; điều này không chặn việc phát triển route và client.
+mock. Security scheme cho production do Lead/Platform Owner của Customer
+Intelligence Platform quyết định: đây là boundary của API Team B phục vụ Team C,
+không kế thừa cơ chế xác thực mà Team A áp cho API dữ liệu inbound. Điểm mở này
+không chặn việc phát triển route và client.
 
 ## Dữ liệu và version
 

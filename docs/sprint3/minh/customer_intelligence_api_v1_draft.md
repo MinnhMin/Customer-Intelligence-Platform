@@ -128,7 +128,9 @@ tồn tại trả `404`.
 
 - Không trả email, phone hoặc ngày sinh đầy đủ.
 - Mock hiện không authentication và không yêu cầu API key hoặc Bearer token.
-- Authentication production chờ Team A xác nhận và không chặn mock/API v1 không auth.
+- Security scheme production do Lead/Platform Owner quyết định; đây là boundary của
+  API Team B phục vụ Team C, không kế thừa xác thực của API dữ liệu Team A. Điểm mở
+  này không chặn mock/API v1 không auth.
 - Client không retry `400`, `404` hoặc `409`; retry kết nối hoặc `502/503/504` tối đa 2 lần theo contract Team C.
 
 ## 7. Bằng chứng và trạng thái

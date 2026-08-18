@@ -9,7 +9,7 @@
 | **Phiên bản contract** | `customer-intelligence-api-v1.0` |
 | **Phụ thuộc** | `S3-C360-01`, `S3-C360-02`, Customer Insight API Sprint 2 |
 | **Phạm vi Team C xác nhận** | AI Concierge tích hợp `summary` và `recommendation`; `insight` là route v1 mở rộng |
-| **Authentication** | Chưa bật; chờ cơ chế tương thích từ Team A |
+| **Authentication** | Chưa bật; security scheme production do Lead/Platform Owner quyết định |
 
 ## 1. Quyết định contract
 
@@ -82,7 +82,9 @@ Team C đọc các version từ response, không hard-code vào business logic.
 ## 5. Authentication, timeout và retry
 
 - Mock hiện không authentication, không yêu cầu API key hoặc Bearer token.
-- Security scheme chỉ bổ sung sau khi Team A xác nhận cơ chế tương thích.
+- Security scheme cho production do Lead/Platform Owner của Customer Intelligence
+  Platform quyết định. Đây là boundary của API Team B phục vụ Team C, không kế thừa
+  cơ chế xác thực mà Team A áp cho API dữ liệu inbound.
 - Timeout đề xuất cho client là 5 giây.
 - Retry tối đa 2 lần cho lỗi kết nối hoặc `502/503/504` nếu môi trường có các
   status này.
@@ -106,7 +108,7 @@ hiển thị được recommendation cùng explanation.
 ## 7. Giới hạn và điểm mở
 
 - `insight` tồn tại trong API v1 nhưng không bắt buộc cho AI Concierge đợt đầu.
-- Authentication chưa thể chốt cho production vì Team A chưa cung cấp contract.
+- Authentication production chưa chốt; quyết định thuộc Lead/Platform Owner, không chờ contract của Team A.
 - Mock là fixture contract, không phải dữ liệu production và không dùng để ra
   quyết định kinh doanh ngoài contract.
 
@@ -114,7 +116,7 @@ hiển thị được recommendation cùng explanation.
 
 | Điểm mở | Owner | Hạn xử lý | Có chặn mock/API v1 không? |
 |---|---|---|---|
-| Cơ chế authentication production | Team A cung cấp contract; Team B cập nhật OpenAPI và API Guide | Trước `S3-ANL-03` phát hành Swagger/API Guide | Không chặn route, response hoặc mock không auth. |
+| Security scheme production cho API v1 | Lead/Platform Owner quyết định; Team B cập nhật OpenAPI và API Guide sau quyết định | Chờ Lead/Team C xác nhận trong review record | Không chặn route, response hoặc mock không auth. |
 | Bằng chứng AI Concierge hiển thị kết quả | Team C Integration Owner phối hợp Cao Đặng Quốc Vương | Trước `S3-INT-02` nghiệm thu integration | Không chặn contract; là bằng chứng nghiệm thu tích hợp. |
 
 ## Tài liệu bàn giao

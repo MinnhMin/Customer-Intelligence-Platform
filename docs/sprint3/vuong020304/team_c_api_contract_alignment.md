@@ -65,14 +65,21 @@ hiển thị summary hoặc recommendation cùng explanation.
 
 ## 4. Điểm mở
 
-Authentication chưa bật vì Team A chưa cung cấp cơ chế tương thích. Khi Team A
-xác nhận, Team B sẽ cập nhật security scheme trong OpenAPI, API Guide và
-Integration Guide. Điểm mở này không chặn route, response, fixture hoặc việc
-Team C phát triển client mock.
+Authentication chưa bật trên Prism mock và trên demo runtime v1. Security scheme
+cho production do Lead/Platform Owner của Customer Intelligence Platform quyết
+định: đây là boundary của API Team B phục vụ Team C, không kế thừa cơ chế xác
+thực mà Team A áp cho API dữ liệu inbound. Sau khi có quyết định, Team B cập nhật
+security scheme trong OpenAPI, API Guide và Integration Guide. Điểm mở này không
+chặn route, response, fixture hoặc việc Team C phát triển client mock.
+
+`S3-ANL-03` phát hành Swagger v1 và API Guide runtime ở trạng thái không auth,
+không chờ điểm mở này đóng. Khi Lead/Platform Owner chốt security scheme, contract
+canonical được cập nhật trước và Swagger tự khớp theo, vì `/v1/openapi.json` phục
+vụ đúng nội dung file canonical.
 
 | Điểm mở | Owner | Hạn xử lý | Trạng thái |
 |---|---|---|---|
-| Cơ chế authentication production | Team A cung cấp; Team B cập nhật tài liệu | Trước `S3-ANL-03` phát hành Swagger/API Guide | Mở, không chặn mock/API v1 không auth |
+| Security scheme production cho API v1 | Lead/Platform Owner quyết định; Team B cập nhật tài liệu sau quyết định | Chờ Lead/Team C xác nhận trong review record | Mở, không chặn mock/API v1 không auth |
 | Bằng chứng AI Concierge hiển thị summary/recommendation | Team C Integration Owner và Cao Đặng Quốc Vương | Trước `S3-INT-02` nghiệm thu integration | Mở, là bằng chứng nghiệm thu |
 
 ## Tài liệu liên quan
