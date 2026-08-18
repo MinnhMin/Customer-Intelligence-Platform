@@ -91,3 +91,34 @@ def test_validation_report_rejects_ruleset_mismatch(snapshot):
             snapshot["output_dir"],
             snapshot["report_dir"],
         )
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (lambda report: report.__setitem__("run_id", "other-run"), r"run_id"),
+        (lambda report: report.__setitem__("dataset_path", "sprint3/other/dataset.json"), r"dataset_path"),
+        (lambda report: report.__setitem__("dataset_checksum", "0" * 64), r"checksum"),
+        (lambda report: report.__setitem__("output_count", 99), r"output_count"),
+    ],
+)
+def test_validation_report_rejects_recommendation_artifact_lineage_faults(snapshot, mutate, message):
+    report_path = (
+        snapshot["report_dir"]
+        / "sprint3"
+        / snapshot["recommendation_run_id"]
+        / "recommendation_dataset_result.json"
+    )
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    mutate(report[0])
+    report_path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        run_sprint3_validation_report(
+            snapshot["source_run_id"],
+            snapshot["score_dataset_run_id"],
+            snapshot["recommendation_run_id"],
+            RULES_YAML,
+            snapshot["output_dir"],
+            snapshot["report_dir"],
+        )

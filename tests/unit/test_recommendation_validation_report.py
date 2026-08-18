@@ -20,9 +20,15 @@ def _rule(rule_id, persona, *, enabled=True, priority=10, code=None, title=None)
 def _ruleset(**overrides) -> dict:
     result = {
         "version": "1.0",
-        "supported_personas": ["VIP", "Potential"],
+        "supported_personas": ["VIP", "High Value", "Churn Risk", "Inactive", "Potential"],
         "excluded_personas": [
-            {"persona": "New Customer", "missing_feature_definition": "lifecycle_signal"},
+            {
+                "persona": "New Customer",
+                "missing_feature_definition": "customer_lifecycle_and_timezone_semantics",
+            },
+            {"persona": "Family", "missing_feature_definition": "family_travel_signal"},
+            {"persona": "Business Traveler", "missing_feature_definition": "business_travel_signal"},
+            {"persona": "Golf Lover", "missing_feature_definition": "golf_interest_signal"},
         ],
         "precedence": ["priority DESC", "rule_id ASC"],
         "rules": [_rule("R_VIP", "VIP"), _rule("R_POTENTIAL", "Potential")],
@@ -41,6 +47,7 @@ def _ruleset(**overrides) -> dict:
 
 
 def _row(customer_id, *, segment="VIP", rule_id="R_VIP", **overrides) -> dict:
+    is_fallback = rule_id == "SYSTEM_FALLBACK"
     result = {
         "run_id": "rec-1",
         "customer_id": customer_id,
@@ -53,8 +60,8 @@ def _row(customer_id, *, segment="VIP", rule_id="R_VIP", **overrides) -> dict:
         "frequency_score": 4,
         "monetary_score": 4,
         "formula_version": "sprint2-score-rfm-v1",
-        "recommendation_code": f"{rule_id}_CODE",
-        "recommendation_title": f"{rule_id} title",
+        "recommendation_code": "FALLBACK_CODE" if is_fallback else f"{rule_id}_CODE",
+        "recommendation_title": "Fallback title" if is_fallback else f"{rule_id} title",
         "rank": 1,
         "rule_id": rule_id,
         "rule_version": "1.0",
@@ -63,11 +70,11 @@ def _row(customer_id, *, segment="VIP", rule_id="R_VIP", **overrides) -> dict:
         "evidence": {
             "outcome": "MATCHED" if rule_id != "SYSTEM_FALLBACK" else "NO_ELIGIBLE_RULE_MATCHED",
             "segment": segment,
-            "detail": "Rule matched customer.",
-            "matched_conditions": [{"field": "segment", "operator": "eq", "expected": segment, "actual": segment}],
+            "detail": "no rule matched" if is_fallback else f"Rule {rule_id} matched customer.",
+            "matched_conditions": [] if is_fallback else [{"field": "segment", "operator": "eq", "expected": segment, "actual": segment}],
             "missing_features": [],
         },
-        "explanation": f"Gợi ý cho {segment}.",
+        "explanation": "Chưa có gợi ý cho Fallback title." if is_fallback else f"Gợi ý cho {segment}.",
     }
     result.update(overrides)
     return result
@@ -133,7 +140,7 @@ def test_persona_breakdown_covers_supported_and_excluded_personas():
     excluded = {item["persona"]: item for item in report["excluded_persona_breakdown"]}
     assert excluded["New Customer"]["customer_count"] == 1
     assert excluded["New Customer"]["fallback_count"] == 1
-    assert excluded["New Customer"]["missing_feature_definition"] == "lifecycle_signal"
+    assert excluded["New Customer"]["missing_feature_definition"] == "customer_lifecycle_and_timezone_semantics"
 
 
 def test_missing_metadata_row_is_flagged():
@@ -177,6 +184,20 @@ def test_invalid_fallback_shape_is_flagged_when_outcome_is_wrong():
     assert report["validation_status"] == "FAIL"
 
 
+def test_regular_rule_with_fallback_outcome_is_flagged():
+    row = _row(1, segment="VIP", rule_id="R_VIP")
+    row["evidence"]["outcome"] = "NO_ELIGIBLE_RULE_MATCHED"
+
+    report = _build(
+        recommendation_result=_recommendation_result(input_valid_count=1, output_count=1),
+        dataset_rows=[row],
+    )
+
+    finding = next(f for f in report["findings"] if f["issue_type"] == "invalid_fallback_shape")
+    assert finding["count"] == 1
+    assert report["validation_status"] == "FAIL"
+
+
 def test_invalid_rule_assignment_is_flagged_when_rule_persona_mismatches_segment():
     mismatched_row = _row(1, segment="Potential", rule_id="R_VIP")
     report = _build(dataset_rows=[mismatched_row])
@@ -200,6 +221,47 @@ def test_invalid_rule_assignment_is_flagged_when_matched_rule_is_disabled():
     report = _build(ruleset=ruleset, dataset_rows=[row], recommendation_result=_recommendation_result(input_valid_count=1, output_count=1))
 
     finding = next(f for f in report["findings"] if f["issue_type"] == "invalid_rule_assignment")
+    assert finding["count"] == 1
+
+
+def test_selected_rule_must_follow_ruleset_precedence():
+    ruleset = _ruleset(
+        rules=[
+            _rule("R_LOW", "VIP", priority=10),
+            _rule("R_HIGH", "VIP", priority=20),
+            _rule("R_POTENTIAL", "Potential"),
+        ]
+    )
+    report = _build(
+        ruleset=ruleset,
+        recommendation_result=_recommendation_result(input_valid_count=1, output_count=1),
+        dataset_rows=[_row(1, segment="VIP", rule_id="R_LOW")],
+    )
+
+    finding = next(f for f in report["findings"] if f["issue_type"] == "invalid_rule_output")
+    assert finding["count"] == 1
+    assert report["validation_status"] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("recommendation_code", "WRONG_CODE"),
+        ("recommendation_title", "Wrong title"),
+        ("rank", 2),
+        ("explanation", "Wrong explanation"),
+    ],
+)
+def test_regular_rule_output_fields_must_match_ruleset(field, value):
+    row = _row(1, segment="VIP", rule_id="R_VIP")
+    row[field] = value
+
+    report = _build(
+        recommendation_result=_recommendation_result(input_valid_count=1, output_count=1),
+        dataset_rows=[row],
+    )
+
+    finding = next(f for f in report["findings"] if f["issue_type"] == "invalid_rule_output")
     assert finding["count"] == 1
 
 

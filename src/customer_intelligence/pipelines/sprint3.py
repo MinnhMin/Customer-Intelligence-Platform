@@ -307,11 +307,29 @@ def run_sprint3_validation_report(
     `rules_path`.
     """
     sprint3_report_dir = report_dir / "sprint3"
-    recommendation_result = json.loads(
-        (sprint3_report_dir / recommendation_run_id / "recommendation_dataset_result.json").read_text(
-            encoding="utf-8"
+    recommendation_report_path = (
+        sprint3_report_dir / recommendation_run_id / "recommendation_dataset_result.json"
+    )
+    recommendation_records = json.loads(
+        recommendation_report_path.read_text(encoding="utf-8")
+    )
+    if (
+        not isinstance(recommendation_records, list)
+        or len(recommendation_records) != 1
+        or not isinstance(recommendation_records[0], dict)
+    ):
+        raise ValueError(
+            "recommendation_dataset_result.json must contain exactly one report object."
         )
-    )[0]
+    recommendation_result = recommendation_records[0]
+    if recommendation_result.get("status") != "COMPLETE":
+        raise ValueError(
+            f"Recommendation run {recommendation_run_id} is not COMPLETE."
+        )
+    if recommendation_result.get("run_id") != recommendation_run_id:
+        raise ValueError(
+            "Recommendation report run_id does not match the requested run."
+        )
     if recommendation_result.get("source_run_id") != source_run_id:
         raise ValueError(
             f"Recommendation run {recommendation_run_id} belongs to source_run_id "
@@ -332,14 +350,58 @@ def run_sprint3_validation_report(
             f"recommendation run {recommendation_run_id}."
         )
 
-    dataset_rows = _read_json_list(
-        output_dir / "sprint3" / recommendation_run_id / "customer_recommendation_dataset.json",
-        "Customer Recommendation Dataset",
+    dataset_path = output_dir / "sprint3" / recommendation_run_id / "customer_recommendation_dataset.json"
+    expected_dataset_path = f"sprint3/{recommendation_run_id}/customer_recommendation_dataset.json"
+    if recommendation_result.get("dataset_path") != expected_dataset_path:
+        raise ValueError(
+            "Recommendation report dataset_path does not match the requested run."
+        )
+    expected_checksum = recommendation_result.get("dataset_checksum")
+    if not isinstance(expected_checksum, str) or not expected_checksum:
+        raise ValueError("Recommendation report has no dataset_checksum.")
+    if checksum_file(dataset_path) != expected_checksum:
+        raise ValueError(
+            f"Recommendation Dataset run {recommendation_run_id} checksum does not match its report."
+        )
+
+    dataset_rows = _read_json_list(dataset_path, "Customer Recommendation Dataset")
+    output_count = recommendation_result.get("output_count")
+    if (
+        not isinstance(output_count, int)
+        or isinstance(output_count, bool)
+        or output_count != len(dataset_rows)
+    ):
+        raise ValueError(
+            f"Recommendation report output_count {output_count!r} does not match "
+            f"the {len(dataset_rows)} rows in the dataset."
+        )
+
+    feature_rows = _read_json_list(
+        output_dir / source_run_id / "customer_feature_dataset.json",
+        "Customer Feature Dataset",
     )
+    features_by_customer_id = {
+        row["customer_id"]: row
+        for row in feature_rows
+        if isinstance(row, dict) and "customer_id" in row
+    }
+    evaluation_facts = {
+        row["customer_id"]: {
+            "days_since_last_booking": features_by_customer_id.get(
+                row["customer_id"], {}
+            ).get("days_since_last_booking")
+        }
+        for row in dataset_rows
+        if isinstance(row, dict) and "customer_id" in row
+    }
 
     run_id = create_run_id()
     report = build_recommendation_validation_report(
-        recommendation_result, dataset_rows, ruleset, run_id=run_id,
+        recommendation_result,
+        dataset_rows,
+        ruleset,
+        run_id=run_id,
+        evaluation_facts=evaluation_facts,
     )
 
     write_json_records(sprint3_report_dir / run_id / "recommendation_validation_report.json", [report])

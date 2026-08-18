@@ -1,19 +1,17 @@
 """S3-DATA-03: Recommendation Validation Report.
 
 Checks the already-published Recommendation Dataset (S3-DATA-02) against the
-ruleset that produced it: rule/fallback coverage per persona, output shape
-(no missing metadata, no duplicate customer rows, no fallback published with
-the wrong evidence shape, no rule assigned to a customer whose segment the
-rule doesn't cover), and the S3-DATA-02 quarantine rolled up into the same
-count+example+owner+decision shape used by S1-DATA-05/S2-DATA-04. This module
-does not re-evaluate rules -- it re-derives every check from the ruleset
-contract and the published rows, per the established "re-validate at the
-boundary" pattern, without duplicating RuleProcessor's own matching logic.
+ruleset that produced it: rule/fallback coverage per persona, output shape,
+selected-rule precedence and exact rule output, and the S3-DATA-02 quarantine
+rolled up into the same count+example+owner+decision shape used by
+S1-DATA-05/S2-DATA-04. Rule output is re-evaluated at this boundary using the
+same validated processor contract that produced the dataset.
 """
 
 from collections import Counter
 
 from customer_intelligence.datasets.recommendation_dataset import FALLBACK_RULE_ID
+from customer_intelligence.recommendations import RuleProcessor
 
 _REQUIRED_ROW_FIELDS = (
     "customer_id",
@@ -70,12 +68,40 @@ def _pct(count: int, total: int) -> float:
     return round(count / total * 100, 2) if total else 0.0
 
 
+def _facts_for_row(row: dict, evaluation_facts: dict[int, dict] | None) -> dict:
+    facts = {
+        "segment": row.get("segment"),
+        "customer_score": row.get("customer_score"),
+        "recency_score": row.get("recency_score"),
+        "frequency_score": row.get("frequency_score"),
+        "monetary_score": row.get("monetary_score"),
+        "as_of_date": row.get("as_of_date"),
+    }
+    customer_id = row.get("customer_id")
+    if evaluation_facts and isinstance(customer_id, int):
+        facts.update(evaluation_facts.get(customer_id, {}))
+    return facts
+
+
+def _output_matches(row: dict, expected: dict) -> bool:
+    return (
+        row.get("recommendation_code") == expected["code"]
+        and row.get("recommendation_title") == expected["title"]
+        and row.get("rank") == expected["rank"]
+        and row.get("rule_id") == expected["rule_id"]
+        and row.get("rule_version") == expected["rule_version"]
+        and row.get("evidence") == expected["evidence"]
+        and row.get("explanation") == expected["explanation"]
+    )
+
+
 def build_recommendation_validation_report(
     recommendation_result: dict,
     dataset_rows: list[dict],
     ruleset: dict,
     *,
     run_id: str,
+    evaluation_facts: dict[int, dict] | None = None,
 ) -> dict:
     if recommendation_result.get("status") != "COMPLETE":
         raise ValueError(f"Recommendation run {recommendation_result.get('run_id')} is not COMPLETE.")
@@ -85,6 +111,21 @@ def build_recommendation_validation_report(
         )
 
     findings: list[dict] = []
+    output_count = len(dataset_rows)
+    reported_output_count = recommendation_result.get("output_count")
+    if (
+        not isinstance(reported_output_count, int)
+        or isinstance(reported_output_count, bool)
+        or reported_output_count != output_count
+    ):
+        findings.append(
+            _finding(
+                "dataset_output_count_mismatch",
+                [{"reported": reported_output_count, "actual": output_count}],
+                _OUTPUT_OWNER,
+                _REPAIR_DECISION,
+            )
+        )
 
     # Output shape: no missing metadata/explanation.
     missing_rows = [
@@ -100,27 +141,30 @@ def build_recommendation_validation_report(
     if duplicate_rows:
         findings.append(_finding("duplicate_customer_row", duplicate_rows, _OUTPUT_OWNER, _REPAIR_DECISION))
 
-    # Fallback rows must carry SYSTEM_FALLBACK's declared shape.
+    # Fallback semantics are bidirectional: the rule id and evidence outcome
+    # must identify the same kind of result.
     fallback = ruleset.get("fallback", {})
-    invalid_fallback_rows = [
-        row for row in dataset_rows
-        if row.get("rule_id") == FALLBACK_RULE_ID
-        and (
-            row.get("evidence", {}).get("outcome") != fallback.get("evidence", {}).get("outcome")
-            or row.get("rule_version") != ruleset.get("version")
+    fallback_outcome = fallback.get("evidence", {}).get("outcome")
+    invalid_fallback_rows = []
+    for row in dataset_rows:
+        evidence = row.get("evidence")
+        outcome = evidence.get("outcome") if isinstance(evidence, dict) else None
+        is_fallback = row.get("rule_id") == FALLBACK_RULE_ID
+        if is_fallback != (outcome == fallback_outcome):
+            invalid_fallback_rows.append(row)
+            continue
+        if is_fallback and (
+            row.get("rule_version") != ruleset.get("version")
             or _is_missing(row.get("recommendation_code"))
             or _is_missing(row.get("recommendation_title"))
             or _is_missing(row.get("explanation"))
-        )
-    ]
+        ):
+            invalid_fallback_rows.append(row)
     if invalid_fallback_rows:
         findings.append(_finding("invalid_fallback_shape", invalid_fallback_rows, _OUTPUT_OWNER, _REPAIR_DECISION))
 
     # Rule assignment legitimacy: rule_id must be an enabled rule whose persona
-    # equals the row's segment. Precedence *among* matching rules is already
-    # exhaustively unit-tested at the RuleProcessor level (S3-DATA-01); this
-    # check catches the class of bug that actually surfaces on published rows
-    # -- a wrong or disabled rule attached to a customer.
+    # equals the row's segment. Exact selection and content are checked below.
     rules_by_id = {rule["rule_id"]: rule for rule in ruleset.get("rules", [])}
     invalid_assignment_rows = []
     for row in dataset_rows:
@@ -132,6 +176,16 @@ def build_recommendation_validation_report(
             invalid_assignment_rows.append(row)
     if invalid_assignment_rows:
         findings.append(_finding("invalid_rule_assignment", invalid_assignment_rows, _OUTPUT_OWNER, _REPAIR_DECISION))
+
+    processor = RuleProcessor()
+    processor.activate_ruleset(ruleset)
+    invalid_output_rows = []
+    for row in dataset_rows:
+        expected = processor.evaluate(_facts_for_row(row, evaluation_facts))
+        if not _output_matches(row, expected):
+            invalid_output_rows.append(row)
+    if invalid_output_rows:
+        findings.append(_finding("invalid_rule_output", invalid_output_rows, _OUTPUT_OWNER, _REPAIR_DECISION))
 
     # S3-DATA-02 quarantine, rolled into the same count+example+owner+decision
     # shape as every other validation report in this repo.
@@ -146,7 +200,6 @@ def build_recommendation_validation_report(
         })
 
     # Rule/fallback coverage, including rules that matched nobody.
-    output_count = len(dataset_rows)
     rule_counts = Counter(row.get("rule_id") for row in dataset_rows)
     rule_coverage = [
         {
