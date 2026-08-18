@@ -31,3 +31,12 @@ class Settings(BaseSettings):
     # refuses to serve a response joined across different snapshots. While unset
     # or its artifact is missing, /v1 answers 409 DATA_NOT_READY.
     recommendation_dataset_run_id: str | None = None
+    # S3-ANL-03 Swagger v1.
+    # CANONICAL_CONTRACT_PATH points at the canonical OpenAPI document that
+    # /v1/openapi.json serves. It exists because the canonical file lives outside
+    # `src/` and therefore is not package data: a packaged image must mount or
+    # copy it to a fixed location and name it here. When unset the loader falls
+    # back to searching the repository tree, which covers local work and the
+    # editable install the Render build uses. A configured path that does not
+    # exist is an error, never a silent fall back to the search.
+    canonical_contract_path: Path | None = None

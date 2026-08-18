@@ -160,7 +160,9 @@ AI Concierge phải hiển thị explanation fallback, không tự suy diễn of
 - `customer_score` là RFM-only `0..100`; `engagement_score` hiện là `null`.
 - Active ruleset v1 dùng `rule_version = "1.0"`; segmentation vẫn có version riêng
   trong `segment.rule_version`.
-- Authentication chưa bật; chỉ bổ sung sau khi Team A xác nhận cơ chế tương thích.
+- Authentication chưa bật trên Prism mock và trên demo runtime v1. Security scheme
+  production do Lead/Platform Owner quyết định, không kế thừa cơ chế xác thực của
+  API dữ liệu Team A.
 - Score và recommendation trong mock là fixture để kiểm tra mapping, loading,
   fallback và error handling; không phải quyết định kinh doanh production.
 - Chi tiết contract nằm trong `openapi.yaml` và `CONTEXT.md`.

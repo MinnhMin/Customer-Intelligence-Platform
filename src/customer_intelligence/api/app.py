@@ -91,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.service = service
     app.state.v1_repository = v1_repository
     app.state.v1_service = v1_service
+    app.state.canonical_contract_path = settings.canonical_contract_path
 
     @app.exception_handler(ApiError)
     async def _handle_api_error(request: Request, exc: ApiError) -> JSONResponse:

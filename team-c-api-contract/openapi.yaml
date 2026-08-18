@@ -1,14 +1,19 @@
 openapi: 3.0.3
 info:
   title: Customer Intelligence API v1
-  version: 1.0.0-mock
+  version: "1.0.0"
   description: |
-    Contract-first mock cho Customer Intelligence Platform v1.0.
-    Mock không yêu cầu authentication; security scheme chỉ được bổ sung sau
-    khi Team A xác nhận cơ chế tương thích.
+    Contract canonical của Customer Intelligence API v1.0 (Team B) cho consumer
+    Team C. Đây là nguồn schema v1 duy nhất: runtime phục vụ nguyên văn tài liệu
+    này tại /v1/openapi.json, và Prism mock cùng đọc chính file này.
+
+    Demo hiện **không yêu cầu authentication**. Security scheme cho production do
+    Lead/Platform Owner của Customer Intelligence Platform quyết định; nó là
+    boundary riêng của API Team B phục vụ Team C, không kế thừa cơ chế xác thực
+    mà Team A áp cho API dữ liệu inbound.
 servers:
-  - url: http://localhost:4010
-    description: Local Prism mock server
+  - url: /
+    description: Origin đang phục vụ tài liệu này (hosted demo, local runtime hoặc Prism mock)
 tags:
   - name: Customer Intelligence
     description: Customer summary, insight và recommendation

@@ -9,15 +9,29 @@ and a closed error enum -- any unexpected exception becomes v1's
 
 from collections.abc import Callable
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import JSONResponse
 
 from customer_intelligence.api.v1 import responses
+from customer_intelligence.api.v1.contract import (
+    CanonicalContractError,
+    load_canonical_contract,
+)
 from customer_intelligence.api.v1.errors import ApiErrorV1
 from customer_intelligence.api.v1.repository import V1SnapshotRepository
 from customer_intelligence.api.v1.service import IntelligenceServiceV1
 
 V1_PREFIX = "/v1"
+
+# The canonical contract has deliberately rich nested models. Present examples
+# first and keep models shallow by default so Swagger is useful to a consumer on
+# first open; the complete schema remains available on demand.
+V1_SWAGGER_UI_PARAMETERS = {
+    "defaultModelRendering": "example",
+    "defaultModelExpandDepth": 1,
+    "defaultModelsExpandDepth": 1,
+}
 
 
 def _parse_customer_id(raw: str) -> int:
@@ -88,5 +102,30 @@ def create_v1_router() -> APIRouter:
     async def get_recommendation(request: Request, id: str) -> JSONResponse:
         service: IntelligenceServiceV1 = request.app.state.v1_service
         return _respond(request, id, service.get_recommendation)
+
+    # S3-ANL-03 publishes the canonical contract itself. These two are document
+    # routes, not data routes: they carry no snapshot, so they deliberately do
+    # not use the v1 `{data, meta, error}` envelope -- a `meta.as_of_date` on a
+    # spec document would be meaningless. A canonical load failure is answered
+    # here rather than raised, so it cannot reach the app-wide handler and be
+    # dressed up as a v1 data error.
+    @router.get("/openapi.json", summary="Canonical OpenAPI document for v1")
+    async def get_v1_openapi(request: Request) -> JSONResponse:
+        try:
+            document = load_canonical_contract(request.app.state.canonical_contract_path)
+        except CanonicalContractError as exc:
+            return JSONResponse(
+                status_code=500,
+                content={"error": "CANONICAL_CONTRACT_UNAVAILABLE", "message": str(exc)},
+            )
+        return JSONResponse(status_code=200, content=document)
+
+    @router.get("/docs", summary="Swagger UI for the canonical v1 contract")
+    async def get_v1_docs() -> Response:
+        return get_swagger_ui_html(
+            openapi_url=f"{V1_PREFIX}/openapi.json",
+            title="Customer Intelligence API v1 - Swagger UI",
+            swagger_ui_parameters=V1_SWAGGER_UI_PARAMETERS,
+        )
 
     return router
