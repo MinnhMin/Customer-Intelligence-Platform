@@ -11,7 +11,10 @@ from customer_intelligence.pipelines.sprint2 import (
     run_sprint2_segmentation,
     run_sprint2_validation_report,
 )
-from customer_intelligence.pipelines.sprint3 import run_sprint3_recommendations
+from customer_intelligence.pipelines.sprint3 import (
+    run_sprint3_recommendations,
+    run_sprint3_validation_report,
+)
 
 
 def main() -> None:
@@ -58,6 +61,14 @@ def main() -> None:
     run9.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 source snapshot")
     run9.add_argument("--score-dataset-run-id", required=True, help="run_id of the S2-DATA-03 result")
     run9.add_argument("--rules-path", required=True, help="path to the YAML or JSON recommendation ruleset")
+    run10 = subparsers.add_parser(
+        "run-sprint3-validation-report",
+        help="S3-DATA-03: publish the Recommendation Validation Report for one Recommendation Dataset run.",
+    )
+    run10.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 source snapshot")
+    run10.add_argument("--score-dataset-run-id", required=True, help="run_id of the S2-DATA-03 result")
+    run10.add_argument("--recommendation-run-id", required=True, help="run_id of the S3-DATA-02 result")
+    run10.add_argument("--rules-path", required=True, help="path to the same YAML or JSON ruleset used for that run")
     args = parser.parse_args()
     settings = Settings()
     if args.command == "run-sprint1":
@@ -111,6 +122,15 @@ def main() -> None:
         print(run_sprint3_recommendations(
             args.source_run_id,
             args.score_dataset_run_id,
+            args.rules_path,
+            settings.output_dir,
+            settings.report_dir,
+        ))
+    elif args.command == "run-sprint3-validation-report":
+        print(run_sprint3_validation_report(
+            args.source_run_id,
+            args.score_dataset_run_id,
+            args.recommendation_run_id,
             args.rules_path,
             settings.output_dir,
             settings.report_dir,

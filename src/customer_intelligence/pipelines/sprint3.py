@@ -6,6 +6,9 @@ from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.datasets.recommendation_dataset import (
     build_recommendation_dataset,
 )
+from customer_intelligence.quality.recommendation_validation_report import (
+    build_recommendation_validation_report,
+)
 from customer_intelligence.recommendations import (
     RuleProcessor,
     load_rules,
@@ -284,4 +287,67 @@ def run_sprint3_recommendations(
         "churn_or_inactive_missing_recency_count": result.missing_recency_count,
         "fallback_invariant": invariant_status,
         "reproducibility_checksum": result.reproducibility_checksum,
+    }
+
+
+def run_sprint3_validation_report(
+    source_run_id: str,
+    score_dataset_run_id: str,
+    recommendation_run_id: str,
+    rules_path: str | Path,
+    output_dir: Path,
+    report_dir: Path,
+) -> dict:
+    """S3-DATA-03: publish the Recommendation Validation Report for one
+    already-generated Recommendation Dataset run (S3-DATA-02).
+
+    Reloads the same ruleset used to generate that run (by content, not just
+    by path) so coverage/fallback checks are evaluated against the exact
+    contract that produced the dataset, not whatever currently lives at
+    `rules_path`.
+    """
+    sprint3_report_dir = report_dir / "sprint3"
+    recommendation_result = json.loads(
+        (sprint3_report_dir / recommendation_run_id / "recommendation_dataset_result.json").read_text(
+            encoding="utf-8"
+        )
+    )[0]
+    if recommendation_result.get("source_run_id") != source_run_id:
+        raise ValueError(
+            f"Recommendation run {recommendation_run_id} belongs to source_run_id "
+            f"{recommendation_result.get('source_run_id')}, not {source_run_id}."
+        )
+    if recommendation_result.get("score_dataset_run_id") != score_dataset_run_id:
+        raise ValueError(
+            f"Recommendation run {recommendation_run_id} belongs to score_dataset_run_id "
+            f"{recommendation_result.get('score_dataset_run_id')}, not {score_dataset_run_id}."
+        )
+
+    ruleset = load_rules(rules_path)
+    ruleset_checksum = ruleset_fingerprint(ruleset)
+    if ruleset_checksum != recommendation_result.get("ruleset_checksum"):
+        raise ValueError(
+            f"Ruleset at {rules_path} (checksum {ruleset_checksum}) does not match the "
+            f"ruleset_checksum {recommendation_result.get('ruleset_checksum')} recorded for "
+            f"recommendation run {recommendation_run_id}."
+        )
+
+    dataset_rows = _read_json_list(
+        output_dir / "sprint3" / recommendation_run_id / "customer_recommendation_dataset.json",
+        "Customer Recommendation Dataset",
+    )
+
+    run_id = create_run_id()
+    report = build_recommendation_validation_report(
+        recommendation_result, dataset_rows, ruleset, run_id=run_id,
+    )
+
+    write_json_records(sprint3_report_dir / run_id / "recommendation_validation_report.json", [report])
+    return {
+        "run_id": run_id,
+        "source_run_id": source_run_id,
+        "score_dataset_run_id": score_dataset_run_id,
+        "recommendation_run_id": recommendation_run_id,
+        "validation_status": report["validation_status"],
+        "finding_count": len(report["findings"]),
     }
