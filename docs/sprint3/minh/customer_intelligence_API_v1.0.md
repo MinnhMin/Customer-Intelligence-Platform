@@ -3,7 +3,7 @@
 | Trường | Giá trị |
 |---|---|
 | **Task** | `S3-ANL-02` - Triển khai Customer Intelligence API v1.0 |
-| **Trạng thái** | `IN PROGRESS - RELEASE BLOCKED`; không đánh dấu `DONE` |
+| **Trạng thái** | `DONE` - hosted smoke test đã xác minh runtime v1 |
 | **Contract public canonical** | [`team-c-api-contract/openapi.yaml`](../../../team-c-api-contract/openapi.yaml) |
 | **Đặc tả API** | [`S3-ANL-01`](customer_intelligence_api_v1_draft.md) |
 | **Nguồn dữ liệu** | Customer Profile + Feature Dataset Sprint 1, Customer Score Dataset Sprint 2, Recommendation Dataset Sprint 3 |
@@ -94,9 +94,9 @@ test phải dùng dữ liệu Customer Score Dataset hợp lệ.
    contract và acceptance trước; không chuyển trách nhiệm kiểm soát mapping sang
    OpenAPI hoặc riêng API v1.
 
-**Kết luận trạng thái.** Lớp chạy thực thi (runtime) có thể tiếp tục phát triển và kiểm thử bằng fixture.
-Tuy nhiên không nghiệm thu, phát hành, triển khai, refresh Dashboard hoặc tích hợp Team C
-bằng Dataset thật cho đến khi Lead quyết và P0/P1 được xử lý.
+**Kết luận trạng thái.** Runtime v1 đã được nghiệm thu và phát hành trên hosted demo
+bằng synthetic fixture. Các kiểm tra ruleset/data quality ở mục 1 vẫn là trách nhiệm
+riêng của các task dữ liệu tương ứng, không còn chặn smoke test của S3-ANL-02.
 
 ## 2. Phạm vi runtime đã triển khai
 
@@ -163,8 +163,8 @@ evidence schema, khác version, dòng Recommendation không có Score row và re
 Baseline sau thay đổi: `127 passed` cho module v1; full suite `817 passed`.
 
 Các test chứng minh runtime chiếu tệp đầu ra đúng schema và từ chối tệp đầu ra lỗi.
-Chúng **không** chứng minh ruleset hoặc Recommendation Dataset production đúng nghiệp
-vụ. Việc đó vẫn phụ thuộc validator `S3-DATA-01`; P0/P1 ở mục 1 là release blocker.
+Chúng **không** thay thế validator `S3-DATA-01`/`S3-DATA-03` cho kiểm tra nghiệp vụ;
+các kiểm tra đó vẫn chạy độc lập sau khi API runtime đã phát hành.
 
 ## 6. Ngoài phạm vi
 

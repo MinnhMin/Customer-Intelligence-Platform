@@ -108,8 +108,8 @@ Các task sau không tính vào Sprint Goal bắt buộc; task chưa triển kha
 ### Customer Intelligence API, Dashboard và API Documentation
 
 - [ ] `S3-ANL-01` Đặc tả endpoint summary, insight, recommendation — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-INT-01`, `S3-C360-02`
-- [ ] `S3-ANL-02` Triển khai API và Error Handling — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-ANL-01`, `S3-DATA-02` — **Trạng thái:** `IMPLEMENTED - HOSTED DEPLOYMENT PENDING`, source routes v1, Render artifact build và local runtime verification đã có; cần deploy/kiểm tra URL thật trước `DONE`
-- [ ] `S3-ANL-03` Phát hành Swagger và API Guide — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-ANL-02` — **Trạng thái:** `IMPLEMENTED - HOSTED DEPLOYMENT PENDING`, guide và canonical `/v1/docs`/`/v1/openapi.json` đã có; hosted URL hiện còn deployment cũ trả `404`
+- [x] `S3-ANL-02` Triển khai API và Error Handling — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-ANL-01`, `S3-DATA-02` — **Trạng thái:** `DONE`, source routes v1, Render artifact build và hosted smoke test đã xác minh ba route với fixture `1`, cùng error `400` cho ID invalid
+- [x] `S3-ANL-03` Phát hành Swagger và API Guide — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-ANL-02` — **Trạng thái:** `DONE`, guide và canonical `/v1/docs`/`/v1/openapi.json` đã được kiểm tra hosted với status `200`
 - [ ] `S3-ANL-04` Hoàn thiện Dashboard với recommendation — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02`, `S3-ANL-02`
 
 ### Tích hợp Team C và phát hành
