@@ -100,10 +100,10 @@ Các task sau không tính vào Sprint Goal bắt buộc; task chưa triển kha
 
 ### Recommendation Pipeline và Data Validation
 
-- [ ] `S3-DATA-01` Triển khai YAML/JSON Rule Processor — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-C360-02`
-- [ ] `S3-DATA-02` Xây Recommendation Pipeline và Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-01`
+- [x] `S3-DATA-01` Triển khai YAML/JSON Rule Processor — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-C360-02` — **Trạng thái:** `DONE`, implementation: `recommendations/rules.py`; YAML/JSON equivalence, validation, precedence, missing-feature, fallback, atomic activation và rollback được kiểm thử tại `tests/unit/test_recommendation_rules.py`
+- [x] `S3-DATA-02` Xây Recommendation Pipeline và Dataset — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-01` — **Trạng thái:** `DONE`, implementation: `pipelines/sprint3.py::run_sprint3_recommendations` và `datasets/recommendation_dataset.py`; integration/reproducibility evidence tại `tests/integration/test_sprint3_recommendations.py`
 - [x] `S3-DATA-03` Kiểm tra coverage, rule lỗi và output — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02` — **Trạng thái:** `DONE`, artifact: `recommendation_validation_report.json` sinh bởi `pipelines/sprint3.py::run_sprint3_validation_report` (`quality/recommendation_validation_report.py`); rule/fallback coverage theo % trên toàn bộ rule kể cả rule 0 match, breakdown `supported_personas`/`excluded_personas`, phát hiện metadata thiếu, bản ghi trùng, fallback sai shape, rule gán sai persona/bị disable, cộng dồn quarantine từ S3-DATA-02; test: `pytest tests/unit/test_recommendation_validation_report.py tests/integration/test_sprint3_validation_report.py` (15 passed).
-- [ ] `S3-DATA-04` Chứng minh reload rule không sửa source — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02`, `S3-C360-03`
+- [x] `S3-DATA-04` Chứng minh reload rule không sửa source — **Owner:** Nguyễn Khánh Toàn — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02`, `S3-C360-03` — **Trạng thái:** `DONE`, artifact: [Rule Reload Evidence](../docs/sprint3/toan/s3_data_04_rule_reload_evidence.md); acceptance/regression tests: `145 passed`
 
 ### Customer Intelligence API, Dashboard và API Documentation
 
