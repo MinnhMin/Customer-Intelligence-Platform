@@ -37,12 +37,12 @@ hiển thị AI Concierge, bảng hành động UI và checklist ký nhận.
    ```
 
    Mock dùng base URL `http://localhost:4010`. Swagger hosted dùng
-   `https://customer-intelligence-api-demo.onrender.com/v1/docs`.
+   `https://customer-intelligence-api-demo-lufj.onrender.com/v1/docs`.
 
 2. Gọi hai smoke case không phụ thuộc Recommendation Dataset:
 
    ```powershell
-   $baseUrl = "https://customer-intelligence-api-demo.onrender.com"
+   $baseUrl = "https://customer-intelligence-api-demo-lufj.onrender.com"
    curl.exe -i --connect-timeout 5 --max-time 90 "$baseUrl/v1/customer/abc/summary"
    # Kỳ vọng theo contract: 400, error.code=INVALID_CUSTOMER_ID
 
@@ -172,11 +172,10 @@ tin để bắt đầu tích hợp và PR được review/merge. Team B không t
   recommendation mock để ra quyết định kinh doanh production.
 - Hosted demo không có SLA và Render Free có thể cold start, rate limit hoặc bị
   suspend khi hết quota.
-- Probe hosted ngày `2026-08-19` quan sát `503` cho summary và recommendation,
-  cùng `429` cho not-found và docs; đây là giới hạn môi trường, không thay đổi
-  expected status/error code trong contract. Probe không quan sát được
-  `error.code` cho các response này. Dùng Prism mock để nghiệm thu contract khi
-  hosted demo không sẵn sàng.
+- Probe hosted ngày `2026-08-19` trên host mới đạt `summary=200`, `insight=200`,
+  `recommendation=200`, `invalid=400`, `not-found=404`, `docs=200` và
+  `openapi=200`. Hai lỗi `400` và `404` có `error.code` tương ứng theo contract;
+  ba data route và hai document route đều sẵn sàng.
 - Authentication production chưa chốt. Khi có quyết định security scheme, cập
   nhật theo thứ tự OpenAPI canonical → API Guide → Guide này.
 

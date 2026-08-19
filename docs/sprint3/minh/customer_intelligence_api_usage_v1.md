@@ -17,7 +17,7 @@ schema, envelope và error code giống hệt nhau.
 
 | Mục | URL |
 |---|---|
-| Base URL hosted demo | `https://customer-intelligence-api-demo.onrender.com` |
+| Base URL hosted demo | `https://customer-intelligence-api-demo-lufj.onrender.com` |
 | Swagger UI v1 | `<base>/v1/docs` |
 | OpenAPI v1 (JSON) | `<base>/v1/openapi.json` |
 | Swagger Sprint 2 (không phải v1) | `<base>/docs`, `<base>/openapi.json` |
@@ -200,7 +200,7 @@ hỏng. Demo không có SLA.
 ### 10.1. Bash
 
 ```bash
-export BASE_URL="https://customer-intelligence-api-demo.onrender.com"
+export BASE_URL="https://customer-intelligence-api-demo-lufj.onrender.com"
 
 curl -s -i "$BASE_URL/v1/customer/1/summary"
 curl -s -i "$BASE_URL/v1/customer/1/recommendation"
@@ -213,7 +213,7 @@ Dùng `curl.exe` chứ không phải `curl`: trong PowerShell, `curl` là alias 
 `Invoke-WebRequest` và nhận cú pháp khác.
 
 ```powershell
-$baseUrl = "https://customer-intelligence-api-demo.onrender.com"
+$baseUrl = "https://customer-intelligence-api-demo-lufj.onrender.com"
 
 curl.exe -i "$baseUrl/v1/customer/1/summary"
 curl.exe -i "$baseUrl/v1/customer/1/recommendation"

@@ -6,7 +6,10 @@ import yaml
 
 ROOT = Path(__file__).parents[2]
 GUIDE = ROOT / "docs" / "sprint3" / "vuong020304" / "team_c_integration_guide_v1.md"
+API_GUIDE = ROOT / "docs" / "sprint3" / "minh" / "customer_intelligence_api_usage_v1.md"
 CONTRACT = ROOT / "team-c-api-contract" / "openapi.yaml"
+HOSTED_BASE_URL = "https://customer-intelligence-api-demo-lufj.onrender.com"
+LEGACY_HOSTED_BASE_URL = "https://customer-intelligence-api-demo.onrender.com"
 
 REQUIRED_ROUTES = ("/v1/customer/{id}/summary", "/v1/customer/{id}/recommendation")
 OPTIONAL_ROUTES = ("/v1/customer/{id}/insight",)
@@ -141,6 +144,27 @@ def test_guide_links_canonical_sources_instead_of_duplicating_them():
     assert "customer-intelligence-api-v1.0" in text
     assert "../minh/customer_intelligence_api_usage_v1.md" in text
     assert "../../../team-c-api-contract/openapi.yaml" in text
+
+
+def test_v1_guides_use_the_verified_hosted_base_url():
+    for path in (GUIDE, API_GUIDE):
+        text = path.read_text(encoding="utf-8")
+        assert HOSTED_BASE_URL in text, f"Thiếu hosted base URL mới trong {path}"
+        assert LEGACY_HOSTED_BASE_URL not in text, f"Còn host cũ trong {path}"
+
+
+def test_guide_records_verified_hosted_smoke_statuses():
+    text = _guide()
+    for status in (
+        "summary=200",
+        "insight=200",
+        "recommendation=200",
+        "invalid=400",
+        "not-found=404",
+        "docs=200",
+        "openapi=200",
+    ):
+        assert status in text, f"Guide thiếu hosted smoke status {status}"
 
 
 def test_every_relative_link_in_guide_resolves():
