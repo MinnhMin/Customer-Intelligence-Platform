@@ -148,6 +148,22 @@ Customer fixture trên hosted demo là `1`; các ID trong bảng là fixture c�
 mock. Header `Prefer: example=<scenario>` chỉ phục vụ mock, không phải contract
 production.
 
+Các lệnh Prism cho fallback và lỗi:
+
+```powershell
+curl.exe "http://localhost:4010/v1/customer/1002/recommendation" `
+  -H "Prefer: example=fallback"
+
+curl.exe "http://localhost:4010/v1/customer/1001/summary" `
+  -H "Prefer: code=409, example=data_not_ready"
+
+curl.exe "http://localhost:4010/v1/customer/1001/summary" `
+  -H "Prefer: code=500, example=internal_error"
+```
+
+Lệnh cuối phải trả HTTP `500` với `error.code = INTERNAL_ERROR`; client không
+retry và giữ `request_id` để đối soát.
+
 ## 10. Checklist Team C xác nhận
 
 Team C tick checklist này khi xác nhận “đủ thông tin để bắt đầu tích hợp”:

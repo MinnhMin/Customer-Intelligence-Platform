@@ -7,6 +7,7 @@ import yaml
 ROOT = Path(__file__).parents[2]
 GUIDE = ROOT / "docs" / "sprint3" / "vuong020304" / "team_c_integration_guide_v1.md"
 API_GUIDE = ROOT / "docs" / "sprint3" / "minh" / "customer_intelligence_api_usage_v1.md"
+CONTRACT_README = ROOT / "team-c-api-contract" / "README.md"
 CONTRACT = ROOT / "team-c-api-contract" / "openapi.yaml"
 HOSTED_BASE_URL = "https://customer-intelligence-api-demo-lufj.onrender.com"
 LEGACY_HOSTED_BASE_URL = "https://customer-intelligence-api-demo.onrender.com"
@@ -165,6 +166,19 @@ def test_guide_records_verified_hosted_smoke_statuses():
         "openapi=200",
     ):
         assert status in text, f"Guide thiếu hosted smoke status {status}"
+
+
+def test_prism_internal_error_command_is_documented_in_both_team_guides():
+    command = 'Prefer: code=500, example=internal_error'
+    for path in (CONTRACT_README, GUIDE):
+        text = path.read_text(encoding="utf-8")
+        assert command in text, f"Thiếu Prism 500 command trong {path}"
+        assert "INTERNAL_ERROR" in text, f"Thiếu INTERNAL_ERROR trong {path}"
+
+
+def test_contract_readme_forbids_retrying_all_non_retryable_statuses():
+    text = CONTRACT_README.read_text(encoding="utf-8")
+    assert "Không retry `400`, `404`, `409`, `500`" in text
 
 
 def test_every_relative_link_in_guide_resolves():

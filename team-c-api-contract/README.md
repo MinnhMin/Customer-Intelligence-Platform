@@ -129,6 +129,9 @@ curl.exe "http://localhost:4010/v1/customer/abc/summary" `
 
 curl.exe "http://localhost:4010/v1/customer/1001/summary" `
   -H "Prefer: code=409, example=data_not_ready"
+
+curl.exe "http://localhost:4010/v1/customer/1001/summary" `
+  -H "Prefer: code=500, example=internal_error"
 ```
 
 Các mã lỗi v1:
@@ -140,7 +143,7 @@ Các mã lỗi v1:
 | `409` | `DATA_NOT_READY` | Snapshot, score dataset hoặc ruleset chưa sẵn sàng. |
 | `500` | `INTERNAL_ERROR` | Lỗi service ngoài dự kiến. |
 
-Không retry `400`, `404` hoặc `409`. Client có thể retry tối đa 2 lần cho lỗi
+Không retry `400`, `404`, `409`, `500`. Client có thể retry tối đa 2 lần cho lỗi
 kết nối hoặc `502/503/504` khi môi trường triển khai có các status này.
 
 ## Fallback
