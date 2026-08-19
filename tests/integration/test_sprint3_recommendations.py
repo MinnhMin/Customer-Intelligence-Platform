@@ -19,6 +19,7 @@ from customer_intelligence.pipelines.sprint3 import (
     canonical_v1_fingerprint,
     run_sprint3_recommendations,
 )
+from customer_intelligence.recommendations import RuleProcessor
 from customer_intelligence.storage.snapshots import checksum_file
 
 
@@ -276,6 +277,88 @@ def test_rerun_is_reproducible_and_physical_rule_order_is_irrelevant(snapshot, t
     assert first["ruleset_checksum"] == reordered_run["ruleset_checksum"]
     assert first["reproducibility_checksum"] == reordered_run["reproducibility_checksum"]
     assert first["run_id"] != second["run_id"]
+
+
+def test_rule_reload_changes_only_the_configured_offer_and_rollback_restores_output(
+    snapshot, tmp_path
+):
+    """S3-DATA-04 acceptance: config-only reload, rejection, and rollback."""
+    baseline = run(snapshot, RULES_YAML)
+    baseline_rows = read_dataset(snapshot, baseline["run_id"])
+
+    version_1_1 = yaml.safe_load(RULES_YAML.read_text(encoding="utf-8"))
+    version_1_1["version"] = "1.1"
+    version_1_1["fallback"]["rule_version"] = "1.1"
+    target_rule_id = next(
+        row["rule_id"] for row in baseline_rows if row["rule_id"] != "SYSTEM_FALLBACK"
+    )
+    target_rule = next(rule for rule in version_1_1["rules"] if rule["rule_id"] == target_rule_id)
+    target_rule["recommendation"] = {
+        "code": "CONFIG_RELOADED_OFFER",
+        "title": "Config Reloaded Offer",
+    }
+    version_1_1_path = write_rules(tmp_path, version_1_1, "recommendation-rules-1.1.json")
+
+    reloaded = run(snapshot, version_1_1_path)
+    reloaded_rows = read_dataset(snapshot, reloaded["run_id"])
+
+    assert reloaded["rule_version"] == "1.1"
+    assert reloaded["ruleset_checksum"] != baseline["ruleset_checksum"]
+    assert [row["customer_id"] for row in reloaded_rows] == [
+        row["customer_id"] for row in baseline_rows
+    ]
+
+    decision_fields = (
+        "recommendation_code",
+        "recommendation_title",
+        "rank",
+        "rule_id",
+        "evidence",
+        "explanation",
+    )
+    changed_customer_ids = {
+        before["customer_id"]
+        for before, after in zip(baseline_rows, reloaded_rows, strict=True)
+        if {field: before[field] for field in decision_fields}
+        != {field: after[field] for field in decision_fields}
+    }
+    target_customer_ids = {
+        row["customer_id"] for row in baseline_rows if row["rule_id"] == target_rule_id
+    }
+    assert target_customer_ids
+    assert changed_customer_ids == target_customer_ids
+    assert all(row["rule_version"] == "1.1" for row in reloaded_rows)
+    assert all(
+        row["recommendation_code"] == "CONFIG_RELOADED_OFFER"
+        for row in reloaded_rows
+        if row["customer_id"] in target_customer_ids
+    )
+
+    processor = RuleProcessor()
+    processor.activate(version_1_1_path)
+    target_facts = {"segment": target_rule["persona"]}
+    active_output = processor.evaluate(target_facts)
+    malformed = yaml.safe_load(version_1_1_path.read_text(encoding="utf-8"))
+    malformed["version"] = "1.2"
+    # Deliberately leave fallback.rule_version at 1.1: validation must reject
+    # the whole candidate and retain the last valid active ruleset atomically.
+    malformed_path = write_rules(tmp_path, malformed, "recommendation-rules-invalid-1.2.json")
+    with pytest.raises(ValueError, match=r"fallback\.rule_version"):
+        processor.activate(malformed_path)
+    assert processor.active_version == "1.1"
+    assert processor.evaluate(target_facts) == active_output
+
+    rolled_back = run(snapshot, RULES_YAML)
+    rolled_back_rows = read_dataset(snapshot, rolled_back["run_id"])
+    assert rolled_back["ruleset_checksum"] == baseline["ruleset_checksum"]
+    assert rolled_back["reproducibility_checksum"] == baseline["reproducibility_checksum"]
+    assert [
+        {key: value for key, value in row.items() if key != "run_id"}
+        for row in rolled_back_rows
+    ] == [
+        {key: value for key, value in row.items() if key != "run_id"}
+        for row in baseline_rows
+    ]
 
 
 def test_changed_template_at_same_version_makes_the_invariant_not_applicable(snapshot, tmp_path):
