@@ -19,6 +19,7 @@ from customer_intelligence.pipelines.sprint3 import (
     canonical_v1_fingerprint,
     run_sprint3_recommendations,
 )
+from customer_intelligence.storage.snapshots import checksum_file
 
 
 ROOT = Path(__file__).parents[2]
@@ -84,6 +85,94 @@ def read_dataset(snapshot, run_id):
 def read_report(snapshot, run_id):
     path = snapshot["report_dir"] / "sprint3" / run_id / "recommendation_dataset_result.json"
     return json.loads(path.read_text(encoding="utf-8"))[0]
+
+
+def test_pipeline_publishes_rule_review_personas_with_evidence(snapshot):
+    profile_path = snapshot["output_dir"] / snapshot["source_run_id"] / "customer_dataset.json"
+    feature_path = snapshot["output_dir"] / snapshot["source_run_id"] / "customer_feature_dataset.json"
+    score_path = (
+        snapshot["output_dir"]
+        / "sprint2"
+        / snapshot["score_dataset_run_id"]
+        / "customer_score_dataset.json"
+    )
+    score_report_path = (
+        snapshot["report_dir"]
+        / "sprint2"
+        / snapshot["score_dataset_run_id"]
+        / "score_dataset_result.json"
+    )
+
+    profile_template = json.loads(profile_path.read_text(encoding="utf-8"))[0]
+    feature_template = json.loads(feature_path.read_text(encoding="utf-8"))[0]
+    score_template = json.loads(score_path.read_text(encoding="utf-8"))[0]
+    cases = [
+        ("Churn Risk", 200, 42, 2, 2, 2),
+        ("VIP", 30, 83, 5, 4, 4),
+        ("High Value", 60, 50, 4, 2, 3),
+        ("Inactive", 366, 17, 1, 2, 2),
+        ("Potential", None, 17, 1, 2, 2),
+        ("New Customer", None, 0, 1, 1, 1),
+    ]
+
+    profiles = []
+    features = []
+    scores = []
+    for customer_id, (segment, days_since_last_booking, customer_score, recency_score, frequency_score, monetary_score) in enumerate(cases, 1):
+        profile = {**profile_template, "customer_id": customer_id}
+        feature = {
+            **feature_template,
+            "customer_id": customer_id,
+            "days_since_last_booking": days_since_last_booking,
+        }
+        score = {
+            **score_template,
+            "customer_id": customer_id,
+            "segment": segment,
+            "rule_id": f"SEG_{segment.upper().replace(' ', '_')}",
+            "customer_score": customer_score,
+            "recency_score": recency_score,
+            "frequency_score": frequency_score,
+            "monetary_score": monetary_score,
+        }
+        profiles.append(profile)
+        features.append(feature)
+        scores.append(score)
+
+    profile_path.write_text(json.dumps(profiles, ensure_ascii=False, indent=2), encoding="utf-8")
+    feature_path.write_text(json.dumps(features, ensure_ascii=False, indent=2), encoding="utf-8")
+    score_path.write_text(json.dumps(scores, ensure_ascii=False, indent=2), encoding="utf-8")
+    score_report = json.loads(score_report_path.read_text(encoding="utf-8"))
+    score_report[0]["input_row_count"] = len(scores)
+    score_report[0]["eligible_count"] = len(scores)
+    score_report[0]["valid_count"] = len(scores)
+    score_report[0]["dataset_checksum"] = checksum_file(score_path)
+    score_report_path.write_text(
+        json.dumps(score_report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    result = run(snapshot)
+    rows = read_dataset(snapshot, result["run_id"])
+    rows_by_segment = {row["segment"]: row for row in rows}
+    expected = {
+        "Churn Risk": ("REC-CHURN-001", "WIN_BACK_OFFER", "MATCHED", ("Churn Risk", "200")),
+        "VIP": ("REC-VIP-001", "LUXURY_PACKAGE", "MATCHED", ("customer_score = 83", "RFM evidence 5/4/4")),
+        "High Value": ("REC-HIGH-VALUE-001", "PREMIUM_UPGRADE", "MATCHED", ("customer_score = 50", "chưa đạt điều kiện VIP")),
+        "Inactive": ("REC-INACTIVE-001", "REACTIVATION_OFFER", "MATCHED", ("Inactive", "366")),
+        "Potential": ("REC-POTENTIAL-001", "DISCOVERY_OFFER", "MATCHED", ("Potential", "chưa khớp nhóm ưu tiên chuyên biệt")),
+        "New Customer": ("SYSTEM_FALLBACK", "GENERAL_OFFER", "NO_ELIGIBLE_RULE_MATCHED", ("Ưu đãi phổ thông", "không có rule đủ điều kiện nào khớp customer")),
+    }
+
+    assert len(rows) == len(expected)
+    assert set(rows_by_segment) == set(expected)
+    for segment, (rule_id, code, outcome, explanation_fragments) in expected.items():
+        row = rows_by_segment[segment]
+        assert row["rule_id"] == rule_id
+        assert row["recommendation_code"] == code
+        assert row["rank"] == 1
+        assert row["evidence"]["outcome"] == outcome
+        for fragment in explanation_fragments:
+            assert fragment in row["explanation"]
 
 
 def write_rules(tmp_path, config, name="rules.json"):
