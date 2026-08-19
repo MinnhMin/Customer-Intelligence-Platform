@@ -1,0 +1,189 @@
+# S3-DOC-01: Team C Integration Guide v1.0
+
+## 1. Định danh
+
+| Trường | Giá trị |
+|---|---|
+| Task | `S3-DOC-01` |
+| Owner | Cao Đặng Quốc Vương |
+| Trạng thái | `REVIEW` |
+| Contract version | `customer-intelligence-api-v1.0` |
+| OpenAPI `info.version` | `1.0.0` |
+| Đối tượng đọc | Team C Integration Owner |
+| Ngày phát hành | `2026-08-19` |
+
+Guide này là entry point để Team C bắt đầu tích hợp AI Concierge. Schema và ví dụ
+canonical nằm trong contract; các quyết định đã chốt được dẫn link thay vì chép lại.
+
+## 2. Bản đồ tài liệu
+
+| Cần gì | Đọc |
+|---|---|
+| Schema, envelope, error code chi tiết, ví dụ curl | `../minh/customer_intelligence_api_usage_v1.md` |
+| Contract canonical, nguồn schema duy nhất | `../../../team-c-api-contract/openapi.yaml` |
+| Chạy Prism mock offline | `../../../team-c-api-contract/README.md` |
+| Quy tắc tích hợp phía Team C | `../../../team-c-api-contract/CONTEXT.md` |
+| Quyết định contract và điểm mở | `team_c_api_contract_alignment.md` |
+
+Đọc API Guide trước khi triển khai parser response. Guide này chỉ bổ sung luồng
+hiển thị AI Concierge, bảng hành động UI và checklist ký nhận.
+
+## 3. Quickstart
+
+1. Chạy mock offline từ thư mục repository:
+
+   ```powershell
+   docker compose -f team-c-api-contract/docker-compose.yml up
+   ```
+
+   Mock dùng base URL `http://localhost:4010`. Swagger hosted dùng
+   `https://customer-intelligence-api-demo.onrender.com/v1/docs`.
+
+2. Gọi hai smoke case không phụ thuộc Recommendation Dataset:
+
+   ```powershell
+   $baseUrl = "https://customer-intelligence-api-demo.onrender.com"
+   curl.exe -i --connect-timeout 5 --max-time 90 "$baseUrl/v1/customer/abc/summary"
+   # Kỳ vọng theo contract: 400, error.code=INVALID_CUSTOMER_ID
+
+   curl.exe -i --connect-timeout 5 --max-time 90 "$baseUrl/v1/customer/999999/summary"
+   # Kỳ vọng theo contract: 404, error.code=CUSTOMER_NOT_FOUND
+   ```
+
+PowerShell dùng `curl.exe`, không dùng alias `curl`. Render Free có cold start
+vài chục giây; chờ và gọi lại trước khi kết luận API hỏng. Demo không có SLA.
+
+## 4. Endpoint và phạm vi đợt đầu
+
+| Route | Đợt đầu |
+|---|---|
+| `/v1/customer/{id}/summary` | Bắt buộc |
+| `/v1/customer/{id}/recommendation` | Bắt buộc |
+| `/v1/customer/{id}/insight` | Không bắt buộc |
+
+`{id}` là chuỗi khớp `^[1-9][0-9]*$`. Route `insight` vẫn có trong API v1 cho
+consumer mở rộng nhưng dùng chung đường phân giải dữ liệu; nó không khả dụng
+sớm hơn hai route bắt buộc.
+
+Mọi response của ba data endpoint `/v1/customer/{id}/...` dùng envelope
+`{data, meta, error}`. Thành công có `error = null`; lỗi có `data = null` và
+`error.code`, `error.message`, `error.request_id`. Hai route tài liệu
+`/v1/openapi.json` và `/v1/docs` nằm ngoài envelope, không mang snapshot.
+
+## 5. Authentication
+
+Hiện authentication chưa bật. Team C không gửi API key hoặc Bearer token khi
+gọi mock và demo. Security scheme production là điểm mở do Lead/Platform Owner
+quyết định; khi chốt, thứ tự cập nhật là OpenAPI canonical, API Guide, rồi Guide
+này. Điểm mở không chặn Team C phát triển client mock.
+
+## 6. Timeout và retry
+
+- Client timeout là `5 giây`.
+- Retry tối đa 2 lần và chỉ áp dụng cho lỗi kết nối hoặc `502/503/504`.
+- Không retry `400`, `404`, `409`, `500`; các mã này cần hành động theo
+  `error.code`, không phải gọi lại mù.
+- Gửi `request_id` khi báo lỗi cho Team B; không gửi thêm dữ liệu định danh nhạy
+  cảm.
+
+## 7. Error handling
+
+Client phân nhánh theo `error.code`, không theo `message` vì message là văn bản
+tự do và có thể thay đổi.
+
+| HTTP | `code` | Team C làm gì |
+|---|---|---|
+| `400` | `INVALID_CUSTOMER_ID` | Sửa request theo pattern ID. Không retry. |
+| `404` | `CUSTOMER_NOT_FOUND` | Hiển thị trạng thái không có dữ liệu customer. Không retry. |
+| `409` | `DATA_NOT_READY` | Hiển thị trạng thái unavailable; không render recommendation hoặc fallback. Không retry. |
+| `500` | `INTERNAL_ERROR` | Hiển thị lỗi dịch vụ, lưu `request_id` và gửi Team B. Không retry. |
+
+`409` và `500` không được gộp: `409` nghĩa là dữ liệu chưa sẵn sàng; `500` nghĩa
+là service không thể tin cậy kết quả. Enum lỗi v1 đóng, chỉ có bốn giá trị trong
+bảng trên.
+
+## 8. Luồng hiển thị trong AI Concierge
+
+| Nguồn | Field | Hiển thị |
+|---|---|---|
+| `summary` | `data.display_name` | Tên hiển thị |
+| `summary` | `data.segment.value` | Nhãn segment |
+| `summary` | `data.primary_recommendation.title` | Gợi ý chính |
+| `summary` | `data.primary_recommendation.explanation` | Lý do gợi ý |
+| `recommendation` | `data.recommendations[].rank` | Thứ tự hiển thị, tăng dần |
+| `recommendation` | `data.recommendations[].title` | Tiêu đề gợi ý |
+| `recommendation` | `data.recommendations[].explanation` | Lý do gợi ý |
+| `recommendation` | `data.recommendations[].rule_id`, `.rule_version` | Dấu vết giải thích được, hiển thị hoặc log |
+| `recommendation` | `data.recommendations[].evidence.outcome` | Rẽ nhánh fallback |
+
+Các ràng buộc UI:
+
+- **Nhánh fallback:** `evidence.outcome = NO_ELIGIBLE_RULE_MATCHED`, cùng
+  `rule_id = SYSTEM_FALLBACK`, `code = GENERAL_OFFER`, `title = Ưu đãi phổ thông`,
+  là response thành công HTTP `200`. Hiển thị như recommendation bình thường,
+  không hiển thị như lỗi và không ẩn đi.
+- **Trường định danh:** v1 chỉ dùng `customer_id` và `display_name` làm thuộc
+  tính định danh. Segment, score, favorite hotel, recommendation và metadata là
+  dữ liệu nghiệp vụ. Không ghép email, phone hoặc ngày sinh từ nguồn khác vào
+  payload v1.
+- **Version:** đọc `meta.as_of_date`, `meta.data_version` và
+  `meta.rule_version`; không hard-code vào business logic.
+- **Hai không gian version:** `data.segment.rule_version` là version
+  segmentation, còn `meta.rule_version` là version recommendation ruleset; không
+  giả định hai giá trị này bằng nhau.
+
+## 9. Fixture nghiệm thu
+
+Các scenario canonical của Prism mock:
+
+| Scenario | Customer | Dùng để kiểm |
+|---|---:|---|
+| `matched` | `1001` | Summary/recommendation hợp lệ cho VIP |
+| `churn_risk` | `1004` | Recommendation giữ chân cho Churn Risk |
+| `fallback` | `1002` | Nhánh `SYSTEM_FALLBACK` và explanation fallback |
+| `customer_not_found` | `9999` | Xử lý `404` |
+| `data_not_ready` | `1001` | Xử lý `409` |
+
+Customer fixture trên hosted demo là `1`; các ID trong bảng là fixture của Prism
+mock. Header `Prefer: example=<scenario>` chỉ phục vụ mock, không phải contract
+production.
+
+## 10. Checklist Team C xác nhận
+
+Team C tick checklist này khi xác nhận “đủ thông tin để bắt đầu tích hợp”:
+
+- [ ] Đã chạy được Prism mock hoặc hosted smoke case.
+- [ ] Đã hiểu và gọi được hai route bắt buộc: `summary` và `recommendation`.
+- [ ] Đã code bốn nhánh `error.code` và không retry sai chính sách.
+- [ ] Đã code nhánh fallback như response thành công `200`.
+- [ ] Đã hiển thị explanation và recommendation theo `rank`.
+- [ ] Đã đọc version từ `meta`, không hard-code version fixture.
+
+Bằng chứng nộp cho `S3-INT-02`: request/response đã khử trường định danh,
+thời điểm gọi, customer fixture, `data_version`, `rule_version` và ảnh chụp
+hoặc kết quả AI Concierge hiển thị summary/recommendation cùng explanation.
+
+Guide đang ở `REVIEW`. Chỉ chuyển `DONE` sau khi Team C xác nhận Guide đủ thông
+tin để bắt đầu tích hợp và PR được review/merge. Team B không tự ký thay.
+
+## 11. Giới hạn đã biết
+
+- Dữ liệu Prism là synthetic, không phải khách hàng thật; không dùng score hoặc
+  recommendation mock để ra quyết định kinh doanh production.
+- Hosted demo không có SLA và Render Free có thể cold start, rate limit hoặc bị
+  suspend khi hết quota.
+- Probe hosted ngày `2026-08-19` quan sát `503` cho summary và recommendation,
+  cùng `429` cho not-found và docs; đây là giới hạn môi trường, không thay đổi
+  expected status/error code trong contract. Probe không quan sát được
+  `error.code` cho các response này. Dùng Prism mock để nghiệm thu contract khi
+  hosted demo không sẵn sàng.
+- Authentication production chưa chốt. Khi có quyết định security scheme, cập
+  nhật theo thứ tự OpenAPI canonical → API Guide → Guide này.
+
+## Tài liệu liên quan
+
+- [API Guide v1.0](../minh/customer_intelligence_api_usage_v1.md)
+- [OpenAPI canonical](../../../team-c-api-contract/openapi.yaml)
+- [Team C Context](../../../team-c-api-contract/CONTEXT.md)
+- [S3-INT-01: Biên bản thống nhất API với Team C](team_c_api_contract_alignment.md)
+- [Team C API contract README](../../../team-c-api-contract/README.md)

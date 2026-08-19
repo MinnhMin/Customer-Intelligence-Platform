@@ -3,6 +3,8 @@
 Mock contract-first cho Team C tích hợp AI Concierge với Customer Intelligence
 Platform v1.0.
 
+> **Bắt đầu tích hợp:** đọc [Team C Integration Guide v1.0](../docs/sprint3/vuong020304/team_c_integration_guide_v1.md) trước. File này chỉ hướng dẫn chạy mock.
+
 ## Phạm vi API
 
 API v1 công bố ba route:

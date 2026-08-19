@@ -72,7 +72,7 @@ Team A API/Data Dictionary
 | `S3-ANL-04` | Sprint 3 | Customer Intelligence API, Dashboard và API Documentation | Nguyễn Tuấn Minh | P0 | Dashboard Customer Intelligence v1.0 | `S3-DATA-02`, `S3-ANL-02` | BACKLOG |
 | `S3-INT-02` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Bằng chứng kiểm thử tích hợp Team C | `S3-ANL-02`, `S3-ANL-03`, `S3-INT-01`, `S3-DOC-01` | BACKLOG |
 | `S3-INT-03` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Release checklist và biên bản xác minh v1.0 | `S3-INT-02`, `S3-ANL-04`, `S3-DOC-01`, `S3-DOC-02`, `S3-DOC-03`, `S3-DOC-04`, `S3-DOC-05`, `S3-DOC-06`, `S3-DOC-07` | BACKLOG |
-| `S3-DOC-01` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Team C Integration Guide | `S3-INT-01`, `S3-ANL-03` | BACKLOG |
+| `S3-DOC-01` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | [Team C Integration Guide v1.0](../docs/sprint3/vuong020304/team_c_integration_guide_v1.md) | `S3-INT-01`, `S3-ANL-03` | REVIEW |
 | `S3-DOC-02` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Rule Document v1.0 | `S3-C360-03`, `S3-DATA-04` | BACKLOG |
 | `S3-DOC-03` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Business Definition v1.0 | `S3-C360-01`, `S3-ANL-01` | BACKLOG |
 | `S3-DOC-04` | Sprint 3 | Tích hợp Team C và phát hành | Nguyễn Tuấn Minh | P1 | README Customer Intelligence Platform v1.0 | `S3-ANL-03`, `S3-DOC-01`, `S3-DOC-02`, `S3-DOC-03` | BACKLOG |

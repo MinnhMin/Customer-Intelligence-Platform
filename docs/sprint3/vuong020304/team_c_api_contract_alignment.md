@@ -84,6 +84,7 @@ vụ đúng nội dung file canonical.
 
 ## Tài liệu liên quan
 
+- [Team C Integration Guide v1.0](team_c_integration_guide_v1.md)
 - [API Contract v1.0](customer_intelligence_api_contract_v1.md)
 - [OpenAPI mock](../../../team-c-api-contract/openapi.yaml)
 - [Team C README](../../../team-c-api-contract/README.md)
