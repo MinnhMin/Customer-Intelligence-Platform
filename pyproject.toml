@@ -21,7 +21,9 @@ api = ["fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1"]
 # charts, so it is declared explicitly rather than relied on transitively through Streamlit.
 # The dashboard's loading/aggregation logic is Streamlit-free, so tests do not require this
 # extra; only running the app does.
-dashboard = ["streamlit>=1.40,<2", "altair>=5,<6"]
+# 1.61 adds selectbox filter_mode="contains", needed for exact-order customer lookup
+# (for example, query 43 must not match customer id 34).
+dashboard = ["streamlit>=1.61,<2", "altair>=5,<6"]
 # S2-ANL-05 bonus: K-Means clustering experiment (numpy only; scikit-learn is not required
 # because the experiment implements standardisation, K-Means and silhouette on numpy).
 experiment = ["numpy>=1.26,<3"]

@@ -1,0 +1,4 @@
+[theme]
+# Streamlit's DataFrame renders column headers on a canvas using the theme's normal
+# font weight. A small increase keeps those headers readable without overriding colors.
+baseFontWeight = 500

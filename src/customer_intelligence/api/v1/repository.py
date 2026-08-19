@@ -56,6 +56,61 @@ class ArtifactCorrupt(Exception):
 
 
 @dataclass(frozen=True)
+class RecommendationReportSummary:
+    """Run-level counters the pipeline published alongside the dataset.
+
+    Carried on the validated snapshot so a consumer never has to open the raw report
+    dict to show them. Values are passed through exactly as published -- in particular
+    ``fallback_invariant`` stays ``APPLIED``/``NOT_APPLICABLE`` and is not translated
+    into a verdict, because the two mean different things and only the pipeline can say
+    which applies. Fields are optional: a report written by an older pipeline may omit
+    a counter, and a missing counter is not a corruption.
+    """
+
+    input_valid_count: int | None = None
+    output_count: int | None = None
+    quarantined_count: int | None = None
+    input_partition_balanced: bool | None = None
+    fallback_invariant: str | None = None
+    churn_or_inactive_missing_recency_count: int | None = None
+    # Ruleset provenance of the run being served. Carried here rather than read from
+    # rule.yaml by a consumer: the file on disk can have moved on since the run was
+    # published, so only the report can say which ruleset produced these rows.
+    status: str | None = None
+    ruleset_checksum: str | None = None
+
+    @classmethod
+    def from_report(cls, report: dict) -> "RecommendationReportSummary":
+        reconciliation = report.get("reconciliation")
+        if not isinstance(reconciliation, dict):
+            reconciliation = {}
+        return cls(
+            input_valid_count=_optional_int(report.get("input_valid_count")),
+            output_count=_optional_int(report.get("output_count")),
+            quarantined_count=_optional_int(report.get("quarantined_count")),
+            input_partition_balanced=(
+                reconciliation.get("input_partition_balanced")
+                if isinstance(reconciliation.get("input_partition_balanced"), bool)
+                else None
+            ),
+            fallback_invariant=(
+                reconciliation.get("fallback_invariant")
+                if _is_nonempty_str(reconciliation.get("fallback_invariant"))
+                else None
+            ),
+            churn_or_inactive_missing_recency_count=_optional_int(
+                report.get("churn_or_inactive_missing_recency_count")
+            ),
+            status=report.get("status") if _is_nonempty_str(report.get("status")) else None,
+            ruleset_checksum=(
+                report.get("ruleset_checksum")
+                if _is_nonempty_str(report.get("ruleset_checksum"))
+                else None
+            ),
+        )
+
+
+@dataclass(frozen=True)
 class RecommendationSnapshot:
     run_id: str
     source_run_id: str
@@ -64,6 +119,7 @@ class RecommendationSnapshot:
     data_version: str
     rule_version: str
     rows: dict[int, dict]
+    report: RecommendationReportSummary = RecommendationReportSummary()
 
 
 @dataclass(frozen=True)
@@ -75,6 +131,11 @@ class V1Snapshots:
 
 def _is_nonempty_str(value) -> bool:
     return isinstance(value, str) and value.strip() != ""
+
+
+def _optional_int(value) -> int | None:
+    """Report counters are display-only, so a non-int reads as absent, not as corrupt."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _is_positive_int(value) -> bool:
@@ -355,6 +416,7 @@ class V1SnapshotRepository:
             data_version=data_version,
             rule_version=rule_version,
             rows=indexed,
+            report=RecommendationReportSummary.from_report(report),
         )
 
     # --- the three-way consistency gate every v1 route goes through ---

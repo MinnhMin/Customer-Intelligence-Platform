@@ -1,7 +1,7 @@
 # Hướng dẫn sử dụng Customer Intelligence Dashboard (Sprint 2)
 
 Tài liệu hướng dẫn thực hành dành cho **Marketing / CRM / người vận hành Dashboard**.
-Mục tiêu là giúp bạn mở, đọc và làm mới Dashboard đúng cách, hiểu ba khu vực phân tích
+Mục tiêu là giúp mở, đọc và làm mới Dashboard đúng cách, hiểu bốn khu vực phân tích
 và xử lý tình huống dữ liệu chưa sẵn sàng — mà không cần đọc code.
 
 > **Trạng thái:** Sprint 2, RFM-only, rule ở mức approved draft. Segment Distribution
@@ -13,11 +13,24 @@ và xử lý tình huống dữ liệu chưa sẵn sàng — mà không cần đ
 
 ## 1. Mục đích, phạm vi và nguyên tắc
 
-**Mục đích.** Dashboard cho cái nhìn tổng quan về khách hàng theo segment và giá trị:
-phân bố segment, doanh thu theo segment, và danh sách khách VIP cần ưu tiên.
+**Mục đích.** Dashboard cho cái nhìn tổng quan về khách hàng theo nhóm và theo giá trị:
+phân bố nhóm, doanh thu theo nhóm, xếp hạng khách theo tổng doanh thu, và danh sách
+khách VIP.
 
-**Phạm vi.** Ba khu vực phân tích trên nền **một** Customer Score Dataset đã publish.
-Dashboard toàn tiếng Việt, ưu tiên tính đúng và khả năng làm mới.
+**Phạm vi.** Bốn khu vực phân tích trên nền **một** Customer Score Dataset đã publish,
+cộng doanh thu và tên hiển thị truy từ snapshot Sprint 1 tương ứng. Dashboard toàn tiếng
+Việt, ưu tiên tính đúng và khả năng làm mới.
+
+**Về danh tính.** Dashboard chỉ hiển thị `customer_id` và tên hiển thị. Không có email,
+số điện thoại, ngày sinh, giới tính, quốc tịch hay thời điểm tạo/cập nhật hồ sơ — các
+trường này không được đưa vào dữ liệu của Dashboard ngay từ tầng đọc, nên chúng không
+thể xuất hiện trên giao diện. Khách không có tên trong hồ sơ hiển thị "Không có".
+
+**Về màu sắc.** Sáu nhóm dùng bảng màu cố định, chia ba dải để đọc nhanh: VIP và High
+Value màu xanh dương (đậm rồi nhạt), Potential và New Customer màu xám trung tính,
+Inactive màu cam và Churn Risk màu đỏ. Màu chỉ hỗ trợ đọc nhanh — tên nhóm nằm trên trục
+và số liệu ghi ngay cạnh cột, nên biểu đồ vẫn đọc được đầy đủ nếu bỏ qua màu. **Đỏ ở đây
+chỉ có nghĩa Churn Risk**, không phải cảnh báo lỗi dữ liệu hay lỗi hệ thống.
 
 **Nguyên tắc cốt lõi — Dashboard chỉ đọc:**
 
@@ -59,15 +72,21 @@ Trình duyệt sẽ mở giao diện "Customer Intelligence Overview".
 
 ---
 
-## 3. Đọc sidebar: metadata snapshot
+## 3. Đọc sidebar: điều hướng và metadata snapshot
 
-Thông tin về nguồn dữ liệu nằm ở **sidebar** bên trái, mục "Thông tin snapshot dữ
-liệu". Luôn kiểm các giá trị này để biết mình đang xem snapshot nào:
+Sidebar bên trái có ba nút chọn màn hình ở trên cùng, nút của màn hình đang xem được tô
+đậm. Dưới đó là thông tin snapshot, chia hai lớp: ngày dữ liệu, trạng thái lớp
+Recommendation và danh sách sáu nhóm chính thức hiển thị ngoài sáng; phần metadata phục
+vụ đối soát nằm trong mục **Nguồn dữ liệu** mặc định đóng.
+
+Mở mục "Nguồn dữ liệu" để biết mình đang xem snapshot nào:
 
 | Trường | Ý nghĩa |
 |---|---|
 | `as_of_date` (Ngày dữ liệu) | Ngày chốt snapshot của toàn bộ số liệu đang xem |
 | `run_id` | Định danh Customer Score Dataset đang hiển thị |
+| `run_id` (Recommendation Dataset) | Định danh Recommendation Dataset đang phục vụ, hoặc `n/a` khi lớp này chưa sẵn sàng |
+| `rule_version` (recommendation) | Phiên bản bộ rule recommendation của run đó; rule phân nhóm có phiên bản riêng |
 | `source_run_id` | Snapshot nguồn Sprint 1 mà doanh thu được truy vết về |
 | `data_version` | Phiên bản dữ liệu |
 | Thời điểm làm mới | Lúc Dashboard đọc lại artifact gần nhất |
@@ -83,10 +102,14 @@ Sau khi **Team B phát hành score dataset release mới**:
 
 1. Cập nhật `SCORE_DATASET_RUN_ID` trong `.env` sang run mới (hoặc để Team B publish
    artifact mới cho cùng run ID).
-2. Bấm nút **"Làm mới dữ liệu"** ở góc trên bên phải Dashboard.
+2. Bấm nút **"Làm mới dữ liệu đã publish"** ở góc trên bên phải Dashboard.
 
-Mỗi lần làm mới, Dashboard đọc lại cấu hình và artifact từ đĩa; cả ba khu vực cùng
-được dựng từ **một snapshot nhất quán**. Không cần sửa source code.
+Mỗi lần làm mới, Dashboard đọc lại cấu hình và artifact từ đĩa; các khu vực cùng được
+dựng từ **một snapshot nhất quán**. Không cần sửa source code.
+
+Nút này đọc lại **artifact**, không đọc lại quy tắc. Dashboard không nạp file quy tắc
+nào, nên đổi quy tắc thì phải chạy lại pipeline và trỏ sang run mới — xem
+[Dashboard Guide Sprint 3](../../sprint3/minh/customer_intelligence_dashboard_v1_usage.md).
 
 Lưu ý: khi Team B republish cho cùng run ID, một lần phát hành hợp lệ phải cập nhật
 **đồng bộ** cả dataset lẫn report đi kèm. Nếu chỉ file dữ liệu bị đổi mà report không
@@ -95,10 +118,19 @@ Lưu ý: khi Team B republish cho cùng run ID, một lần phát hành hợp l�
 
 ---
 
-## 5. Ba khu vực phân tích
+## 5. Các khu vực phân tích
 
-Đầu trang có bốn thẻ KPI (Khách được chấm điểm, Tổng doanh thu, Khách VIP, Khách nguy
-cơ rời bỏ). Bên dưới là ba khu vực chính.
+Đầu trang có bốn thẻ KPI: Số khách hàng, Tổng doanh thu (USD), Khách VIP, Khách có nguy
+cơ rời bỏ. Bên dưới là bốn khu vực.
+
+**Về đơn vị tiền tệ.** Mọi con số tiền trên Dashboard là **USD**, vì Sprint 1 chỉ nhận
+giao dịch USD và cách ly các loại tiền khác. Đây là phạm vi hiện tại, **không** phải
+tuyên bố rằng USD là đơn vị tiền tệ của production — câu hỏi đó còn chờ Team A và Lead.
+
+**Cách đọc điểm.** Điểm khách hàng theo thang **0–100**. Ba cột Gần đây (R) / Tần suất
+(F) / Chi tiêu (M) là ba thành phần RFM theo thang **1–5**: lần đặt gần nhất, số lần đặt,
+và mức chi tiêu. Điểm cao ở một thành phần không kéo theo điểm cao ở hai thành phần kia.
+Ba nhãn này giống nhau ở mọi màn hình, kể cả màn hình Chi tiết khách hàng.
 
 ### 5.1. Segment Distribution (Phân bố khách hàng theo segment)
 
@@ -106,7 +138,8 @@ cơ rời bỏ). Bên dưới là ba khu vực chính.
   thức: VIP, High Value, Potential, New Customer, Inactive, Churn Risk.
 - Một segment có **count = 0 vẫn hợp lệ** và vẫn được hiển thị — nghĩa là snapshot này
   không có khách nào rơi vào segment đó, **không** phải lỗi.
-- Dòng insight nêu segment đông nhất. Bảng chi tiết nằm trong mục "Xem bảng chi tiết".
+- Dòng insight nêu nhóm đông nhất kèm tỷ lệ. Số liệu thô nằm trong mục "Xem số liệu
+  gốc".
 
 Đây là phân bố khách hàng, **khác** với danh mục `/segments` của API (danh mục chỉ mô
 tả sáu segment, không có số lượng).
@@ -124,18 +157,39 @@ tả sáu segment, không có số lượng).
 Nói cách khác: `0` nghĩa là "doanh thu bằng không đã xác nhận", còn thiếu nguồn thì
 được nêu tách bạch, không trộn thành `0`.
 
-### 5.3. VIP List (Khách VIP cần ưu tiên)
+### 5.3. Khách hàng theo tổng doanh thu
+
+Bảng xếp hạng khách theo **số tiền đã thu được**, phục vụ câu hỏi "ai chi nhiều nhất".
+
+- Nguồn: `total_revenue` của Sprint 1 — tổng các giao dịch thanh toán thành công, phạm
+  vi USD hiện tại. Dashboard **không** tính lại con số này.
+- Thứ tự: doanh thu giảm dần, sau đó `customer_id` tăng dần khi bằng nhau.
+- Doanh thu **bằng 0 là giá trị thật** và vẫn được xếp hạng.
+- Khách **không xác định được doanh thu** thì **không** xếp hạng, và Dashboard ghi rõ số
+  lượng bị loại. Họ **không** bị tính thành 0 — đó là hai chuyện khác nhau.
+- Trang đầu là Top 10; có hơn 10 khách đủ điều kiện thì hiện phân trang, cột "Hạng" giữ
+  đúng thứ hạng trong toàn bảng.
+
+**Bảng này khác Danh sách khách VIP ở mục 5.4.** Một khách điểm cao nhưng chi ít sẽ đứng
+thấp ở đây, và ngược lại. Không bảng nào thay thế bảng nào: câu hỏi "ai thuộc nhóm VIP
+hoặc được chấm điểm cao hơn" và
+"ai chi nhiều nhất" có hai câu trả lời khác nhau.
+
+### 5.4. Danh sách khách VIP
 
 - **Chỉ** gồm khách có `segment == "VIP"`.
 - Thứ tự: **`customer_score` giảm dần**, sau đó **`customer_id` tăng dần** (khi cùng
   điểm).
-- Có **phân trang tại giao diện**: chọn số dòng mỗi trang (10 / 20 / 50 / 100, mặc định
-  20), nút "Trang trước" / "Trang sau", và nhãn kiểu "Hiển thị 21–40 / 137 khách VIP".
-  Cột "Hạng" giữ đúng thứ hạng trong **toàn danh sách** (trang 2 với 20 dòng bắt đầu từ
-  hạng 21).
+- Có **phân trang tại giao diện** khi danh sách dài hơn một trang: chọn số dòng mỗi
+  trang (10 / 20 / 50 / 100, mặc định 20), nút "Trang trước" / "Trang sau", và nhãn kiểu
+  "Hiển thị 21–40 / 137 khách VIP". Cột "Hạng" giữ đúng thứ hạng trong **toàn danh
+  sách**. Danh sách ngắn hơn một trang thì các control này được ẩn vì chúng không đổi
+  được gì.
 - Phân trang **chỉ là hiển thị**: nó không đổi thứ tự nghiệp vụ hay điểm số.
-- Không hiển thị PII. Khi không có khách VIP nào, khu này hiện thông báo trống (không
-  có control phân trang).
+- Bảng **không** hiển thị mã quy tắc `SEG_VIP`. Đó là định danh của *rule phân khúc*,
+  không phải tên nhóm; để cạnh các cột tiếng Việt rất dễ bị đọc nhầm thành tên nhóm. Mã
+  này vẫn nằm trong dữ liệu tổng hợp cho việc đối soát.
+- Khi không có khách VIP nào, khu này hiện thông báo trống.
 
 ---
 
@@ -154,12 +208,17 @@ hoặc yêu cầu Team B phát hành lại — **không** chỉnh sửa dữ li�
 thị.
 
 Trường hợp riêng: nếu chỉ **nguồn doanh thu** (Feature Dataset Sprint 1) thiếu/hỏng,
-Segment Distribution và VIP List vẫn chạy; chỉ khu Revenue báo rõ không truy vết được
-(không hiển thị `0`).
+phân bố khách theo nhóm và Danh sách khách VIP vẫn chạy — cả hai chỉ cần Customer Score
+Dataset. Hai khu vực còn lại thì không:
+
+- **Doanh thu theo nhóm** báo rõ không truy vết được nguồn, và **không** hiển thị `0`.
+- **Khách hàng theo tổng doanh thu** không xếp hạng được ai, vì mọi khách đều rơi vào
+  trạng thái doanh thu không xác định. Bảng hiện thông báo trống kèm số khách bị loại.
+  Đây **không** phải "tất cả khách đều có doanh thu 0".
 
 ---
 
-## 7. Giới hạn PII
+## 7. Giới hạn dữ liệu định danh
 
 - Dashboard **không** hiển thị `email`, `phone`, `birthday` hay PII khác — kể cả trong
   VIP List.
@@ -174,3 +233,4 @@ Segment Distribution và VIP List vẫn chạy; chỉ khu Revenue báo rõ khôn
 - [Score Formula](score_formula.md) — công thức RFM-only và ý nghĩa `customer_score` (`S2-DOC-03`).
 - [Reconciliation / Validation Evidence](reconciliation_implementation.md) — đối soát dataset ↔ API ↔ Dashboard, đầu vào cho Sprint 2 Validation Report (`S2-ANL-04`; Validation Report `S2-DATA-04` là artifact runtime `sprint2_validation_report.json`).
 - [Dashboard Implementation Evidence](dashboard_implementation.md) — bằng chứng triển khai và chi tiết kỹ thuật Dashboard (`S2-ANL-03`).
+- [Customer Intelligence Dashboard v1.0 Usage Guide](../../sprint3/minh/customer_intelligence_dashboard_v1_usage.md) — hai màn hình Sprint 3 (Kết quả gợi ý, Chi tiết khách hàng), bằng chứng áp dụng quy tắc và runbook đổi bộ quy tắc (`S3-ANL-04`).

@@ -1,5 +1,12 @@
 # S2-ANL-03 Dashboard - Implementation Evidence
 
+> **Baseline tại thời điểm nghiệm thu S2-ANL-03; không phải mô tả UI hiện hành.**
+> Tài liệu này ghi lại bố cục, nhãn và quy trình vận hành **đúng như lúc nghiệm thu**, và
+> được giữ nguyên làm hồ sơ. Dashboard đã thay đổi sau đó: thêm khu vực xếp hạng khách
+> theo tổng doanh thu, đổi nhãn cho người đọc ngoài Team B, chuyển điều hướng và metadata
+> trong sidebar. Muốn biết giao diện và quy ước **hiện hành**, đọc
+> [Dashboard Guide](dashboard_guide.md).
+
 Tài liệu bàn giao và hướng dẫn chạy cho task **S2-ANL-03 (Dashboard đơn giản)**. Phụ thuộc: Customer Score Dataset đã publish (S2-DATA-03).
 
 Tài liệu này là bằng chứng triển khai và hướng dẫn chạy Dashboard. Tài liệu Dashboard Guide chính thức cho Marketing thuộc phạm vi `S2-DOC-01` và **chưa** được đánh dấu DONE ở đây.

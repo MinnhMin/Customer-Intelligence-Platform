@@ -23,6 +23,7 @@ from customer_intelligence.dashboard.presentation import (
     DEFAULT_VIP_PAGE_SIZE,
     SEGMENT_COLORS,
     VIP_PAGE_SIZE_OPTIONS,
+    VIP_TABLE_COLUMNS,
     axis_domain_max,
     format_int,
     format_money,
@@ -624,12 +625,121 @@ def test_row_missing_run_id_raises_corrupt(tmp_path):
         _repo(output_dir, report_dir).load()
 
 
+# --- S3-ANL-04: the narrow Feature Dataset projection ---------------------------------
+#
+# The projection is taken at the repository boundary, so these tests read published JSON
+# rather than constructing the dataclass: what matters is that nothing wider than the five
+# fields survives the read, and that a published null stays a null.
+
+
+def _feature_full(customer_id, **overrides):
+    """A Feature Dataset row carrying every field Sprint 1 publishes, not just the five."""
+    row = {
+        "customer_id": customer_id,
+        "booking_count": 3,
+        "total_revenue": "120.00",
+        "avg_spending": "40.00",
+        "first_booking_date": "2026-01-05",
+        "last_booking_date": "2026-07-20",
+        "days_since_last_booking": 3,
+        "favorite_hotel_id": 42,
+        "favorite_location": "Đà Nẵng",
+        "as_of_date": AS_OF_DATE,
+        "data_version": DATA_VERSION,
+    }
+    row.update(overrides)
+    return row
+
+
+def test_snapshot_projects_only_the_five_published_feature_fields(tmp_path):
+    output_dir, report_dir = _build(tmp_path, feature_rows=[_feature_full(1)])
+
+    features = _repo(output_dir, report_dir).load().features[1]
+
+    assert features.total_revenue == Decimal("120.00")
+    assert features.booking_count == 3
+    assert features.last_booking_date == "2026-07-20"
+    assert features.favorite_hotel_id == 42
+    assert features.favorite_location == "Đà Nẵng"
+    # avg_spending, days_since_last_booking and first_booking_date are published but are
+    # not part of this view, so they must not be reachable from the snapshot at all.
+    assert not hasattr(features, "avg_spending")
+    assert not hasattr(features, "days_since_last_booking")
+    assert not hasattr(features, "first_booking_date")
+
+
+def test_published_nulls_stay_null_in_the_projection(tmp_path):
+    row = _feature_full(
+        1, total_revenue=None, booking_count=None, last_booking_date=None,
+        favorite_hotel_id=None, favorite_location=None,
+    )
+    output_dir, report_dir = _build(tmp_path, feature_rows=[row])
+
+    features = _repo(output_dir, report_dir).load().features[1]
+
+    assert features.total_revenue is None
+    assert features.booking_count is None
+    assert features.last_booking_date is None
+    assert features.favorite_hotel_id is None
+    assert features.favorite_location is None
+
+
+def test_zero_revenue_and_zero_booking_count_survive_as_published_zeros(tmp_path):
+    """The projection must not confuse a published 0 with a missing value."""
+    output_dir, report_dir = _build(
+        tmp_path, feature_rows=[_feature_full(1, total_revenue="0.00", booking_count=0)]
+    )
+
+    features = _repo(output_dir, report_dir).load().features[1]
+
+    assert features.total_revenue == Decimal("0.00")
+    assert features.booking_count == 0
+
+
+def test_unmapped_favorite_hotel_keeps_its_id_and_loses_only_the_location(tmp_path):
+    """Sprint 1's documented behaviour for a hotel it cannot map: id kept, location nulled."""
+    output_dir, report_dir = _build(
+        tmp_path, feature_rows=[_feature_full(1, favorite_location=None)]
+    )
+
+    features = _repo(output_dir, report_dir).load().features[1]
+
+    assert features.favorite_hotel_id == 42
+    assert features.favorite_location is None
+
+
+def test_revenue_totals_are_derived_from_the_same_projection(tmp_path):
+    """One read, one parse: the Overview totals and a customer's detail cannot disagree."""
+    output_dir, report_dir = _build(
+        tmp_path, feature_rows=[_feature_full(1, total_revenue="120.00"), _feature_full(2)]
+    )
+
+    snapshot = _repo(output_dir, report_dir).load()
+
+    assert snapshot.revenue_by_customer == {
+        customer_id: features.total_revenue
+        for customer_id, features in snapshot.features.items()
+    }
+
+
+def test_missing_feature_dataset_leaves_no_feature_rows_at_all(tmp_path):
+    """Losing the Sprint 1 source costs the five fields, not the whole dashboard."""
+    output_dir, report_dir = _build(tmp_path, feature_rows=None)
+
+    snapshot = _repo(output_dir, report_dir).load()
+
+    assert snapshot.features == {}
+    assert snapshot.revenue_source.available is False
+    assert segment_distribution(snapshot.score_rows).total == len(SCORE_ROWS)
+
+
 # --- presentation helpers (pure, Streamlit-free) --------------------------------------
 
 
 def test_format_helpers():
-    assert format_money(Decimal("1234.5")) == "1,234.50"
-    assert format_money(Decimal("0")) == "0.00"
+    assert format_money(Decimal("1234.5")) == "1.234,50"
+    assert format_money(Decimal("6000.00")) == "6.000"
+    assert format_money(Decimal("0")) == "0"
     assert format_int(1234) == "1,234"
     assert format_int(0) == "0"
 
@@ -658,7 +768,7 @@ def test_kpi_values_with_revenue():
     assert kpi.total_customers == "6"
     assert kpi.vip_customers == "2"
     assert kpi.churn_customers == "1"
-    assert kpi.total_revenue == "770.50"
+    assert kpi.total_revenue == "770,50 USD"
     assert kpi.revenue_available is True
 
 
@@ -692,7 +802,7 @@ def test_revenue_insight_top_segment_and_unavailable():
                                                5: Decimal("300.00"), 6: None})
     top_text = revenue_insight(revenue, revenue_available=True)
     assert "VIP" in top_text  # VIP total 400.00 is the largest
-    assert "400.00" in top_text
+    assert "400 USD" in top_text
     unavailable = revenue_insight(revenue, revenue_available=False)
     assert "Chưa truy vết" in unavailable
 
@@ -701,12 +811,15 @@ def test_segment_and_revenue_table_rows_shape():
     distribution = segment_distribution(SCORE_ROWS)
     seg_rows = segment_table_rows(distribution)
     assert len(seg_rows) == 6
-    assert set(seg_rows[0].keys()) == {"Segment", "Số khách", "Tỷ lệ %"}
+    assert set(seg_rows[0].keys()) == {"Nhóm khách hàng", "Số khách", "Tỷ lệ"}
+    # Percentages carry their symbol rather than rendering as a bare number.
+    assert seg_rows[0]["Tỷ lệ"].endswith("%")
     revenue = revenue_distribution(SCORE_ROWS, {1: Decimal("100.00")})
     rev_rows = revenue_table_rows(revenue)
     assert len(rev_rows) == 6
     assert set(rev_rows[0].keys()) == {
-        "Segment", "Doanh thu", "Số khách tính doanh thu", "Khách thiếu doanh thu",
+        "Nhóm khách hàng", "Doanh thu (USD)", "Khách có doanh thu hợp lệ",
+        "Khách thiếu doanh thu",
     }
 
 
@@ -715,7 +828,10 @@ def test_vip_table_rows_adds_rank_preserves_order_and_hides_pii():
     rows = vip_table_rows(vips)
     assert [row["Hạng"] for row in rows] == [1, 2]
     assert [row["Customer ID"] for row in rows] == [5, 1]  # order preserved
-    assert set(rows[0].keys()) == {"Hạng", "Customer ID", "Customer Score", "R", "F", "M", "Rule"}
+    assert set(rows[0].keys()) == VIP_TABLE_COLUMNS
+    # SEG_VIP is the segmentation rule id, not the segment name; it stays out of the
+    # Marketing table but remains on the aggregation row for reconciliation.
+    assert "SEG_VIP" not in repr(rows)
     # No PII columns leaked into the display shape.
     for row in rows:
         assert "email" not in row and "phone" not in row and "birthday" not in row
@@ -833,6 +949,12 @@ def test_vip_table_rows_start_rank_keeps_full_list_rank_on_a_page():
 
 
 def test_segment_colors_cover_all_official_segments():
+    """What the renderer needs: every segment has a colour and the binding is stable.
+
+    Which hue carries which meaning is a visual judgement, documented in the Dashboard
+    Guide and checked by manual smoke -- asserting it through RGB channels here would
+    dress a design choice up as a business invariant.
+    """
     assert set(SEGMENT_COLORS) == set(OFFICIAL_SEGMENTS)
     # Keys are in the official segment order so the color->segment binding is stable.
     assert list(SEGMENT_COLORS) == list(OFFICIAL_SEGMENTS)
