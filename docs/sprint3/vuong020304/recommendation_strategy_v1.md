@@ -5,10 +5,10 @@
 | **Task** | `S3-C360-01` - Định nghĩa chiến lược recommendation rule-based có khả năng giải thích |
 | **Owner** | Cao Đặng Quốc Vương |
 | **Priority** | P0 |
-| **Trạng thái** | `REVIEW` |
+| **Trạng thái** | `DONE` |
 | **Phiên bản chiến lược** | `recommendation-strategy-v1.0` |
-| **Mức độ hoàn thiện** | Bản nháp chờ review, làm đầu vào cho `S3-C360-02` |
-| **Bằng chứng review** | Chưa có PR được review và merge vào `develop` |
+| **Mức độ hoàn thiện** | Bản v1.0 đã review và merge, là đầu vào cho `S3-C360-02` |
+| **Bằng chứng review** | Đã review và merge vào `dev` (commit `9a38cfe`) |
 | **Phụ thuộc** | Customer Profile, Customer Feature Dataset, Customer Segmentation và Customer Score Dataset của Sprint 2 |
 | **Task tiếp theo** | `S3-C360-02`, `S3-INT-01` |
 
