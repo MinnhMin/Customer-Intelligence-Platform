@@ -4,7 +4,7 @@
 |---|---|
 | **Task** | `S3-INT-01` |
 | **Contract** | `customer-intelligence-api-v1.0` |
-| **Trạng thái** | `REVIEW` |
+| **Trạng thái** | `DONE` |
 | **Team B phụ trách** | Cao Đặng Quốc Vương |
 | **Phạm vi Team C xác nhận** | Chỉ tích hợp `summary` và `recommendation` trong AI Concierge đợt đầu |
 | **Ngày xác nhận** | 2026-08-13 |

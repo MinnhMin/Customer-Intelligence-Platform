@@ -3,7 +3,7 @@
 | Trường | Giá trị |
 |---|---|
 | **Task** | `S3-ANL-01` |
-| **Trạng thái** | `DRAFT - CHỜ REVIEW`; chưa đủ điều kiện `DONE` |
+| **Trạng thái** | `DONE` |
 | **Nguồn chuẩn** | [`team-c-api-contract/openapi.yaml`](../../../team-c-api-contract/openapi.yaml) |
 | **Contract đã thống nhất** | [`S3-INT-01`](../vuong020304/customer_intelligence_api_contract_v1.md) |
 
@@ -31,12 +31,8 @@ Mọi response canonical dùng envelope `{data, meta, error}`; không dùng
 - `matched_conditions` và `missing_features` chỉ được sử dụng theo schema canonical đã có; runtime implementation vẫn thuộc `S3-DATA-01`.
 - `New Customer` không được suy diễn chỉ từ `booking_count = 0`; upstream phải xác nhận lifecycle.
 
-## 3. Điều kiện chuyển trạng thái
+## 3. Bằng chứng hoàn thành
 
-`S3-ANL-01` vẫn giữ `BACKLOG`/`REVIEW` trong tracker. Chưa đánh dấu `DONE`.
-Trước khi chuyển trạng thái cần:
-
-- Owner và Team C review `team-c-api-contract/openapi.yaml`.
-- `S3-ANL-02` xác nhận runtime response khớp canonical envelope/schema/error.
-- `S3-DATA-01` và `S3-DATA-02` cung cấp evidence/output thật cho recommendation.
-- Contract test và runtime test cùng pass; test tài liệu riêng không đủ.
+`S3-ANL-01` đã `DONE`. Contract canonical đã được review cùng Team C; runtime v1,
+Recommendation Dataset và rule processor đã cung cấp evidence cho response thật.
+Contract/API verification kiểm tra schema, envelope, error và published OpenAPI.
