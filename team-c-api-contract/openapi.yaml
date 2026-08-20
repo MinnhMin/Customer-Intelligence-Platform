@@ -154,6 +154,7 @@ components:
   schemas:
     SummaryResponse:
       type: object
+      additionalProperties: false
       required: [data, meta, error]
       properties:
         data:
@@ -161,10 +162,10 @@ components:
         meta:
           $ref: '#/components/schemas/Meta'
         error:
-          $ref: '#/components/schemas/ApiError'
-          nullable: true
+          $ref: '#/components/schemas/NullableApiError'
     InsightResponse:
       type: object
+      additionalProperties: false
       required: [data, meta, error]
       properties:
         data:
@@ -172,10 +173,10 @@ components:
         meta:
           $ref: '#/components/schemas/Meta'
         error:
-          $ref: '#/components/schemas/ApiError'
-          nullable: true
+          $ref: '#/components/schemas/NullableApiError'
     RecommendationResponse:
       type: object
+      additionalProperties: false
       required: [data, meta, error]
       properties:
         data:
@@ -183,21 +184,21 @@ components:
         meta:
           $ref: '#/components/schemas/Meta'
         error:
-          $ref: '#/components/schemas/ApiError'
-          nullable: true
+          $ref: '#/components/schemas/NullableApiError'
     ErrorResponse:
       type: object
+      additionalProperties: false
       required: [data, meta, error]
       properties:
         data:
-          type: object
-          nullable: true
+          $ref: '#/components/schemas/NullOnly'
         meta:
           $ref: '#/components/schemas/Meta'
         error:
           $ref: '#/components/schemas/ApiError'
     Meta:
       type: object
+      additionalProperties: false
       required: [as_of_date, data_version, rule_version, request_id]
       properties:
         as_of_date:
@@ -214,6 +215,7 @@ components:
           type: string
     ApiError:
       type: object
+      additionalProperties: false
       required: [code, message, request_id]
       properties:
         code:
@@ -227,8 +229,18 @@ components:
           type: integer
           minimum: 1
           nullable: true
+    NullOnly:
+      type: object
+      nullable: true
+      not:
+        type: object
+    NullableApiError:
+      oneOf:
+        - $ref: '#/components/schemas/ApiError'
+        - $ref: '#/components/schemas/NullOnly'
     SummaryData:
       type: object
+      additionalProperties: false
       required: [customer_id, display_name, segment, score, favorite_hotel, last_booking_date, primary_recommendation]
       properties:
         customer_id:
@@ -251,6 +263,7 @@ components:
           $ref: '#/components/schemas/PrimaryRecommendation'
     InsightData:
       type: object
+      additionalProperties: false
       required: [customer_id, profile, features, segment, score, as_of_date, data_version, rule_version]
       properties:
         customer_id:
@@ -273,6 +286,7 @@ components:
           type: string
     RecommendationData:
       type: object
+      additionalProperties: false
       required: [customer_id, recommendations, as_of_date, data_version, rule_version]
       properties:
         customer_id:

@@ -76,3 +76,7 @@ fallback, không phải active recommendation persona. `New Customer` vẫn nằ
 - Xử lý HTTP `400`, `404`, `409` và `500`.
 - Không dùng score hoặc recommendation mock để ra quyết định kinh doanh ngoài
   contract đã thống nhất.
+- `display_name` chỉ được render qua UI structured field. Team C không đưa field
+  này vào prompt, `ToolResult`, model trace, log hoặc ticket. Việc redaction và
+  retention cho bất kỳ model path nào được phê duyệt trong tương lai cần
+  Data/Platform Owner approval.

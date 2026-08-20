@@ -73,6 +73,18 @@ def test_s3_anl_01_documents_route_mapping_compatibility_and_v2_rules():
         assert breaking_change in text
 
 
+def test_closed_v1_objects_require_coordinated_version_migration_for_new_fields():
+    text = " ".join(SPEC.read_text(encoding="utf-8").split())
+
+    for value in (
+        "object đã đóng",
+        "`additionalProperties: false`",
+        "phối hợp version/migration",
+        "không mặc định tương thích ngược",
+    ):
+        assert value in text
+
+
 def test_canonical_v1_routes_and_error_contract_are_complete():
     contract = load_contract()
     assert set(contract["paths"]) == PATHS
@@ -112,6 +124,49 @@ def test_canonical_v1_uses_data_meta_error_and_insight_rule_version():
     }
     assert "rule_version" in schemas["InsightData"]["required"]
     assert schemas["SegmentSummary"]["properties"]["value"]["enum"] == SEGMENTS
+
+
+def test_canonical_v1_closes_main_response_objects():
+    schemas = load_contract()["components"]["schemas"]
+
+    for name in (
+        "SummaryResponse",
+        "InsightResponse",
+        "RecommendationResponse",
+        "ErrorResponse",
+        "Meta",
+        "ApiError",
+        "SummaryData",
+        "InsightData",
+        "RecommendationData",
+    ):
+        assert schemas[name]["additionalProperties"] is False
+
+
+def test_success_errors_allow_only_api_error_or_null():
+    schemas = load_contract()["components"]["schemas"]
+
+    assert schemas["NullOnly"] == {
+        "type": "object",
+        "nullable": True,
+        "not": {"type": "object"},
+    }
+    assert schemas["NullableApiError"]["oneOf"] == [
+        {"$ref": "#/components/schemas/ApiError"},
+        {"$ref": "#/components/schemas/NullOnly"},
+    ]
+    for name in ("SummaryResponse", "InsightResponse", "RecommendationResponse"):
+        assert schemas[name]["properties"]["error"] == {
+            "$ref": "#/components/schemas/NullableApiError"
+        }
+
+
+def test_error_envelope_data_rejects_object_payload():
+    schemas = load_contract()["components"]["schemas"]
+
+    assert schemas["ErrorResponse"]["properties"]["data"] == {
+        "$ref": "#/components/schemas/NullOnly"
+    }
 
 
 def test_canonical_v1_enforces_lexical_customer_id_and_single_rank_one_recommendation():

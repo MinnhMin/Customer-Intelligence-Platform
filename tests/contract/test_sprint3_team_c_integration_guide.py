@@ -9,6 +9,7 @@ GUIDE = ROOT / "docs" / "sprint3" / "vuong020304" / "team_c_integration_guide_v1
 API_GUIDE = ROOT / "docs" / "sprint3" / "minh" / "customer_intelligence_api_usage_v1.md"
 CONTRACT_README = ROOT / "team-c-api-contract" / "README.md"
 ALIGNMENT = ROOT / "docs" / "sprint3" / "vuong020304" / "team_c_api_contract_alignment.md"
+CONTEXT = ROOT / "team-c-api-contract" / "CONTEXT.md"
 CONTRACT = ROOT / "team-c-api-contract" / "openapi.yaml"
 HOSTED_BASE_URL = "https://customer-intelligence-api-demo-lufj.onrender.com"
 LEGACY_HOSTED_BASE_URL = "https://customer-intelligence-api-demo.onrender.com"
@@ -214,6 +215,22 @@ def test_v1_guides_document_approved_operational_boundaries():
         "snapshot nhất quán",
     ):
         assert value in alignment_normalized
+
+
+def test_team_c_documents_define_the_display_name_llm_boundary():
+    required = (
+        "UI structured",
+        "prompt",
+        "`ToolResult`",
+        "model trace",
+        "redaction",
+        "retention",
+    )
+
+    for path in (GUIDE, API_GUIDE, ALIGNMENT, CONTEXT):
+        text = path.read_text(encoding="utf-8")
+        for value in required:
+            assert value in text, f"{path} thiếu quy định display_name: {value}"
 
 
 def test_every_relative_link_in_guide_resolves():

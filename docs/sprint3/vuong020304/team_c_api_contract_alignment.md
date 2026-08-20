@@ -52,6 +52,10 @@ Route insight không phải phạm vi tích hợp bắt buộc của Team C tron
   OpenAPI v1 khai báo. Không retry `400`, `404`, `409`, `500`.
 - Không log `display_name` trong log, trace hoặc ticket; khi đối soát dùng
   `customer_id`, `request_id`, HTTP status/error code, thời điểm và version.
+- `display_name` chỉ được render qua UI structured field. Team C không đưa field
+  này vào prompt, `ToolResult`, model trace, log hoặc ticket. Việc redaction và
+  retention cho bất kỳ model path nào được phê duyệt trong tương lai cần
+  Data/Platform Owner approval.
 - `insight` chủ đích phụ thuộc Recommendation Dataset để ba route dùng snapshot
   nhất quán; route này optional và không khả dụng sớm hơn `summary`/`recommendation`.
 

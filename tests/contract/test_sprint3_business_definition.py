@@ -6,6 +6,7 @@ import yaml
 
 ROOT = Path(__file__).parents[2]
 DOCUMENT = ROOT / "docs" / "sprint3" / "vuong020304" / "business_definition_v1.md"
+API_SPEC = ROOT / "docs" / "sprint3" / "minh" / "customer_intelligence_api_v1_draft.md"
 CONTRACT = ROOT / "team-c-api-contract" / "openapi.yaml"
 TRACKERS = (
     ROOT / "BACKLOG" / "PRODUCT_BACKLOG.md",
@@ -154,6 +155,13 @@ def test_document_states_required_business_semantics():
     assert "fallback là response thành công http `200`" in normalized
     assert "không phải rule match" in normalized
     assert "response lỗi" in normalized and "có thể là `null`" in normalized
+
+
+def test_v1_metadata_removal_is_reserved_for_v2():
+    for path in (DOCUMENT, API_SPEC):
+        normalized = " ".join(path.read_text(encoding="utf-8").lower().split())
+        assert "metadata response-level" in normalized
+        assert "chỉ thực hiện trong `/v2`" in normalized
 
 
 def test_document_links_resolve_and_trackers_reference_the_reviewable_artifact():

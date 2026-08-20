@@ -46,7 +46,9 @@ dùng route v1 tương ứng:
 Giữ nguyên `/v1` khi thay đổi không làm client hiện tại mất khả năng đọc response:
 
 - Thêm endpoint mới dưới `/v1`.
-- Thêm response field **optional**, example, mô tả hoặc tag.
+- Thêm response field **optional** vào object chưa đóng, example, mô tả hoặc tag.
+  Với object đã đóng bằng `additionalProperties: false`, việc thêm field phải phối
+  hợp version/migration và không mặc định tương thích ngược.
 - Thêm query parameter optional có default giữ nguyên hành vi.
 - Nới lỏng validation request mà không đổi ý nghĩa field hiện tại.
 - Bổ sung giá trị metadata mà client đã được yêu cầu đọc động.
@@ -78,6 +80,10 @@ Tạo `/v2` khi có ít nhất một thay đổi phá vỡ tương thích nêu t
 Chỉ bump `data_version`, `rule_version` hoặc `formula_version` không tự tạo `/v2`
 nếu response shape và ngữ nghĩa contract vẫn giữ nguyên. `/v1` và `/v2` phải có
 thời gian chạy song song theo thỏa thuận với Team C.
+
+Trong v1, `meta` là nguồn canonical và các giá trị metadata response-level lặp
+trong `data` phải bằng `meta`. Xóa metadata response-level khỏi `data` là thay
+đổi breaking và chỉ thực hiện trong `/v2` cùng migration note cho Team C.
 
 ## 4. Contract đã chốt
 

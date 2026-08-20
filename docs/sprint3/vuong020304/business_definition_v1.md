@@ -171,6 +171,10 @@ bằng `meta.as_of_date`, `data.data_version` bằng `meta.data_version`, và
 `data.primary_recommendation.rule_version` và
 `data.recommendations[].rule_version` bằng `meta.rule_version`.
 
+Trong v1, `meta` là nguồn canonical và các giá trị metadata response-level lặp
+trong `data` phải bằng `meta`. Xóa metadata response-level khỏi `data` là thay
+đổi breaking và chỉ thực hiện trong `/v2` cùng migration note cho Team C.
+
 `formula_version` chỉ version công thức score; `data_version` chỉ version snapshot
 dữ liệu; API version là version contract `/v1`. Không so sánh hoặc thay thế các
 namespace version này bằng nhau.

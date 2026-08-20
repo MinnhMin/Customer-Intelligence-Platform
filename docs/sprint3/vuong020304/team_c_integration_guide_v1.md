@@ -142,6 +142,10 @@ Các ràng buộc UI:
   giả định hai giá trị này bằng nhau.
 - **Logging:** không log `display_name` trong log, trace hoặc ticket. Khi đối soát
   chỉ gửi `customer_id`, `request_id`, HTTP status/error code, thời điểm và version.
+- **LLM boundary:** `display_name` chỉ được render qua UI structured field. Team C
+  không đưa field này vào prompt, `ToolResult`, model trace, log hoặc ticket.
+  Việc redaction và retention cho bất kỳ model path nào được phê duyệt trong tương lai
+  cần Data/Platform Owner approval.
 
 ## 9. Fixture nghiệm thu
 

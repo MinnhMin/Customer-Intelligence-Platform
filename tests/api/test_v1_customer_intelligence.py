@@ -342,6 +342,26 @@ def test_recommendation_returns_exactly_one_ranked_item(client):
     }
 
 
+@pytest.mark.parametrize("route", ("insight", "recommendation"))
+def test_repeated_snapshot_metadata_matches_meta(client, route):
+    body = client.get(f"/v1/customer/{VIP_CUSTOMER}/{route}").json()
+
+    for field in ("as_of_date", "data_version", "rule_version"):
+        assert body["data"][field] == body["meta"][field]
+
+
+def test_summary_recommendation_rule_version_matches_meta(client):
+    body = client.get(f"/v1/customer/{VIP_CUSTOMER}/summary").json()
+
+    assert body["data"]["primary_recommendation"]["rule_version"] == body["meta"]["rule_version"]
+
+
+def test_recommendation_item_rule_version_matches_meta(client):
+    body = client.get(f"/v1/customer/{VIP_CUSTOMER}/recommendation").json()
+
+    assert body["data"]["recommendations"][0]["rule_version"] == body["meta"]["rule_version"]
+
+
 def test_fallback_customer_is_served_as_a_normal_recommendation(client):
     body = client.get(f"/v1/customer/{FALLBACK_CUSTOMER}/recommendation").json()
     item = body["data"]["recommendations"][0]

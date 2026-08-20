@@ -48,7 +48,7 @@ def test_team_c_mock_uses_sprint3_envelope_and_versioned_metadata():
         assert response["$ref"] == f"#/components/schemas/{schema_name}"
         assert set(schemas := contract["components"]["schemas"][schema_name]["properties"]) >= {"data", "meta", "error"}
         assert schemas["meta"]["$ref"] == "#/components/schemas/Meta"
-        assert schemas["error"]["$ref"] == "#/components/schemas/ApiError"
+        assert schemas["error"]["$ref"] == "#/components/schemas/NullableApiError"
 
     meta = contract["components"]["schemas"]["Meta"]["required"]
     assert set(meta) >= {"as_of_date", "data_version", "rule_version"}

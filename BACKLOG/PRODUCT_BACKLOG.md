@@ -11,7 +11,7 @@ Team A API/Data Dictionary
     -> Recommendation, Customer Intelligence API và tích hợp Team C của Sprint 3
 ```
 
-- Task có phụ thuộc chưa hoàn thành giữ trạng thái `BACKLOG`.
+- Task có phụ thuộc chưa hoàn thành giữ trạng thái `BACKLOG`; task chờ quyết định từ owner ngoài Team B giữ trạng thái `BLOCKED`.
 - Bonus Challenge chưa triển khai giữ trạng thái `DEFERRED` và không được làm chậm task bắt buộc; hạng mục hoàn thành được đánh dấu `DONE`.
 - Các tiêu chí nghiệm thu chi tiết nằm trong tài liệu Sprint tương ứng.
 
@@ -79,6 +79,11 @@ Team A API/Data Dictionary
 | `S3-DOC-05` | Sprint 3 | Tích hợp Team C và phát hành | Nguyễn Khánh Toàn | P0 | Docker packaging và hướng dẫn chạy | `S3-DATA-02`, `S3-ANL-02` | BACKLOG |
 | `S3-DOC-06` | Sprint 3 | Tích hợp Team C và phát hành | Nguyễn Tuấn Minh | P1 | Demo Video dài không quá 5 phút | `S3-INT-02`, `S3-ANL-04`, `S3-DOC-05` | BACKLOG |
 | `S3-DOC-07` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P1 | Product slides | `S3-C360-03`, `S3-INT-02`, `S3-DOC-03` | BACKLOG |
+| `S3-INT-04` | Sprint 3 | Tích hợp Team C và phát hành | Lead/Platform Owner; Cao Đặng Quốc Vương | P0 | Authentication service-to-service cho Customer Intelligence API production; OpenAPI, runtime và release gate thống nhất | Quyết định security scheme từ Lead/Platform Owner | BLOCKED |
+| `S3-INT-05` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương; Team C Integration Owner | P0 | Chính sách `display_name`: chỉ render qua UI structured, không đưa vào prompt, `ToolResult`, model trace hoặc ticket; quy định redaction/retention | Xác nhận data-flow từ Team C; phê duyệt chính sách dữ liệu | BACKLOG |
+| `S3-ANL-07` | Sprint 3 | Customer Intelligence API, Dashboard và API Documentation | Nguyễn Tuấn Minh | P1 | OpenAPI v1 đóng schema bằng `additionalProperties: false` cho envelope, `Meta`, `ApiError` và data object chính, kèm contract tests | `S3-ANL-03` | DONE |
+| `S3-INT-06` | Sprint 3 | Tích hợp Team C và phát hành | Lead/Platform Owner; Cao Đặng Quốc Vương | P1 | Operational contract production: SLA/SLO, quota, rate limit, timeout, retry/backoff budget và hành vi `429`/`Retry-After` nếu áp dụng | Quyết định vận hành từ Lead/Platform Owner; `S3-INT-04` | BLOCKED |
+| `V2-ANL-01` | API v2 | Customer Intelligence API | Nguyễn Tuấn Minh | P2 | Loại metadata response-level trùng khỏi `data`; giữ `meta` là nguồn canonical và phát hành migration note breaking change | Quyết định API v2; invariant tests của API v1 | BACKLOG |
 | `S3-C360-04` | Sprint 3 | Bonus Recommendation Strategy | Cao Đặng Quốc Vương | P2 | Thiết kế thử nghiệm A/B và fixture mô phỏng | Sprint 3 DoD | DEFERRED |
 | `S3-DATA-05` | Sprint 3 | Bonus Recommendation Pipeline | Nguyễn Khánh Toàn | P2 | Schema và pipeline mẫu cho Recommendation History | Sprint 3 DoD | DEFERRED |
 | `S3-ANL-05` | Sprint 3 | Bonus Analytics | Nguyễn Tuấn Minh | P2 | Báo cáo đánh giá Recommendation mô phỏng | Sprint 3 DoD, `S3-DATA-05` | DEFERRED |

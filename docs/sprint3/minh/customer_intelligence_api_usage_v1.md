@@ -188,6 +188,10 @@ hình khi báo lỗi - gửi `request_id` thay cho payload. Không log `display_
 trong log, trace hoặc ticket; khi đối soát chỉ gửi `customer_id`, `request_id`,
 HTTP status/error code, thời điểm và version.
 
+`display_name` chỉ được render qua UI structured field. Team C không đưa field này
+vào prompt, `ToolResult`, model trace, log hoặc ticket. Việc redaction và retention
+cho bất kỳ model path nào được phê duyệt trong tương lai cần Data/Platform Owner approval.
+
 ## 9. Authentication
 
 Runtime v1 hiện **không yêu cầu authentication**: không API key, không Bearer
