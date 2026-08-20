@@ -45,15 +45,16 @@ cùng một tài liệu.
 | Endpoint | Nội dung | Team C |
 |---|---|---|
 | `GET /v1/customer/{id}/summary` | Profile rút gọn, segment, score, favorite hotel, `last_booking_date`, `primary_recommendation` | **Bắt buộc** |
-| `GET /v1/customer/{id}/recommendation` | Recommendation đã xếp hạng kèm evidence | **Bắt buộc** |
+| `GET /v1/customer/{id}/recommendation` | Chính xác một recommendation, `rank = 1`, kèm evidence | **Bắt buộc** |
 | `GET /v1/customer/{id}/insight` | Profile, features, segment và score đầy đủ | Không bắt buộc đợt đầu |
 
 AI Concierge tích hợp `summary` và `recommendation`. `insight` là route v1 mở
 rộng cho consumer khác.
 
 Cả ba route đều phân giải customer qua **cùng một đường**: Source Snapshot, rồi
-Score Dataset, rồi Recommendation Dataset. `insight` không đưa recommendation vào
-`data`, nhưng vẫn yêu cầu Recommendation Dataset có dòng của customer đó, và
+Score Dataset, rồi Recommendation Dataset. Đây là coupling **chủ đích** để ba route
+giữ snapshot nhất quán. `insight` không đưa recommendation vào `data`, nhưng vẫn
+yêu cầu Recommendation Dataset có dòng của customer đó, và
 `as_of_date`/`data_version`/`rule_version` của nó lấy từ Recommendation Snapshot.
 Nghĩa là `insight` **không** khả dụng sớm hơn hai route kia.
 
@@ -128,6 +129,11 @@ Trên response lỗi, `meta` là giá trị best-effort đọc được tại th
 Hai `rule_version` là hai không gian version khác nhau. Client không được giả
 định chúng bằng nhau.
 
+`meta` là nguồn canonical cho metadata response. Khi data schema có lặp
+`as_of_date`, `data_version` hoặc `rule_version`, các giá trị đó phải khớp `meta`.
+Nếu lệch, consumer không render response như thành công; giữ `request_id` và báo
+Team B.
+
 ## 6. Error code
 
 Enum đóng, đúng bốn giá trị. Client phân nhánh theo `code`, không theo `message`
@@ -142,7 +148,9 @@ Enum đóng, đúng bốn giá trị. Client phân nhánh theo `code`, không th
 
 Retry: không retry `400`, `404`, `409` hay `500` - không trạng thái nào trong số
 đó tự khỏi khi gọi lại. Chỉ retry lỗi kết nối và `502/503/504` nếu môi trường
-sinh ra chúng, tối đa 2 lần. Timeout client đề xuất 5 giây.
+sinh ra chúng, tối đa 2 lần. `502/503/504` là gateway/deployment errors ngoài
+application contract, không phải response được OpenAPI v1 khai báo. Timeout client
+runtime bình thường là 5 giây.
 
 ## 7. `409 DATA_NOT_READY`
 
@@ -176,7 +184,9 @@ thuộc tính định danh từ nguồn khác rồi gắn vào payload v1.
 
 Ví dụ trong tài liệu này và trong contract canonical dùng dữ liệu synthetic. Không
 dùng dữ liệu khách hàng thật của Team A trong tài liệu, ticket hay ảnh chụp màn
-hình khi báo lỗi - gửi `request_id` thay cho payload.
+hình khi báo lỗi - gửi `request_id` thay cho payload. Không log `display_name`
+trong log, trace hoặc ticket; khi đối soát chỉ gửi `customer_id`, `request_id`,
+HTTP status/error code, thời điểm và version.
 
 ## 9. Authentication
 
@@ -194,8 +204,9 @@ theo sau - vì `/v1/openapi.json` phục vụ đúng nội dung canonical nên S
 Dùng customer fixture `1`; hosted smoke test đã xác nhận ba route v1 trả `200`.
 
 Hạ tầng Render Free có **cold start**: request đầu tiên sau một thời gian không
-dùng có thể mất vài chục giây hoặc timeout. Chờ và gọi lại trước khi kết luận API
-hỏng. Demo không có SLA.
+dùng có thể mất vài chục giây hoặc timeout. Dùng `--max-time 90` chỉ dùng cho smoke
+test/warm-up demo, không áp dụng cho client production; client runtime bình thường
+giữ timeout 5 giây. Demo không có SLA.
 
 ### 10.1. Bash
 

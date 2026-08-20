@@ -32,9 +32,11 @@ Route insight không phải phạm vi tích hợp bắt buộc của Team C tron
 - Response envelope dùng `{data, meta, error}`.
 - `summary` trả segment, RFM score, favorite hotel/location, last booking,
   recommendation chính và explanation.
-- `recommendation` trả `rank`, code/title, `rule_id`, `rule_version`, evidence
-  và explanation.
-- Cùng snapshot dùng cùng `as_of_date`, `data_version` và `rule_version`.
+- `recommendation` trả chính xác một item với `rank = 1`, code/title, `rule_id`,
+  `rule_version`, evidence và explanation.
+- Cùng snapshot dùng cùng `as_of_date`, `data_version` và `rule_version`; `meta`
+  là nguồn canonical khi data schema lặp metadata. Lệch metadata không được render
+  như response thành công, phải giữ `request_id` để Team B đối soát.
 - Mock không authentication và không yêu cầu API key hoặc Bearer token.
 - Không trả email, phone hoặc ngày sinh đầy đủ.
 - Fallback dùng `SYSTEM_FALLBACK`, `NO_ELIGIBLE_RULE_MATCHED`,
@@ -44,8 +46,14 @@ Route insight không phải phạm vi tích hợp bắt buộc của Team C tron
   riêng lẻ.
 - Mã lỗi gồm `INVALID_CUSTOMER_ID`, `CUSTOMER_NOT_FOUND`, `DATA_NOT_READY` và
   `INTERNAL_ERROR`.
-- Timeout đề xuất là 5 giây; retry tối đa 2 lần cho lỗi kết nối hoặc
-  `502/503/504`; không retry `400`, `404`, `409`.
+- Timeout runtime bình thường là 5 giây; `--max-time 90` chỉ dùng cho smoke
+  test/warm-up demo. Retry tối đa 2 lần cho lỗi kết nối hoặc `502/503/504`; đây là
+  gateway/deployment errors ngoài application contract, không phải response do
+  OpenAPI v1 khai báo. Không retry `400`, `404`, `409`, `500`.
+- Không log `display_name` trong log, trace hoặc ticket; khi đối soát dùng
+  `customer_id`, `request_id`, HTTP status/error code, thời điểm và version.
+- `insight` chủ đích phụ thuộc Recommendation Dataset để ba route dùng snapshot
+  nhất quán; route này optional và không khả dụng sớm hơn `summary`/`recommendation`.
 
 ## 3. Fixture nghiệm thu
 

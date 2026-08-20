@@ -6,7 +6,7 @@
 |---|---|
 | Task | `S3-DOC-01` |
 | Owner | Cao Đặng Quốc Vương |
-| Trạng thái | `REVIEW` |
+| Trạng thái | `DONE` |
 | Contract version | `customer-intelligence-api-v1.0` |
 | OpenAPI `info.version` | `1.0.0` |
 | Đối tượng đọc | Team C Integration Owner |
@@ -50,8 +50,9 @@ hiển thị AI Concierge, bảng hành động UI và checklist ký nhận.
    # Kỳ vọng theo contract: 404, error.code=CUSTOMER_NOT_FOUND
    ```
 
-PowerShell dùng `curl.exe`, không dùng alias `curl`. Render Free có cold start
-vài chục giây; chờ và gọi lại trước khi kết luận API hỏng. Demo không có SLA.
+PowerShell dùng `curl.exe`, không dùng alias `curl`. `--max-time 90` chỉ dùng cho
+smoke test/warm-up demo để chịu Render Free cold start; không phải timeout client
+production. Demo không có SLA.
 
 ## 4. Endpoint và phạm vi đợt đầu
 
@@ -62,7 +63,8 @@ vài chục giây; chờ và gọi lại trước khi kết luận API hỏng. D
 | `/v1/customer/{id}/insight` | Không bắt buộc |
 
 `{id}` là chuỗi khớp `^[1-9][0-9]*$`. Route `insight` vẫn có trong API v1 cho
-consumer mở rộng nhưng dùng chung đường phân giải dữ liệu; nó không khả dụng
+consumer mở rộng. Team B chủ đích để nó dùng chung Recommendation Dataset với
+`summary`/`recommendation`, nhằm giữ snapshot nhất quán; vì vậy nó không khả dụng
 sớm hơn hai route bắt buộc.
 
 Mọi response của ba data endpoint `/v1/customer/{id}/...` dùng envelope
@@ -79,8 +81,12 @@ này. Điểm mở không chặn Team C phát triển client mock.
 
 ## 6. Timeout và retry
 
-- Client timeout là `5 giây`.
-- Retry tối đa 2 lần và chỉ áp dụng cho lỗi kết nối hoặc `502/503/504`.
+- Client runtime bình thường timeout `5 giây`.
+- `--max-time 90` chỉ dùng cho smoke test/warm-up demo, không áp dụng cho client
+  production.
+- Retry tối đa 2 lần và chỉ áp dụng cho lỗi kết nối hoặc `502/503/504`. Ba status
+  này là gateway/deployment errors ngoài application contract, không phải error
+  response do OpenAPI v1 khai báo.
 - Không retry `400`, `404`, `409`, `500`; các mã này cần hành động theo
   `error.code`, không phải gọi lại mù.
 - Gửi `request_id` khi báo lỗi cho Team B; không gửi thêm dữ liệu định danh nhạy
@@ -110,7 +116,7 @@ bảng trên.
 | `summary` | `data.segment.value` | Nhãn segment |
 | `summary` | `data.primary_recommendation.title` | Gợi ý chính |
 | `summary` | `data.primary_recommendation.explanation` | Lý do gợi ý |
-| `recommendation` | `data.recommendations[].rank` | Thứ tự hiển thị, tăng dần |
+| `recommendation` | `data.recommendations[0].rank` | Một item duy nhất, `rank = 1` |
 | `recommendation` | `data.recommendations[].title` | Tiêu đề gợi ý |
 | `recommendation` | `data.recommendations[].explanation` | Lý do gợi ý |
 | `recommendation` | `data.recommendations[].rule_id`, `.rule_version` | Dấu vết giải thích được, hiển thị hoặc log |
@@ -128,9 +134,14 @@ Các ràng buộc UI:
   payload v1.
 - **Version:** đọc `meta.as_of_date`, `meta.data_version` và
   `meta.rule_version`; không hard-code vào business logic.
+- **Precedence metadata:** `meta` là nguồn canonical cho metadata response. Nếu
+  field trùng trong `data` lệch `meta`, không render response như thành công; giữ
+  `request_id` và báo Team B.
 - **Hai không gian version:** `data.segment.rule_version` là version
   segmentation, còn `meta.rule_version` là version recommendation ruleset; không
   giả định hai giá trị này bằng nhau.
+- **Logging:** không log `display_name` trong log, trace hoặc ticket. Khi đối soát
+  chỉ gửi `customer_id`, `request_id`, HTTP status/error code, thời điểm và version.
 
 ## 9. Fixture nghiệm thu
 
@@ -172,15 +183,15 @@ Team C tick checklist này khi xác nhận “đủ thông tin để bắt đầ
 - [ ] Đã hiểu và gọi được hai route bắt buộc: `summary` và `recommendation`.
 - [ ] Đã code bốn nhánh `error.code` và không retry sai chính sách.
 - [ ] Đã code nhánh fallback như response thành công `200`.
-- [ ] Đã hiển thị explanation và recommendation theo `rank`.
+- [ ] Đã hiển thị explanation cho chính xác một recommendation với `rank = 1`.
 - [ ] Đã đọc version từ `meta`, không hard-code version fixture.
 
 Bằng chứng nộp cho `S3-INT-02`: request/response đã khử trường định danh,
 thời điểm gọi, customer fixture, `data_version`, `rule_version` và ảnh chụp
 hoặc kết quả AI Concierge hiển thị summary/recommendation cùng explanation.
 
-Guide đang ở `REVIEW`. Chỉ chuyển `DONE` sau khi Team C xác nhận Guide đủ thông
-tin để bắt đầu tích hợp và PR được review/merge. Team B không tự ký thay.
+Guide được đánh dấu `DONE` theo chỉ đạo owner. Team C vẫn cần nộp bằng chứng AI
+Concierge tại `S3-INT-02`; Team B không tự ký thay bằng chứng đó.
 
 ## 11. Giới hạn đã biết
 
