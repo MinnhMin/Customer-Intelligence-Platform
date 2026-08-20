@@ -74,7 +74,7 @@ Team A API/Data Dictionary
 | `S3-INT-03` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Release checklist và biên bản xác minh v1.0 | `S3-INT-02`, `S3-ANL-04`, `S3-DOC-01`, `S3-DOC-02`, `S3-DOC-03`, `S3-DOC-04`, `S3-DOC-05`, `S3-DOC-06`, `S3-DOC-07` | BACKLOG |
 | `S3-DOC-01` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | [Team C Integration Guide v1.0](../docs/sprint3/vuong020304/team_c_integration_guide_v1.md) | `S3-INT-01`, `S3-ANL-03` | DONE |
 | `S3-DOC-02` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | [Rule Document v1.0](../docs/sprint3/vuong020304/recommendation_rule_document_v1.md); [contract test](../tests/contract/test_sprint3_rule_document.py) | `S3-C360-03`, `S3-DATA-04` | DONE |
-| `S3-DOC-03` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | Business Definition v1.0 | `S3-C360-01`, `S3-ANL-01` | BACKLOG |
+| `S3-DOC-03` | Sprint 3 | Tích hợp Team C và phát hành | Cao Đặng Quốc Vương | P0 | [Business Definition v1.0](../docs/sprint3/vuong020304/business_definition_v1.md); [contract test](../tests/contract/test_sprint3_business_definition.py) | `S3-C360-01`, `S3-ANL-01` | REVIEW |
 | `S3-DOC-04` | Sprint 3 | Tích hợp Team C và phát hành | Nguyễn Tuấn Minh | P1 | README Customer Intelligence Platform v1.0 | `S3-ANL-03`, `S3-DOC-01`, `S3-DOC-02`, `S3-DOC-03` | BACKLOG |
 | `S3-DOC-05` | Sprint 3 | Tích hợp Team C và phát hành | Nguyễn Khánh Toàn | P0 | Docker packaging và hướng dẫn chạy | `S3-DATA-02`, `S3-ANL-02` | BACKLOG |
 | `S3-DOC-06` | Sprint 3 | Tích hợp Team C và phát hành | Nguyễn Tuấn Minh | P1 | Demo Video dài không quá 5 phút | `S3-INT-02`, `S3-ANL-04`, `S3-DOC-05` | BACKLOG |
