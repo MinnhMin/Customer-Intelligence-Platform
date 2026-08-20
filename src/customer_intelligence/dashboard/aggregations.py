@@ -153,20 +153,6 @@ def _as_int(value) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
-# Recommendation fields projected for the detail view. Explicitly listed rather than
-# spread: a Recommendation Dataset row carries BOTH the recommendation `rule_id` /
-# `rule_version` / `explanation` and the segmentation ones under different keys, so a
-# blind copy would silently show one where the other is meant.
-RECOMMENDATION_DETAIL_FIELDS: tuple[str, ...] = (
-    "recommendation_code",
-    "recommendation_title",
-    "rank",
-    "rule_id",
-    "rule_version",
-    "evidence",
-    "explanation",
-)
-
 FALLBACK_RULE_ID = "SYSTEM_FALLBACK"
 
 

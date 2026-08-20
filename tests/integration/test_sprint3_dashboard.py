@@ -662,6 +662,29 @@ def test_cli_exits_two_without_a_manifest(tmp_path, capsys):
     assert "ERROR" in capsys.readouterr().out
 
 
+def test_cli_exits_two_when_writing_the_reconciliation_report_fails(
+    workspace, capsys, monkeypatch
+):
+    workspace_dir = _write_manifest(workspace)
+
+    def _write_fails(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(runner_v1, "write_v1_reconciliation_report", _write_fails)
+
+    exit_code = runner_v1.main(
+        [
+            "--workspace-dir",
+            str(workspace_dir),
+            "--recommendation-run-id",
+            workspace["recommendation_run_id"],
+        ]
+    )
+
+    assert exit_code == 2
+    assert "disk full" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize(
     ("overrides", "expected"),
     [
@@ -729,3 +752,49 @@ def test_sprint1_artifact_changing_mid_load_is_refused(workspace):
         profile_path.write_text(original, encoding="utf-8")
 
     assert _repository(workspace).load().recommendation_state == RECOMMENDATION_READY
+
+
+@pytest.mark.parametrize("artifact_name", ["dataset", "report"])
+def test_recommendation_artifact_changing_mid_load_is_refused(
+    workspace, monkeypatch, artifact_name
+):
+    """A Recommendation publish landing during the read must not be rendered."""
+    from customer_intelligence.api.v1 import repository as v1_repository_module
+
+    dataset_path = (
+        workspace["output_dir"]
+        / "sprint3"
+        / workspace["recommendation_run_id"]
+        / "customer_recommendation_dataset.json"
+    )
+    report_path = (
+        workspace["report_dir"]
+        / "sprint3"
+        / workspace["recommendation_run_id"]
+        / "recommendation_dataset_result.json"
+    )
+    originals = {
+        dataset_path: dataset_path.read_text(encoding="utf-8"),
+        report_path: report_path.read_text(encoding="utf-8"),
+    }
+    real_load = v1_repository_module.V1SnapshotRepository._load_recommendation
+
+    def _mutating_load(repository, dataset, report):
+        snapshot = real_load(repository, dataset, report)
+        path = dataset if artifact_name == "dataset" else report
+        path.write_text(originals[path] + "\n", encoding="utf-8")
+        return snapshot
+
+    monkeypatch.setattr(
+        v1_repository_module.V1SnapshotRepository,
+        "_load_recommendation",
+        _mutating_load,
+    )
+    try:
+        snapshot = _repository(workspace).load()
+    finally:
+        for path, contents in originals.items():
+            path.write_text(contents, encoding="utf-8")
+
+    assert snapshot.recommendation_state == RECOMMENDATION_CORRUPT
+    assert snapshot.recommendation is None

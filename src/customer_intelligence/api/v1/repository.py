@@ -177,6 +177,13 @@ def _validate_report(report: dict, dataset_path: Path, *, run_id: str) -> None:
         )
 
 
+def _recommendation_digests(dataset_path: Path, report_path: Path) -> dict[str, str]:
+    return {
+        "recommendation dataset": checksum_file(dataset_path),
+        "recommendation report": checksum_file(report_path),
+    }
+
+
 def _validate_evidence(evidence, row_segment: str, *, customer_id: int) -> None:
     """Check evidence against the published schema, not just its key set.
 
@@ -389,10 +396,32 @@ class V1SnapshotRepository:
             raise ArtifactCorrupt(
                 f"Recommendation Dataset run '{self._recommendation_run_id}' is missing its result report."
             )
+        try:
+            digests_before = _recommendation_digests(dataset_path, report_path)
+        except OSError as exc:
+            raise ArtifactCorrupt(
+                f"Recommendation Dataset run '{self._recommendation_run_id}' is unreadable: {exc}"
+            ) from exc
         key = (_mtime(dataset_path), _mtime(report_path))
         if self._cache is not None and self._cache[0] == key:
             return self._cache[1]
         snapshot = self._load_recommendation(dataset_path, report_path)
+        try:
+            digests_after = _recommendation_digests(dataset_path, report_path)
+        except OSError as exc:
+            raise ArtifactCorrupt(
+                f"Recommendation Dataset run '{self._recommendation_run_id}' changed while it was being read: {exc}"
+            ) from exc
+        changed = [
+            name
+            for name, digest in digests_after.items()
+            if digests_before.get(name) != digest
+        ]
+        if changed:
+            raise ArtifactCorrupt(
+                f"Recommendation Dataset run '{self._recommendation_run_id}' changed while it was being read "
+                f"({', '.join(sorted(changed))}); refusing to render a torn snapshot."
+            )
         self._cache = (key, snapshot)
         return snapshot
 

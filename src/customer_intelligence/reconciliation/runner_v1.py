@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         report, report_path = run(Path(args.workspace_dir), args.recommendation_run_id)
-    except RunnerV1Error as exc:
+    except (RunnerV1Error, OSError) as exc:
         print(f"ERROR: {exc}")
         return 2
     except (ScoreNotReady, ScoreCorrupt) as exc:

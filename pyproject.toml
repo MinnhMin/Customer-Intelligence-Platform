@@ -19,15 +19,21 @@ dependencies = [
 api = ["fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1"]
 # S2-ANL-03 Dashboard runtime (Streamlit + Altair). app.py imports altair directly for the
 # charts, so it is declared explicitly rather than relied on transitively through Streamlit.
-# The dashboard's loading/aggregation logic is Streamlit-free, so tests do not require this
-# extra; only running the app does.
+# The dashboard integration tests use the same runtime dependencies as the app.
 # 1.61 adds selectbox filter_mode="contains", needed for exact-order customer lookup
 # (for example, query 43 must not match customer id 34).
 dashboard = ["streamlit>=1.61,<2", "altair>=5,<6"]
 # S2-ANL-05 bonus: K-Means clustering experiment (numpy only; scikit-learn is not required
 # because the experiment implements standardisation, K-Means and silhouette on numpy).
 experiment = ["numpy>=1.26,<3"]
-dev = ["pytest>=8,<9", "fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1", "numpy>=1.26,<3"]
+dev = [
+    "pytest>=8,<9",
+    "fastapi>=0.110,<1",
+    "uvicorn[standard]>=0.29,<1",
+    "numpy>=1.26,<3",
+    "streamlit>=1.61,<2",
+    "altair>=5,<6",
+]
 
 [project.scripts]
 customer-intelligence = "customer_intelligence.cli:main"

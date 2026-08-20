@@ -110,7 +110,7 @@ Các task sau không tính vào Sprint Goal bắt buộc; task chưa triển kha
 - [x] `S3-ANL-01` Đặc tả endpoint summary, insight, recommendation — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-INT-01`, `S3-C360-02` — **Trạng thái:** `DONE`, canonical contract: [openapi.yaml](../team-c-api-contract/openapi.yaml); contract/API verification: `tests/contract/test_sprint3_customer_intelligence_api_v1.py`, `tests/contract/test_sprint3_openapi_publication.py`, `tests/api/test_v1_customer_intelligence.py`
 - [x] `S3-ANL-02` Triển khai API và Error Handling — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-ANL-01`, `S3-DATA-02` — **Trạng thái:** `DONE`, source routes v1, Render artifact build và hosted smoke test đã xác minh ba route với fixture `1`, cùng error `400` cho ID invalid
 - [x] `S3-ANL-03` Phát hành Swagger và API Guide — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-ANL-02` — **Trạng thái:** `DONE`, guide và canonical `/v1/docs`/`/v1/openapi.json` đã được kiểm tra hosted với status `200`
-- [ ] `S3-ANL-04` Hoàn thiện Dashboard với recommendation — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02`, `S3-ANL-02`
+- [x] `S3-ANL-04` Hoàn thiện Dashboard với recommendation — **Owner:** Nguyễn Tuấn Minh — **Priority:** P0 — **Phụ thuộc:** `S3-DATA-02`, `S3-ANL-02` — **Trạng thái:** `DONE`; Dashboard, đối soát Recommendation Dataset/API/Dashboard và regression tests đã xác minh (`983 passed`).
 
 ### Tích hợp Team C và phát hành
 
