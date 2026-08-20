@@ -109,6 +109,19 @@ def test_team_c_mock_matches_active_ruleset_and_snapshot_versions():
             assert data["recommendations"][0]["rule_version"] == "1.0"
 
 
+def test_team_c_recommendation_examples_include_required_data_fields():
+    contract = load_contract()
+    required = set(contract["components"]["schemas"]["RecommendationData"]["required"])
+
+    for name in (
+        "MatchedRecommendations",
+        "ChurnRiskRecommendations",
+        "FallbackRecommendations",
+    ):
+        data = contract["components"]["examples"][name]["value"]["data"]
+        assert required <= set(data), f"{name} thiếu field trong data: {required - set(data)}"
+
+
 def test_team_c_mock_declares_named_error_examples_and_fallback_detail():
     contract = load_contract()
     responses = contract["components"]["responses"]

@@ -686,6 +686,9 @@ components:
                     actual: VIP
                 missing_features: []
               explanation: Gợi ý Luxury Resort Package vì customer thuộc VIP, có customer_score = 83.
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
         meta:
           as_of_date: '2026-07-23'
           data_version: sprint1
@@ -713,6 +716,9 @@ components:
                     actual: Churn Risk
                 missing_features: []
               explanation: Gợi ý Win-back Offer vì customer thuộc Churn Risk.
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
         meta:
           as_of_date: '2026-07-23'
           data_version: sprint1
@@ -736,6 +742,9 @@ components:
                 matched_conditions: []
                 missing_features: []
               explanation: Áp dụng Ưu đãi phổ thông vì không có rule đủ điều kiện nào khớp customer.
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
         meta:
           as_of_date: '2026-07-23'
           data_version: sprint1
