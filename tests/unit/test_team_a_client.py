@@ -58,6 +58,33 @@ def test_client_reads_transactions():
     assert transactions[0].amount == 120
 
 
+def test_client_accepts_nullable_hotel_fields_from_contract():
+    hotel = {
+        "id": 1,
+        "name": "Sunrise Riverside Hanoi",
+        "address": None,
+        "city": None,
+        "country": None,
+        "star_rating": None,
+        "description": None,
+        "created_at": "2026-07-23T09:00:00Z",
+        "updated_at": "2026-07-23T09:00:00Z",
+    }
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={
+        "success": True,
+        "message": "OK",
+        "data": [hotel],
+    }, request=request))
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            hotels = list(client.hotels())
+
+    assert [hotel.id for hotel in hotels] == [1]
+    assert hotels[0].address is None
+    assert hotels[0].star_rating is None
+    assert client.parse_errors["/hotels"] == []
+
+
 def test_client_wraps_invalid_envelope_as_team_a_error():
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json=[], request=request))
     with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:

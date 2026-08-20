@@ -173,6 +173,23 @@ def test_feature_dataset_nulls_empty_hotel_city_and_records_issue():
     assert result.audit_events[0]["action"] == "null_favorite_location"
 
 
+def test_feature_dataset_nulls_favorite_location_when_hotel_city_is_null():
+    customer = _customer()
+    hotel = Hotel.model_validate({
+        "id": 10, "name": "Hotel", "address": None, "city": None, "country": None,
+        "star_rating": None, "description": None,
+        "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
+    })
+    booking = _booking()
+    result = build_feature_dataset(
+        [customer], [hotel], [booking], [], {booking.id: booking}, run_id="run-1", as_of_date=date(2026, 7, 23),
+    )
+
+    assert result.features[0]["favorite_hotel_id"] == 10
+    assert result.features[0]["favorite_location"] is None
+    assert result.audit_events == []
+
+
 def test_favorite_hotel_kept_when_hotel_missing_and_location_nulled():
     customer = _customer()
     booking = _booking(hotel_id=9999)
