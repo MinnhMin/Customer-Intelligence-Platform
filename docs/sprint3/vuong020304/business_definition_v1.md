@@ -5,7 +5,7 @@
 | **Task** | `S3-DOC-03` - Phát hành Business Definition |
 | **Owner** | Cao Đặng Quốc Vương |
 | **Phiên bản** | `1.0` |
-| **Trạng thái** | `REVIEW` |
+| **Trạng thái** | `DONE` |
 | **Schema canonical** | [OpenAPI Team C](../../../team-c-api-contract/openapi.yaml) |
 
 ## 1. Nguồn chuẩn và phạm vi
