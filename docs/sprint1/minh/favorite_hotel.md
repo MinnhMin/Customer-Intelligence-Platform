@@ -45,7 +45,9 @@ Giá trị đầu ra:
 | `""` hoặc chỉ khoảng trắng | `null` | Ghi Data Quality Issue |
 | Hotel không ánh xạ được | `null` | Ghi Data Quality Issue |
 
-`Hotel.city = null` không có trong bảng trên vì không đi tới bước này: `contracts/hotel.py` khai `city: str` không cho phép `null`, nên bản ghi Hotel thiếu `city` bị loại ở tầng parse và ghi parse error, không phải Data Quality Issue của `favorite_location`.
+`Hotel.city = null` **là giá trị hợp lệ** theo contract Team A: `contracts/hotel.py` khai `city: str | None`, nên bản ghi parse được và đi tới bước này. Khách hàng có khách sạn đó làm khách sạn yêu thích sẽ có `favorite_location` không xác định. Việc ghi Data Quality Issue riêng cho trường hợp `city = null` chưa được triển khai; đó là hạng mục riêng.
+
+Khác hẳn với trường hợp trên: nếu key `city` **vắng hẳn** hoặc sai kiểu thì bản ghi Hotel không parse được, được ghi vào `parse_errors["/hotels"]`, và cả lần chạy Sprint 1 dừng lại trước khi publish bất kỳ artifact nào. Xem [Team A Contract và Data Dictionary](../vuong020304/team_a_contract_data_dictionary.md).
 
 Đây là quyết định **tạm cho Sprint 1** (quyết định #12 trong [Business Definition](business_definition.md)). Sprint 1 chưa gộp biến thể địa danh vì chưa khảo sát phân bố `Hotel.city` trên dữ liệu thật; gộp sớm có rủi ro nhập nhầm hai địa danh khác nhau. Khảo sát phân bố được thực hiện ở `S1-ANL-03`, quy tắc gộp được xem xét lại ở Sprint 2 khi `favorite_location` bắt đầu dùng cho segmentation.
 

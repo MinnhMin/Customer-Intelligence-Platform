@@ -223,6 +223,7 @@ Data Quality Report có count riêng cho từng loại:
 
 - `Customer.email` và `Customer.phone` dùng `str` theo response contract của Team A; validation chất lượng field diễn ra sau structural validation.
 - `TeamAClient` validate envelope atomically và validate từng record; record lỗi được ghi vào `parse_errors` thay vì làm hỏng toàn bộ list.
+- Ngoại lệ duy nhất ở tầng pipeline: nếu `/hotels` có bất kỳ record nào lỗi parse, `run_sprint1` dừng trước khi publish. Cách ly từng dòng vẫn đúng cho `/customers`, `/bookings` và `/transactions`.
 - `run_sprint1()` lưu raw snapshot trước khi chạy identity resolution, giữ payload gốc để audit.
 - `resolve_identities()` nhóm theo `customer_id`, chọn cohort `updated_at` mới nhất và quarantine conflict tại timestamp mới nhất.
 - Email/phone invalid được field-level quarantine: giữ fallback hợp lệ gần nhất hoặc xuất `null`, không loại toàn bộ Customer hợp lệ.

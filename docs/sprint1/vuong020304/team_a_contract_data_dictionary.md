@@ -115,9 +115,22 @@ Team A mới chỉ xác nhận **giá trị có thể null** cho năm field Hote
 vắng. Vì vậy model Team B khai chúng là bắt buộc-nhưng-nullable: `null` thì parse được,
 còn thiếu hẳn key thì dòng đó bị quarantine như mọi vi phạm contract khác.
 
-`city = null` làm `favorite_location` của khách không xác định được. Việc phát sinh một
-sự kiện chất lượng dữ liệu cho trường hợp đó, và việc dừng sớm cả lần chạy khi `/hotels`
-có lỗi parse, là **hai hạng mục riêng và chưa được triển khai**.
+Hai tình huống dưới đây hay bị gộp làm một, nhưng hệ thống xử lý khác hẳn nhau:
+
+- **`city = null` là hợp lệ.** Contract cho phép, model parse được, và lần chạy tiếp tục
+  bình thường. Hệ quả là `favorite_location` của khách có khách sạn đó không xác định
+  được. Việc phát sinh một **sự kiện chất lượng dữ liệu** cho trường hợp này vẫn là một
+  hạng mục riêng và **chưa được triển khai**.
+- **Key `city` vắng hoặc sai kiểu là vi phạm contract.** Dòng đó không parse được, được
+  ghi vào `parse_errors["/hotels"]`, và **Sprint 1 dừng ngay tại đó** — trước khi tính
+  metric, trước Feature Dataset, trước khi publish bất kỳ artifact nào.
+
+Chỉ `/hotels` có cơ chế dừng này. `/customers`, `/bookings` và `/transactions` vẫn cách
+ly từng dòng lỗi rồi chạy tiếp, vì ở đó một dòng hỏng chỉ mất đúng dòng đó. `/hotels`
+là bảng tham chiếu gốc của `favorite_location`, nên một khách sạn không parse được sẽ
+âm thầm xóa địa điểm của **mọi** khách hàng chọn nó làm khách sạn yêu thích, trong khi
+báo cáo vẫn ghi `COMPLETE`. Snapshot thô của cả bốn endpoint đã được ghi xuống đĩa
+trước khi dừng, nên vẫn còn nguyên bằng chứng Team A trả về những gì.
 
 Với Customer, Booking và Transaction, Team B **không tự nới** model dựa trên dữ liệu mẫu.
 Một field chưa từng thấy `null` trong seed hiện tại không có nghĩa là nó không thể `null`;

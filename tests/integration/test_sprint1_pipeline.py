@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from customer_intelligence.clients.team_a import TeamAClient
-from customer_intelligence.pipelines.sprint1 import run_sprint1
+from customer_intelligence.pipelines.sprint1 import HotelSourceParseError, run_sprint1
 
 # Sprint 1 pipeline over fixtures plus the Data Quality Report.
 pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
@@ -312,3 +312,117 @@ def test_conflicting_duplicate_booking_cannot_contribute_transaction_revenue(tmp
     assert report["quarantined_booking_count"] == 2
     assert "duplicate_booking_conflicting" in report["issue_summary"]
     assert "orphan_transaction_booking" in report["issue_summary"]
+
+
+# --- Hotel-only fail-fast --------------------------------------------------
+#
+# /hotels is the master reference behind favorite_location, so a row Team B
+# cannot parse stops the whole run. A null value is a different thing entirely:
+# the contract allows it and the run continues. Which values are legal is locked
+# in tests/contract/test_team_a_contract.py; what is tested here is the pipeline
+# policy, not the model.
+
+HOTEL_NULLABLE_FIELDS = ("address", "city", "country", "star_rating", "description")
+
+
+def _transport_with_hotels(rewrite):
+    """Serve the shared fixtures, with the /hotels rows rewritten by `rewrite`."""
+
+    def transport(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rsplit("/", 1)[-1] + ".json"
+        payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / name).read_text(encoding="utf-8"))
+        if name == "hotels.json":
+            payload["data"] = rewrite(payload["data"])
+        return httpx.Response(200, json=payload, request=request)
+
+    return transport
+
+
+def _run_with_hotels(rewrite, tmp_path):
+    transport = httpx.MockTransport(_transport_with_hotels(rewrite))
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            return client, run_sprint1(
+                client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23)
+            )
+
+
+def test_hotels_with_every_nullable_field_null_do_not_stop_the_run(tmp_path):
+    """A null value is legal, so the run publishes as usual."""
+
+    def null_out_every_nullable_field(rows):
+        return [{**row, **{field: None for field in HOTEL_NULLABLE_FIELDS}} for row in rows]
+
+    client, result = _run_with_hotels(null_out_every_nullable_field, tmp_path)
+
+    assert client.parse_errors["/hotels"] == []
+    features = json.loads(
+        (tmp_path / "output" / result["run_id"] / "customer_feature_dataset.json").read_text(encoding="utf-8")
+    )
+    assert features
+    report = json.loads(
+        (tmp_path / "reports" / result["run_id"] / "data_quality_report.json").read_text(encoding="utf-8")
+    )[0]
+    assert report["status"] == "COMPLETE"
+
+
+def _drop_city_from_the_second_hotel(rows):
+    """One good row, one row missing a required key, in the same batch."""
+    broken = {key: value for key, value in rows[1].items() if key != "city"}
+    return [rows[0], broken] + list(rows[2:])
+
+
+def test_an_unparsable_hotel_stops_the_run_before_anything_is_published(tmp_path):
+    with pytest.raises(HotelSourceParseError) as error:
+        _run_with_hotels(_drop_city_from_the_second_hotel, tmp_path)
+
+    message = str(error.value)
+    assert "Hotel endpoint contains 1 invalid record(s)" in message
+    assert "stopped before publishing datasets" in message
+    # Nothing downstream may exist: no dataset, no manifest, no report.
+    assert not (tmp_path / "output").exists()
+    assert not (tmp_path / "reports").exists()
+    assert list((tmp_path / "raw").rglob("manifest.json")) == []
+
+
+def test_the_stop_message_carries_a_count_and_no_source_data(tmp_path):
+    """A count is safe to log; a hotel name, address or city is not."""
+    hotels = json.loads((ROOT / "team-b-api-contract" / "mock-data" / "hotels.json").read_text(encoding="utf-8"))
+    identifying_values = [
+        str(row[field])
+        for row in hotels["data"]
+        for field in ("name", "address", "city")
+        if row.get(field)
+    ]
+
+    with pytest.raises(HotelSourceParseError) as error:
+        _run_with_hotels(_drop_city_from_the_second_hotel, tmp_path)
+
+    message = str(error.value)
+    assert identifying_values  # the fixture really does carry values to leak
+    for value in identifying_values:
+        assert value not in message
+
+
+def test_the_hotel_gate_runs_after_all_four_sources_are_materialised(tmp_path):
+    """The gate must read a finished parse_errors, not a half-drained generator."""
+    transport = httpx.MockTransport(_transport_with_hotels(_drop_city_from_the_second_hotel))
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            with pytest.raises(HotelSourceParseError):
+                run_sprint1(
+                    client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23)
+                )
+
+    endpoints = ["/customers", "/hotels", "/bookings", "/transactions"]
+    assert sorted(client.parse_errors) == sorted(endpoints)
+    assert sorted(client.fetched_at) == sorted(endpoints)
+    # Each source was fetched exactly once and its raw snapshot kept as evidence.
+    assert all(len(client.raw_pages[endpoint]) == 1 for endpoint in endpoints)
+    run_dir = next((tmp_path / "raw").iterdir())
+    assert sorted(path.name for path in run_dir.glob("*.json")) == [
+        "bookings.json",
+        "customers.json",
+        "hotels.json",
+        "transactions.json",
+    ]
