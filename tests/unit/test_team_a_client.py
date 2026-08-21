@@ -96,6 +96,40 @@ def test_client_accepts_nullable_hotel_fields_from_contract():
 
 
 @pytest.mark.core_dq
+def test_client_quarantines_a_hotel_missing_a_required_key():
+    """A null value parses; an absent key does not. The row is quarantined, and the
+    rest of the batch survives, exactly as for the other three endpoints."""
+    complete = {
+        "id": 1,
+        "name": "Sunrise Riverside Hanoi",
+        "address": None,
+        "city": None,
+        "country": None,
+        "star_rating": None,
+        "description": None,
+        "created_at": "2026-07-23T09:00:00Z",
+        "updated_at": "2026-07-23T09:00:00Z",
+    }
+    without_city = {key: value for key, value in complete.items() if key != "city"}
+    without_city["id"] = 2
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={
+        "success": True,
+        "message": "OK",
+        "data": [complete, without_city],
+    }, request=request))
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            hotels = list(client.hotels())
+
+    assert [hotel.id for hotel in hotels] == [1]
+    assert len(client.parse_errors["/hotels"]) == 1
+    assert client.parse_errors["/hotels"][0]["raw"]["id"] == 2
+    assert [error["loc"] for error in client.parse_errors["/hotels"][0]["errors"]] == [("city",)]
+    # The raw payload is still snapshotted whole, quarantined row included.
+    assert len(client.raw_pages["/hotels"][0]["data"]) == 2
+
+
+@pytest.mark.core_dq
 def test_client_wraps_invalid_envelope_as_team_a_error():
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json=[], request=request))
     with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:

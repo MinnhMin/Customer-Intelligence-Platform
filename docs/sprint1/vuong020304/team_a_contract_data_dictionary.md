@@ -44,6 +44,89 @@ Response dùng chung envelope:
 
 `success` mặc định `true`, `message` mặc định `"OK"`. `data` luôn nullable: list endpoint trả `list[XRead]` hoặc `null`, endpoint đơn lẻ trả `XRead` hoặc `null`. Lỗi validation `422` dùng schema `HTTPValidationError` (`detail[]` gồm `loc`, `msg`, `type`, `input`, `ctx`), và chỉ khai báo trên các operation có request body hoặc tham số path.
 
+## Ma trận tương thích bốn model nguồn
+
+Bảng này trả lời **ba câu hỏi khác nhau** cho từng field. Chúng hay bị gộp làm một, và
+gộp nhầm thì model sẽ chấp nhận đúng thứ lẽ ra phải bị từ chối:
+
+- **Key bắt buộc**: field phải xuất hiện trong JSON.
+- **Giá trị có thể null**: key có xuất hiện, nhưng giá trị là `null`.
+- **Có thể vắng khỏi JSON**: key không xuất hiện. Đây **không** giống `null`.
+
+Cột "Kiểu Team B hiện tại" và ba cột trả lời được đối chiếu với `openapi.yaml` và với
+model trong `contracts/` **tại thời điểm cập nhật bảng** (2026-08-21). Bảng là Markdown
+tĩnh: **không** có test nào sinh lại nó, và contract test chỉ khóa riêng hành vi của năm
+field Hotel chứ không đối chiếu đủ 42 dòng. Nói cách khác bảng không tự đúng theo thời
+gian.
+
+Vì vậy: khi OpenAPI của Team A đổi, hoặc khi một model trong `contracts/` đổi, hãy cập
+nhật bảng này **và** contract test tương ứng **trong cùng một commit** với thay đổi đó.
+Bảng lệch mà không ai biết còn tệ hơn không có bảng, vì nó được đọc như nguồn tra cứu.
+
+| Endpoint / model | Field | Kiểu Team B hiện tại | Key bắt buộc? | Giá trị có thể null? | Có thể vắng khỏi JSON? | Nguồn xác nhận | Hành động Team B |
+|---|---|---|:---:|:---:|:---:|---|---|
+| `/customers` · `CustomerRead` | `id` | `int` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/customers` · `CustomerRead` | `full_name` | `str` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/customers` · `CustomerRead` | `email` | `str` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/customers` · `CustomerRead` | `phone` | `str` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/customers` · `CustomerRead` | `date_of_birth` | `date | None` | Có | Có | Không | OpenAPI trong repo | Giữ nguyên: đã là required-but-nullable |
+| `/customers` · `CustomerRead` | `gender` | `str | None` | Có | Có | Không | OpenAPI trong repo | Giữ nguyên: đã là required-but-nullable |
+| `/customers` · `CustomerRead` | `nationality` | `str | None` | Có | Có | Không | OpenAPI trong repo | Giữ nguyên: đã là required-but-nullable |
+| `/customers` · `CustomerRead` | `created_at` | `datetime` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/customers` · `CustomerRead` | `updated_at` | `datetime` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/hotels` · `HotelRead` | `id` | `int` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/hotels` · `HotelRead` | `name` | `str` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/hotels` · `HotelRead` | `address` | `str | None` | Có | Có | Không | OpenAPI + Team A xác nhận (2026-08-19) | Giữ nguyên: đã là required-but-nullable |
+| `/hotels` · `HotelRead` | `city` | `str | None` | Có | Có | Không | OpenAPI + Team A xác nhận (2026-08-19) | Giữ nguyên: đã là required-but-nullable |
+| `/hotels` · `HotelRead` | `country` | `str | None` | Có | Có | Không | OpenAPI + Team A xác nhận (2026-08-19) | Giữ nguyên: đã là required-but-nullable |
+| `/hotels` · `HotelRead` | `star_rating` | `int | None` | Có | Có | Không | OpenAPI + Team A xác nhận (2026-08-19) | Giữ nguyên: đã là required-but-nullable |
+| `/hotels` · `HotelRead` | `description` | `str | None` | Có | Có | Không | OpenAPI + Team A xác nhận (2026-08-19) | Giữ nguyên: đã là required-but-nullable |
+| `/hotels` · `HotelRead` | `created_at` | `datetime` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/hotels` · `HotelRead` | `updated_at` | `datetime` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/bookings` · `BookingRead` | `id` | `int` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/bookings` · `BookingRead` | `customer_id` | `int` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/bookings` · `BookingRead` | `hotel_id` | `int` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/bookings` · `BookingRead` | `promotion_id` | `int | None` | Có | Có | Không | OpenAPI trong repo | Giữ nguyên: đã là required-but-nullable |
+| `/bookings` · `BookingRead` | `booking_date` | `date` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/bookings` · `BookingRead` | `check_in` | `date` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/bookings` · `BookingRead` | `check_out` | `date` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/bookings` · `BookingRead` | `status` | `BookingStatus` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/bookings` · `BookingRead` | `currency` | `str` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/bookings` · `BookingRead` | `total_amount` | `Decimal` | **Không** | Không | **Có** | OpenAPI: **không** nằm trong `required`; Team A **chưa xác nhận** | **Chưa đổi.** Model Team B đang chặt hơn contract: thiếu key thì dòng bị quarantine. Chờ Team A xác nhận trước khi nới |
+| `/bookings` · `BookingRead` | `hotel_name` | không map | **Không** | Có | **Có** | OpenAPI: optional và nullable | Không map vào model; `extra="ignore"` bỏ qua. Tên khách sạn lấy từ `/hotels` |
+| `/bookings` · `BookingRead` | `hotel_city` | không map | **Không** | Có | **Có** | OpenAPI: optional và nullable | Không map vào model; `extra="ignore"` bỏ qua |
+| `/bookings` · `BookingRead` | `hotel_country` | không map | **Không** | Có | **Có** | OpenAPI: optional và nullable | Không map vào model; `extra="ignore"` bỏ qua |
+| `/bookings` · `BookingRead` | `created_at` | `datetime` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/bookings` · `BookingRead` | `updated_at` | `datetime` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/transactions` · `TransactionRead` | `id` | `int` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/transactions` · `TransactionRead` | `booking_id` | `int` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/transactions` · `TransactionRead` | `payment_method` | `str` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/transactions` · `TransactionRead` | `amount` | `Decimal` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/transactions` · `TransactionRead` | `currency` | `str` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/transactions` · `TransactionRead` | `status` | `TransactionStatus` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/transactions` · `TransactionRead` | `provider_ref` | `str | None` | Có | Có | Không | OpenAPI trong repo | Giữ nguyên: đã là required-but-nullable |
+| `/transactions` · `TransactionRead` | `created_at` | `datetime` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+| `/transactions` · `TransactionRead` | `updated_at` | `datetime` | Có | Không | Không | OpenAPI trong repo | Giữ nguyên |
+
+### Đọc bảng này thế nào
+
+Team A mới chỉ xác nhận **giá trị có thể null** cho năm field Hotel (`address`, `city`,
+`country`, `star_rating`, `description`). Họ **không** xác nhận rằng các key đó có thể
+vắng. Vì vậy model Team B khai chúng là bắt buộc-nhưng-nullable: `null` thì parse được,
+còn thiếu hẳn key thì dòng đó bị quarantine như mọi vi phạm contract khác.
+
+`city = null` làm `favorite_location` của khách không xác định được. Việc phát sinh một
+sự kiện chất lượng dữ liệu cho trường hợp đó, và việc dừng sớm cả lần chạy khi `/hotels`
+có lỗi parse, là **hai hạng mục riêng và chưa được triển khai**.
+
+Với Customer, Booking và Transaction, Team B **không tự nới** model dựa trên dữ liệu mẫu.
+Một field chưa từng thấy `null` trong seed hiện tại không có nghĩa là nó không thể `null`;
+chỉ có contract hoặc xác nhận của Team A mới kết luận được. Riêng
+`BookingRead.total_amount` đang có mâu thuẫn thật: OpenAPI **không** liệt kê nó trong
+`required`, trong khi model Team B khai bắt buộc. Nếu Team A bỏ field này đi thì dòng
+booking sẽ bị quarantine chứ không âm thầm sai — nhưng đây vẫn là câu hỏi mở, xem mục
+cuối tài liệu.
+
 ## Customer
 
 ### Response `CustomerRead`
@@ -257,3 +340,4 @@ Contract không bảo đảm tham chiếu luôn hợp lệ. Kiểm tra và cách
 - `Transaction.payment_method` là string tự do trong khi tồn tại resource `/payment-methods`. Giá trị của field này có bắt buộc khớp `PaymentMethod.name` không, và có bảng giá trị hợp lệ cố định không?
 - Pattern decimal string của `Booking.total_amount` và `Transaction.amount` cho phép dấu âm. Giá trị âm có phải trạng thái hợp lệ (ví dụ điều chỉnh, hoàn tiền) hay là dữ liệu lỗi?
 - Contract không khai báo unique cho `Customer.id`, `email`, `phone`. Team A có bảo đảm ba field này duy nhất ở tầng database không?
+- `BookingRead.total_amount` không nằm trong `required` của OpenAPI. Field này có luôn xuất hiện trong response không, và có thể `null` không? Model Team B đang khai bắt buộc và chưa đổi cho tới khi có câu trả lời.
