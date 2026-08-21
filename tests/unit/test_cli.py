@@ -2,6 +2,7 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
+from pydantic import SecretStr
 
 from customer_intelligence.cli import main
 
@@ -13,10 +14,15 @@ def _fake_settings():
     return SimpleNamespace(output_dir="OUT_DIR", report_dir="REPORT_DIR")
 
 
-def _fake_sprint1_settings(api_prefix: str):
+# A placeholder, not a credential: the CLI test never reaches Team A.
+FAKE_API_KEY = SecretStr("test-key-not-a-real-secret")
+
+
+def _fake_sprint1_settings(api_prefix: str, api_key=None):
     return lambda: SimpleNamespace(
         team_a_base_url="https://edp-main.example",
         team_a_api_prefix=api_prefix,
+        team_a_api_key=api_key,
         team_a_timeout_seconds=7.5,
         raw_snapshot_dir="RAW_DIR",
         output_dir="OUT_DIR",
@@ -24,16 +30,25 @@ def _fake_sprint1_settings(api_prefix: str):
     )
 
 
-@pytest.mark.parametrize("api_prefix", ["", "/api/v1"])
-def test_cli_sprint1_passes_base_url_timeout_and_api_prefix(monkeypatch, capsys, api_prefix):
-    # The route prefix reaches Team A only if the CLI forwards it, and an empty
-    # prefix has to travel just as reliably as a versioned one: it is what points
-    # ingestion at Team A's current root endpoints.
+@pytest.mark.parametrize(
+    ("api_prefix", "api_key"),
+    [
+        # No key and no prefix is today's live configuration; both have to travel
+        # just as reliably as the versioned, authenticated one they will become.
+        ("", None),
+        ("/api/v1", FAKE_API_KEY),
+    ],
+)
+def test_cli_sprint1_passes_base_url_timeout_prefix_and_api_key(
+    monkeypatch, capsys, api_prefix, api_key
+):
     captured = {}
 
     class FakeTeamAClient:
-        def __init__(self, base_url, timeout=10.0, client=None, api_prefix=""):
-            captured.update(base_url=base_url, timeout=timeout, api_prefix=api_prefix)
+        def __init__(self, base_url, timeout=10.0, client=None, api_prefix="", api_key=None):
+            captured.update(
+                base_url=base_url, timeout=timeout, api_prefix=api_prefix, api_key=api_key
+            )
 
         def __enter__(self):
             return self
@@ -51,7 +66,9 @@ def test_cli_sprint1_passes_base_url_timeout_and_api_prefix(monkeypatch, capsys,
         )
         return {"run_id": "sprint1-run-xyz"}
 
-    monkeypatch.setattr("customer_intelligence.cli.Settings", _fake_sprint1_settings(api_prefix))
+    monkeypatch.setattr(
+        "customer_intelligence.cli.Settings", _fake_sprint1_settings(api_prefix, api_key)
+    )
     monkeypatch.setattr("customer_intelligence.cli.TeamAClient", FakeTeamAClient)
     monkeypatch.setattr("customer_intelligence.cli.run_sprint1", fake_run_sprint1)
     monkeypatch.setattr(
@@ -64,12 +81,16 @@ def test_cli_sprint1_passes_base_url_timeout_and_api_prefix(monkeypatch, capsys,
     assert captured["base_url"] == "https://edp-main.example"
     assert captured["timeout"] == 7.5
     assert captured["api_prefix"] == api_prefix
+    assert captured["api_key"] is api_key
     assert isinstance(captured["client"], FakeTeamAClient)
     assert captured["raw_snapshot_dir"] == "RAW_DIR"
     assert captured["output_dir"] == "OUT_DIR"
     assert captured["report_dir"] == "REPORT_DIR"
     assert captured["as_of_date"] == date(2026, 8, 21)
-    assert "sprint1-run-xyz" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "sprint1-run-xyz" in out
+    # Whatever the CLI prints about the run, the key is not part of it.
+    assert "test-key-not-a-real-secret" not in out
 
 
 def test_cli_sprint3_recommendations_passes_run_ids_and_rules_path(monkeypatch, capsys):

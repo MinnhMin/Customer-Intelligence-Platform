@@ -90,6 +90,7 @@ những biến cần cho v1.0:
 |---|---|
 | `TEAM_A_BASE_URL` | Base URL API Team A, **chỉ gồm scheme và host**, không chứa version hay path. **Chỉ dùng cho ingestion Sprint 1**, không dùng khi phục vụ API/Dashboard |
 | `TEAM_A_API_PREFIX` | Route prefix ghép trước `/customers`, `/bookings`, `/hotels`, `/transactions`. Mặc định **rỗng** vì Team A live đang phục vụ bốn endpoint ở root |
+| `TEAM_A_API_KEY` | **Tùy chọn**, dùng khi Team A bật authentication. Có giá trị thì mỗi request tới Team A mang header `X-API-Key`; để trống thì không gửi header nào |
 | `TEAM_A_TIMEOUT_SECONDS` | Timeout mỗi request tới Team A (mặc định `10`) |
 | `RAW_SNAPSHOT_DIR` | Nơi lưu snapshot thô của mỗi lần ingest (mặc định `data/raw`) |
 | `OUTPUT_DIR` | Nơi ghi dataset đã publish (mặc định `data/output`) |
@@ -107,6 +108,16 @@ sớm hơn thời điểm đó sẽ làm mọi request rơi vào `404`. Slash đ
 `/api/v1`, `api/v1/` và `/api/v1/` cho ra cùng một URL, và base URL có hay không có slash
 cuối đều đúng. Ngược lại, **đừng** viết version vào `TEAM_A_BASE_URL`: version nằm cả ở
 hai biến sẽ tạo ra đường dẫn lặp như `/api/v1/api/v1/customers`.
+
+**API key của Team A là tùy chọn.** Team A chưa bật authentication, nên để trống
+`TEAM_A_API_KEY` là đúng cho thời điểm này: client không gửi header `X-API-Key` và
+ingestion chạy y như trước. Có thể điền trước khi Team A bật auth — một header không
+được dùng tới thì bị bỏ qua — nên không cần canh đúng thời điểm họ deploy.
+
+Key là **secret**: không commit nó, không dán vào issue hay tài liệu, và không đưa vào
+log, report, manifest hay bất kỳ bằng chứng nào. `.env.example` chỉ chứa tên biến với
+giá trị rỗng. Trong mã nguồn, key được giữ dưới dạng `SecretStr` nên khi in `Settings`
+hoặc `model_dump()` sẽ ra chỗ giữ chỗ chứ không ra giá trị thật.
 
 Ba biến `run_id` **không có giá trị mặc định** và cố ý để trống trong `.env.example`: mỗi
 lần chạy pipeline sinh ra một `run_id` mới, nên chúng chỉ có nghĩa sau khi anh đã chạy

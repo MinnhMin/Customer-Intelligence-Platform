@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from datetime import datetime, timezone
 
 import httpx
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from customer_intelligence.contracts.booking import Booking
 from customer_intelligence.contracts.common import ApiEnvelope
@@ -36,6 +36,28 @@ def normalize_api_prefix(api_prefix: str) -> str:
     return "/" + "/".join(segments) if segments else ""
 
 
+def auth_headers(api_key: str | SecretStr | None) -> dict[str, str]:
+    """Return the ``X-API-Key`` header, or nothing when no key is configured.
+
+    Accepts a SecretStr so ``Settings.team_a_api_key`` can be passed straight
+    through. The returned dict holds the key in the clear -- it has to, it is about
+    to become an HTTP header -- so callers should build it per request and let it
+    go, rather than keeping it around. An empty or whitespace-only key counts as no
+    key, so a blank ``TEAM_A_API_KEY=`` in an env file never sends an empty header.
+    """
+    raw = api_key.get_secret_value() if isinstance(api_key, SecretStr) else api_key
+    if not raw or not raw.strip():
+        return {}
+    return {"X-API-Key": raw}
+
+
+def _as_secret(api_key: str | SecretStr | None) -> SecretStr | None:
+    """Wrap a configured key so the client never stores a bare string."""
+    if api_key is None or isinstance(api_key, SecretStr):
+        return api_key
+    return SecretStr(api_key)
+
+
 class TeamAClient:
     def __init__(
         self,
@@ -43,12 +65,20 @@ class TeamAClient:
         timeout: float = 10.0,
         client: httpx.Client | None = None,
         api_prefix: str = "",
+        api_key: str | SecretStr | None = None,
     ):
         # Team A serves the four list endpoints at the host root today, so the
         # prefix is empty by default. When Team A deploys versioning, setting
         # TEAM_A_API_PREFIX to "/api/v1" moves every request without touching the
         # endpoint methods or any parsing below.
         self._api_prefix = normalize_api_prefix(api_prefix)
+        # Normally None: Team A has authentication switched off, and while this is
+        # unset no header is sent at all. Setting it earlier is harmless because an
+        # unused header is ignored. Held as a SecretStr, so the client itself never
+        # carries the key in the clear; the raw value exists only inside the header
+        # dict built for one request, below. That still is not a licence to log
+        # client internals or a live request object.
+        self._api_key = _as_secret(api_key)
         self._client = client or httpx.Client(base_url=normalize_base_url(base_url), timeout=timeout)
         self._owns_client = client is None
         self.raw_pages: dict[str, list[dict]] = {}
@@ -87,7 +117,11 @@ class TeamAClient:
         self.parse_errors[path] = []
         # `path` stays the logical endpoint ("/customers") for raw_pages,
         # fetched_at and parse_errors; only the URL carries the configured prefix.
-        response = self._client.get(self._request_path(path), params=filters or None)
+        response = self._client.get(
+            self._request_path(path),
+            params=filters or None,
+            headers=auth_headers(self._api_key) or None,
+        )
         try:
             response.raise_for_status()
             payload = response.json()

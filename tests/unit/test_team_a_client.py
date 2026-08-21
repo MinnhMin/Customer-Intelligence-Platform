@@ -1,9 +1,11 @@
 import httpx
 import pytest
+from pydantic import SecretStr
 
 from customer_intelligence.clients.team_a import (
     TeamAApiError,
     TeamAClient,
+    auth_headers,
     normalize_api_prefix,
     normalize_base_url,
 )
@@ -145,23 +147,27 @@ def _empty_envelope(request: httpx.Request) -> httpx.Response:
     )
 
 
-def _urls_for_all_endpoints(base_url: str, api_prefix: str = "") -> list[str]:
-    """Call all four endpoints and return the full URLs Team A would receive.
+def _requests_for_all_endpoints(base_url: str, api_prefix: str = "", **client_kwargs) -> list[httpx.Request]:
+    """Call all four endpoints and return the requests Team A would receive.
 
     The harness client is built from the raw ``base_url`` on purpose, so a base URL
     written with a trailing slash is exercised exactly as httpx would join it.
     """
-    urls: list[str] = []
+    seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        urls.append(str(request.url))
+        seen.append(request)
         return _empty_envelope(request)
 
     with httpx.Client(base_url=base_url, transport=httpx.MockTransport(handler)) as http_client:
-        with TeamAClient(base_url, client=http_client, api_prefix=api_prefix) as client:
+        with TeamAClient(base_url, client=http_client, api_prefix=api_prefix, **client_kwargs) as client:
             for endpoint in ENDPOINT_ORDER:
                 list(getattr(client, endpoint)())
-    return urls
+    return seen
+
+
+def _urls_for_all_endpoints(base_url: str, api_prefix: str = "") -> list[str]:
+    return [str(request.url) for request in _requests_for_all_endpoints(base_url, api_prefix)]
 
 
 @pytest.mark.integration_api
@@ -271,3 +277,103 @@ def test_normalize_api_prefix(raw: str, expected: str):
 )
 def test_normalize_base_url(raw: str, expected: str):
     assert normalize_base_url(raw) == expected
+
+
+# --- Optional X-API-Key. Team A has authentication switched off today, so the
+# default is to send no header at all; the key may be configured ahead of time. ---
+
+API_KEY = "test-key-not-a-real-secret"
+
+
+@pytest.mark.integration_api
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [
+        # No key at all, and the three ways a key can be "present but blank":
+        # a `TEAM_A_API_KEY=` line in an env file must never become an empty header.
+        (None, {}),
+        ("", {}),
+        ("   ", {}),
+        (SecretStr(""), {}),
+        # A real key, plain and wrapped the way Settings holds it.
+        (API_KEY, {"X-API-Key": API_KEY}),
+        (SecretStr(API_KEY), {"X-API-Key": API_KEY}),
+    ],
+)
+def test_auth_headers(configured, expected):
+    assert auth_headers(configured) == expected
+
+
+@pytest.mark.integration_api
+def test_without_a_key_no_endpoint_sends_the_header():
+    for request in _requests_for_all_endpoints(LIVE_BASE_URL):
+        assert "X-API-Key" not in request.headers
+
+
+@pytest.mark.integration_api
+def test_a_configured_key_is_sent_on_all_four_endpoints():
+    """Wrapped in a SecretStr, which is the type Settings actually hands the client.
+
+    test_auth_headers covers plain strings and SecretStr side by side; using the
+    SecretStr here is what pins the real path from configuration to HTTP header.
+    """
+    requests = _requests_for_all_endpoints(LIVE_BASE_URL, api_key=SecretStr(API_KEY))
+
+    assert [request.url.path for request in requests] == [
+        "/customers",
+        "/bookings",
+        "/hotels",
+        "/transactions",
+    ]
+    for request in requests:
+        assert request.headers["X-API-Key"] == API_KEY
+
+
+@pytest.mark.integration_api
+def test_the_key_changes_the_headers_and_nothing_about_the_urls():
+    with_key = [str(request.url) for request in _requests_for_all_endpoints(LIVE_BASE_URL, api_key=API_KEY)]
+
+    assert with_key == _urls_for_all_endpoints(LIVE_BASE_URL)
+
+
+@pytest.mark.integration_api
+def test_a_failed_request_does_not_carry_the_key_into_the_error():
+    """The key must not reach an exception message, which is what gets logged."""
+    transport = httpx.MockTransport(lambda request: httpx.Response(500, text="upstream boom", request=request))
+    with httpx.Client(base_url=LIVE_BASE_URL, transport=transport) as http_client:
+        with TeamAClient(LIVE_BASE_URL, client=http_client, api_key=API_KEY) as client:
+            with pytest.raises(TeamAApiError) as error:
+                list(client.customers())
+
+    assert API_KEY not in str(error.value)
+    assert API_KEY not in repr(error.value)
+
+
+@pytest.mark.integration_api
+def test_a_client_built_without_a_key_still_works_unchanged():
+    """Backward compatibility: every existing caller omits the key argument."""
+    with httpx.Client(
+        base_url=LIVE_BASE_URL, transport=httpx.MockTransport(_empty_envelope)
+    ) as http_client:
+        with TeamAClient(LIVE_BASE_URL, client=http_client) as client:
+            assert list(client.customers()) == []
+            assert client.parse_errors["/customers"] == []
+
+
+@pytest.mark.integration_api
+@pytest.mark.parametrize("configured", [API_KEY, SecretStr(API_KEY)])
+def test_the_client_does_not_hold_the_key_in_the_clear(configured):
+    """Whatever the caller passes, the client stores a SecretStr, not a bare string.
+
+    A dict of ready-made headers would keep the key readable for the lifetime of the
+    client, so a stray dump of client internals would print it. Holding the secret
+    and rebuilding the header per request keeps that window down to one request.
+    """
+    with httpx.Client(
+        base_url=LIVE_BASE_URL, transport=httpx.MockTransport(_empty_envelope)
+    ) as http_client:
+        with TeamAClient(LIVE_BASE_URL, client=http_client, api_key=configured) as client:
+            # Reaching into a private attribute is the point here: this test is
+            # about how the client stores the key, not about what it sends.
+            assert API_KEY not in repr(vars(client))
+            assert isinstance(client._api_key, SecretStr)

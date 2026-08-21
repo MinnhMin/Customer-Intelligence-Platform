@@ -76,6 +76,7 @@ def main() -> None:
             settings.team_a_base_url,
             settings.team_a_timeout_seconds,
             api_prefix=settings.team_a_api_prefix,
+            api_key=settings.team_a_api_key,
         ) as client:
             print(run_sprint1(client, settings.raw_snapshot_dir, settings.output_dir, settings.report_dir, args.as_of_date))
     elif args.command == "run-sprint2-prevalidation":

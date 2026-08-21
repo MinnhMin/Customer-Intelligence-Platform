@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +18,12 @@ class Settings(BaseSettings):
     # announces that versioning is deployed; leading and trailing slashes are
     # normalised, so "/api/v1", "api/v1/" and "/api/v1/" behave identically.
     team_a_api_prefix: str = ""
+    # TEAM_A_API_KEY is optional and unset by default. Team A has not enabled
+    # authentication yet, and while this is empty the client sends no X-API-Key
+    # header at all, so ingestion behaves exactly as before. It is a SecretStr so
+    # that a Settings repr, a log line or model_dump() shows a placeholder instead
+    # of the key; the value is unwrapped only where the request header is built.
+    team_a_api_key: SecretStr | None = None
     team_a_timeout_seconds: float = 10.0
     raw_snapshot_dir: Path = Path("data/raw")
     output_dir: Path = Path("data/output")
