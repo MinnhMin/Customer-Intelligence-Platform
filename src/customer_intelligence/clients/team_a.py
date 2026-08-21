@@ -58,6 +58,44 @@ def _as_secret(api_key: str | SecretStr | None) -> SecretStr | None:
     return SecretStr(api_key)
 
 
+# Sprint 1 reads a full snapshot of every source on every run. `updated_at` is
+# record metadata -- useful for choosing a canonical row during identity
+# resolution -- but it is not an ingestion watermark, and Team A has not settled
+# what it means for a consumer that only wants the changes. Until they do, a
+# filtered run would skip any record whose state moved without `updated_at`
+# moving, and its result would depend on when the previous run happened.
+#
+# The names below are the ones a watermark would plausibly arrive under. This is
+# a deliberate list, not a pattern match: pagination parameters (`page`,
+# `page_size`, `sort`, `order`, `cursor`) are legitimate and must keep working
+# when Team A deploys pagination.
+WATERMARK_QUERY_PARAMS = frozenset({
+    "updated_at",
+    "updated_since",
+    "updated_after",
+    "modified_since",
+    "modified_after",
+    "changed_since",
+    "since",
+    "watermark",
+})
+
+
+class IncrementalIngestionNotSupported(RuntimeError):
+    """Raised when a caller tries to narrow a source read to what changed."""
+
+
+def reject_watermark_filters(filters: dict) -> None:
+    """Fail before the request when a query would turn a full read into a delta."""
+    offending = sorted(name for name in filters if name.lower() in WATERMARK_QUERY_PARAMS)
+    if offending:
+        raise IncrementalIngestionNotSupported(
+            f"Sprint 1 reads a full snapshot of every source; it does not support an "
+            f"incremental updated_at watermark. Refused query parameter(s): "
+            f"{', '.join(offending)}."
+        )
+
+
 class TeamAClient:
     def __init__(
         self,
@@ -109,6 +147,9 @@ class TeamAClient:
         self.close()
 
     def _records(self, path: str, model, **filters) -> Iterator:
+        # Full-snapshot policy, checked before the request is built so a delta
+        # read can never reach Team A.
+        reject_watermark_filters(filters)
         # Team A's list endpoints have no pagination in the current contract
         # (docs/sprint1/team_a_contract_data_dictionary.md); one GET returns
         # the full list. Revisit this if Team A adds pagination later.

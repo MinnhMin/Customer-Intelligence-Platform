@@ -3,12 +3,16 @@ import pytest
 from pydantic import SecretStr
 
 from customer_intelligence.clients.team_a import (
+    WATERMARK_QUERY_PARAMS,
+    IncrementalIngestionNotSupported,
     TeamAApiError,
     TeamAClient,
     auth_headers,
     normalize_api_prefix,
     normalize_base_url,
+    reject_watermark_filters,
 )
+from customer_intelligence.contracts.customer import Customer
 
 
 @pytest.mark.core_dq
@@ -411,3 +415,59 @@ def test_the_client_does_not_hold_the_key_in_the_clear(configured):
             # about how the client stores the key, not about what it sends.
             assert API_KEY not in repr(vars(client))
             assert isinstance(client._api_key, SecretStr)
+
+
+# --- Full snapshot, never an incremental read ------------------------------
+#
+# `updated_at` stays in the records and identity resolution still uses it to pick
+# a canonical row; what is refused here is using it to narrow what a run reads.
+# Those are different things and the tests for the first live elsewhere.
+
+
+# Driven off the set itself, so a name added to the policy cannot arrive without
+# coverage.
+@pytest.mark.core_dq
+@pytest.mark.parametrize("watermark", sorted(WATERMARK_QUERY_PARAMS))
+def test_every_declared_watermark_query_is_refused(watermark):
+    with pytest.raises(IncrementalIngestionNotSupported) as error:
+        reject_watermark_filters({watermark: "2026-07-23T00:00:00Z"})
+
+    message = str(error.value)
+    assert "full snapshot" in message
+    assert "incremental updated_at watermark" in message
+    assert watermark in message
+
+
+@pytest.mark.core_dq
+def test_a_watermark_is_matched_whatever_the_casing():
+    """Query parameters are typed by hand; casing must not open a way past the policy."""
+    with pytest.raises(IncrementalIngestionNotSupported):
+        reject_watermark_filters({"UPDATED_AT": "2026-07-23T00:00:00Z"})
+
+
+@pytest.mark.core_dq
+@pytest.mark.parametrize("allowed", ["page", "page_size", "limit", "sort", "order", "cursor"])
+def test_pagination_style_parameters_are_not_refused(allowed):
+    """Pagination splits one full read into pages; it does not make it a delta read.
+    The client does not accept these yet -- that is a separate item -- but this
+    policy must not be what stands in the way when it does."""
+    reject_watermark_filters({allowed: "1"})
+
+
+@pytest.mark.core_dq
+def test_a_watermark_fails_before_any_request_is_sent():
+    requested = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        return _empty_envelope(request)
+
+    with httpx.Client(base_url=LIVE_BASE_URL, transport=httpx.MockTransport(handler)) as http_client:
+        with TeamAClient(LIVE_BASE_URL, client=http_client) as client:
+            # Reaching for the private request helper on purpose: no public method
+            # takes a query, so this is the only way to prove the guard sits in
+            # front of the transport rather than behind it.
+            with pytest.raises(IncrementalIngestionNotSupported):
+                list(client._records("/customers", Customer, updated_at="2026-07-23T00:00:00Z"))
+
+    assert requested == []

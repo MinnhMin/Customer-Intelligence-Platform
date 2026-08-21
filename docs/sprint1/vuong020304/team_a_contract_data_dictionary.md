@@ -142,6 +142,45 @@ chỉ có contract hoặc xác nhận của Team A mới kết luận được. 
 booking sẽ bị quarantine chứ không âm thầm sai — nhưng đây vẫn là câu hỏi mở, xem mục
 cuối tài liệu.
 
+### Mỗi lần chạy đọc toàn bộ nguồn
+
+Ba khái niệm dưới đây hay bị gộp làm một, nên tách rõ trước:
+
+- **`updated_at`** là metadata của **một bản ghi**: lần cuối bản ghi đó đổi.
+- **Full snapshot** là **phạm vi đọc của cả lần chạy**: đọc hết mọi bản ghi hiện có.
+- **Watermark** là mốc để chỉ lấy **phần đã thay đổi** kể từ lần chạy trước.
+
+Sprint 1 dùng khái niệm thứ nhất, luôn làm khái niệm thứ hai, và **không bao giờ** làm
+khái niệm thứ ba. Mỗi lần chạy đọc đầy đủ cả bốn nguồn `/customers`, `/hotels`,
+`/bookings`, `/transactions`.
+
+`updated_at` **vẫn được dùng** — nó nằm nguyên trong raw snapshot, và identity
+resolution vẫn dựa vào nó để chọn bản ghi canonical khi có trùng. Thứ bị cấm là dùng nó
+để **giới hạn phạm vi đọc**.
+
+Lý do: semantics của `updated_at` cho mục đích incremental sync **chưa được Team A
+chốt**. Chừng nào chưa có cam kết rằng mọi thay đổi đều làm `updated_at` nhích lên, một
+lần chạy lọc theo mốc đó có thể bỏ sót bản ghi vừa đổi trạng thái — doanh thu tính ra
+sai mà không có dấu hiệu nào để nhận ra. Nó cũng làm lần chạy mất tính tái lập: kết quả
+sẽ phụ thuộc vào việc lần chạy trước diễn ra khi nào.
+
+Đây là **chính sách nội bộ của Team B**, không chờ Team A trả lời. Nếu sau này Team A
+công bố cam kết về `updated_at`, việc đổi chính sách cần một quyết định riêng có ghi
+chép, không phải một lần refactor.
+
+Vì vậy Team B không có, và không được thêm: biến cấu hình watermark, tham số CLI, field
+manifest hay file state lưu mốc thời gian. Trong manifest, `fetched_at` là **bằng chứng
+lần chạy này đọc mỗi nguồn lúc nào**, không phải mốc để lần sau đọc tiếp từ đó.
+
+Client từ chối ngay ở tầng dựng request nếu có ai truyền `updated_at`, `updated_since`,
+`since` hay tên tương đương làm query — lỗi xảy ra **trước** khi request rời máy.
+
+**Quan hệ với pagination sắp tới.** Pagination **không** biến ingestion thành incremental.
+Nó chỉ chia một lần đọc đầy đủ thành nhiều trang. Khi Team A deploy pagination, client
+phải lặp cho tới khi đọc đủ `pagination.total`; đọc trang đầu rồi dừng cũng sai y như lọc
+theo watermark, chỉ khác cách sai. Tham số `page`, `page_size`, `sort`, `order` là hợp lệ
+và không bị chính sách này chặn.
+
 ### Ngày chốt ảnh chụp của một lần chạy live
 
 `as_of_date` là **ngày chốt ảnh chụp dữ liệu** — mốc mà mọi metric được tính tới — chứ

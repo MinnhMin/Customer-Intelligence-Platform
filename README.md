@@ -120,6 +120,11 @@ log, report, manifest hay bất kỳ bằng chứng nào. `.env.example` chỉ c
 giá trị rỗng. Trong mã nguồn, key được giữ dưới dạng `SecretStr` nên khi in `Settings`
 hoặc `model_dump()` sẽ ra chỗ giữ chỗ chứ không ra giá trị thật.
 
+**Mỗi lần chạy Sprint 1 đọc toàn bộ bốn nguồn Team A.** Không có chế độ chỉ đọc phần
+thay đổi, và không có biến cấu hình nào để bật nó. `updated_at` là metadata của từng bản
+ghi, không phải mốc để giới hạn phạm vi đọc — chi tiết và lý do nằm trong
+[Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md).
+
 **`SPRINT1_SOURCE_MODE` và ngày chốt ảnh chụp.** `as_of_date` là **ngày chốt ảnh chụp
 dữ liệu** — mốc mà mọi metric được tính tới — chứ không phải ngày chạy lệnh. Hỏi nguồn
 live một ngày chốt ở **tương lai** sẽ cho ra một ảnh chụp trông đầy đủ nhưng thiếu mọi

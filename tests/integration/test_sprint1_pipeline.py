@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from customer_intelligence.clients.team_a import TeamAClient
+from customer_intelligence.clients.team_a import WATERMARK_QUERY_PARAMS, TeamAClient
 from customer_intelligence.pipelines.admission import AsOfDateNotAdmissible, SourceMode
 from customer_intelligence.pipelines.sprint1 import HotelSourceParseError, run_sprint1
 
@@ -526,3 +526,84 @@ def test_a_run_that_declares_no_mode_is_treated_as_live(tmp_path):
                     client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports",
                     FUTURE_AS_OF_DATE,
                 )
+
+
+# --- Full snapshot every run -----------------------------------------------
+#
+# Three separate ideas that are easy to blur together:
+#   - `updated_at` is metadata on a record;
+#   - a full snapshot is the scope one run reads;
+#   - a watermark is a marker for reading only what changed since last time.
+# Sprint 1 uses the first, always does the second, and never does the third.
+
+EXPECTED_SOURCE_URLS = [
+    "http://team-a/api/v1/customers",
+    "http://team-a/api/v1/hotels",
+    "http://team-a/api/v1/bookings",
+    "http://team-a/api/v1/transactions",
+]
+
+
+def test_a_run_reads_all_four_sources_once_with_no_query_string(tmp_path):
+    """Exact URLs, so this pins three things at once: every source is read, each is
+    read once under the current unpaginated contract, and nothing narrows it."""
+    requested, transport = _client_that_records_requests()
+
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    assert requested == EXPECTED_SOURCE_URLS
+
+
+def _transport_with_spread_customer_timestamps(request: httpx.Request) -> httpx.Response:
+    """Give each customer a different `updated_at`, years apart."""
+    name = request.url.path.rsplit("/", 1)[-1] + ".json"
+    payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / name).read_text(encoding="utf-8"))
+    if name == "customers.json":
+        for index, row in enumerate(payload["data"]):
+            row["updated_at"] = f"{2020 + index}-01-01T00:00:00Z"
+    return httpx.Response(200, json=payload, request=request)
+
+
+def test_no_record_is_dropped_for_being_old(tmp_path):
+    """The oldest record has to arrive alongside the newest: a run reads the source
+    as it stands, not the part of it that changed recently."""
+    transport = httpx.MockTransport(_transport_with_spread_customer_timestamps)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    snapshot = json.loads(
+        (tmp_path / "raw" / result["run_id"] / "customers.json").read_text(encoding="utf-8")
+    )
+    rows = snapshot["pages"][0]["data"]
+    timestamps = sorted(row["updated_at"] for row in rows)
+
+    assert len(timestamps) == len(rows) > 1
+    assert timestamps[0].startswith("2020-")
+    assert timestamps[-1].startswith(f"{2019 + len(rows)}-")
+    assert result["customers"] == len(rows)
+
+
+def test_the_manifest_carries_provenance_and_no_resume_marker(tmp_path):
+    """`fetched_at` says when this run read each source. It is provenance, not a
+    marker to resume from.
+
+    Deliberately not an exact-shape assertion: the manifest is expected to gain
+    evidence fields later (request ids, durations, schema fingerprints), and this
+    test has no business blocking those. It checks for the one thing the policy
+    forbids.
+    """
+    transport = httpx.MockTransport(fixture_transport)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    manifest = json.loads(
+        (tmp_path / "raw" / result["run_id"] / "manifest.json").read_text(encoding="utf-8")
+    )
+
+    assert manifest["endpoints"] == ["/customers", "/hotels", "/bookings", "/transactions"]
+    assert sorted(manifest["fetched_at"]) == sorted(manifest["endpoints"])
+    assert not set(manifest) & WATERMARK_QUERY_PARAMS
