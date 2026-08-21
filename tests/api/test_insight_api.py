@@ -7,6 +7,9 @@ from customer_intelligence.api.app import create_app
 from customer_intelligence.config import Settings
 from customer_intelligence.storage.snapshots import checksum_file
 
+# Sprint 2 Insight API over TestClient.
+pytestmark = pytest.mark.integration_api
+
 _SEGMENTS = {"VIP", "High Value", "Potential", "New Customer", "Inactive", "Churn Risk"}
 
 

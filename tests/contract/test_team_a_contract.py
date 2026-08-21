@@ -1,10 +1,15 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from customer_intelligence.contracts.booking import BookingListResponse
 from customer_intelligence.contracts.customer import CustomerListResponse
 from customer_intelligence.contracts.hotel import HotelListResponse
 from customer_intelligence.contracts.transaction import TransactionListResponse
+
+# Team A field contract: types, nullability, parsing.
+pytestmark = pytest.mark.core_dq
 
 
 ROOT = Path(__file__).parents[2]

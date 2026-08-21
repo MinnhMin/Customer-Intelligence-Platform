@@ -1,5 +1,10 @@
 from pathlib import Path
 
+import pytest
+
+# Approved RFM formula and its test vectors.
+pytestmark = pytest.mark.core_dq
+
 
 ROOT = Path(__file__).parents[2]
 FORMULA = ROOT / "docs" / "sprint2" / "minh" / "score_formula.md"

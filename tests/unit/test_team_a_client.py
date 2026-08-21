@@ -9,6 +9,7 @@ from customer_intelligence.clients.team_a import (
 )
 
 
+@pytest.mark.core_dq
 def test_client_reads_record_list():
     requested_paths = []
 
@@ -39,6 +40,7 @@ def test_client_reads_record_list():
     assert requested_paths == ["/api/v1/customers"]
 
 
+@pytest.mark.core_dq
 def test_client_reads_transactions():
     transaction = {
         "id": 1,
@@ -63,6 +65,7 @@ def test_client_reads_transactions():
     assert transactions[0].amount == 120
 
 
+@pytest.mark.core_dq
 def test_client_accepts_nullable_hotel_fields_from_contract():
     hotel = {
         "id": 1,
@@ -90,6 +93,7 @@ def test_client_accepts_nullable_hotel_fields_from_contract():
     assert client.parse_errors["/hotels"] == []
 
 
+@pytest.mark.core_dq
 def test_client_wraps_invalid_envelope_as_team_a_error():
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json=[], request=request))
     with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
@@ -98,6 +102,7 @@ def test_client_wraps_invalid_envelope_as_team_a_error():
                 list(client.customers())
 
 
+@pytest.mark.core_dq
 def test_client_tolerates_one_invalid_record_without_discarding_the_batch():
     good = {
         "id": 1,
@@ -159,6 +164,7 @@ def _urls_for_all_endpoints(base_url: str, api_prefix: str = "") -> list[str]:
     return urls
 
 
+@pytest.mark.integration_api
 def test_bare_base_url_without_prefix_calls_the_four_root_endpoints():
     assert _urls_for_all_endpoints(LIVE_BASE_URL) == [
         "https://edp-main.example/customers",
@@ -168,13 +174,17 @@ def test_bare_base_url_without_prefix_calls_the_four_root_endpoints():
     ]
 
 
+@pytest.mark.integration_api
 def test_trailing_slash_on_base_url_does_not_change_the_request_urls():
     assert _urls_for_all_endpoints(LIVE_BASE_URL + "/") == _urls_for_all_endpoints(LIVE_BASE_URL)
 
 
-@pytest.mark.parametrize("api_prefix", ["/api/v1", "api/v1/", "/api/v1/", "api/v1"])
-def test_every_spelling_of_the_prefix_builds_the_same_versioned_urls(api_prefix: str):
-    assert _urls_for_all_endpoints(LIVE_BASE_URL, api_prefix) == [
+@pytest.mark.integration_api
+def test_a_configured_prefix_builds_the_versioned_urls():
+    """One spelling is enough here: test_normalize_api_prefix already proves that
+    "api/v1", "/api/v1/" and "api/v1/" all normalise to the value used below, so
+    repeating them at the URL layer would re-test the normaliser, not the client."""
+    assert _urls_for_all_endpoints(LIVE_BASE_URL, "/api/v1") == [
         "https://edp-main.example/api/v1/customers",
         "https://edp-main.example/api/v1/bookings",
         "https://edp-main.example/api/v1/hotels",
@@ -182,14 +192,15 @@ def test_every_spelling_of_the_prefix_builds_the_same_versioned_urls(api_prefix:
     ]
 
 
+@pytest.mark.integration_api
 @pytest.mark.parametrize(
     ("base_url", "api_prefix"),
     [
-        (LIVE_BASE_URL, ""),
+        # Only a trailing slash on the base URL can meet a leading slash on the path,
+        # so these two are where "//" would appear. The bare-base combinations are
+        # already pinned by exact URL equality in the two tests above.
         (LIVE_BASE_URL + "/", ""),
-        (LIVE_BASE_URL, "/api/v1"),
         (LIVE_BASE_URL + "/", "/api/v1/"),
-        (LIVE_BASE_URL + "/", "api/v1"),
     ],
 )
 def test_no_url_contains_a_double_slash_after_the_scheme(base_url: str, api_prefix: str):
@@ -197,6 +208,8 @@ def test_no_url_contains_a_double_slash_after_the_scheme(base_url: str, api_pref
         assert "//" not in url.split("://", 1)[1]
 
 
+@pytest.mark.core_dq
+@pytest.mark.integration_api
 def test_client_records_stay_keyed_by_the_logical_endpoint_path_under_a_prefix():
     # The prefix belongs to the URL only: raw_pages, fetched_at and parse_errors
     # are keyed by "/hotels" so the pipeline's gates and manifests keep working.
@@ -211,11 +224,13 @@ def test_client_records_stay_keyed_by_the_logical_endpoint_path_under_a_prefix()
     assert "/hotels" in client.fetched_at
 
 
+@pytest.mark.integration_api
 def test_owned_client_normalises_the_base_url():
     with TeamAClient(LIVE_BASE_URL + "//") as client:
         assert client.base_url == LIVE_BASE_URL
 
 
+@pytest.mark.integration_api
 def test_prefix_defaults_to_empty():
     with httpx.Client(
         base_url=LIVE_BASE_URL, transport=httpx.MockTransport(_empty_envelope)
@@ -224,6 +239,7 @@ def test_prefix_defaults_to_empty():
             assert client.api_prefix == ""
 
 
+@pytest.mark.integration_api
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
@@ -243,6 +259,7 @@ def test_normalize_api_prefix(raw: str, expected: str):
     assert normalize_api_prefix(raw) == expected
 
 
+@pytest.mark.integration_api
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [

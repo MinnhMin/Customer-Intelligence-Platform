@@ -1,8 +1,13 @@
 from datetime import date
 
+import pytest
+
 from customer_intelligence.contracts.booking import Booking
 from customer_intelligence.contracts.transaction import Transaction
 from customer_intelligence.quality.checks import check_transactions
+
+# Revenue eligibility from transactions.
+pytestmark = pytest.mark.core_dq
 
 
 def _booking(**overrides) -> Booking:

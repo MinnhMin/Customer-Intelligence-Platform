@@ -2,7 +2,12 @@ import json
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from customer_intelligence.datasets.export import write_json_records
+
+# Decimal and date precision in published artifacts.
+pytestmark = pytest.mark.core_dq
 
 
 def test_decimal_is_exported_as_string_to_preserve_precision(tmp_path):

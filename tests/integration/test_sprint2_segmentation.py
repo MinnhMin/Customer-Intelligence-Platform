@@ -12,6 +12,9 @@ from customer_intelligence.pipelines.sprint2 import (
     run_sprint2_segmentation,
 )
 
+# Segmentation over published artifacts plus quarantine.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
+
 
 ROOT = Path(__file__).parents[2]
 
@@ -43,6 +46,7 @@ def _read_result(tmp_path, result: dict) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))[0]
 
 
+@pytest.mark.smoke
 def test_segmentation_runs_for_all_clean_eligible_rows(tmp_path):
     sprint1_result, prevalidation_result = _run_prevalidation(tmp_path)
 

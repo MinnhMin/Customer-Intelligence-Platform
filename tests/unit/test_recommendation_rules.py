@@ -10,6 +10,9 @@ import customer_intelligence.recommendations as recommendations
 import customer_intelligence.recommendations.rules as rules_module
 from customer_intelligence.recommendations import load_rules, ruleset_fingerprint
 
+# Recommendation rule evaluation and fallback.
+pytestmark = pytest.mark.core_dq
+
 
 ROOT = Path(__file__).parents[2]
 RULES_YAML = ROOT / "docs" / "sprint3" / "vuong020304" / "recommendation_rules_v1.yaml"

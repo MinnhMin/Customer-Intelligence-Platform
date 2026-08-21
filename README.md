@@ -320,3 +320,47 @@ không có `request_id`. Khi báo lỗi, gửi `request_id` cùng các `run_id` 
 - [Customer 360 Model](docs/sprint1/vuong020304/customer_360_model.md) — mô hình hợp nhất khách hàng.
 - [Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md) — bốn endpoint nguồn và quan hệ dữ liệu.
 - [Data Quality Report](docs/sprint1/toan/data_quality_report.md) — cách ghi nhận vấn đề chất lượng dữ liệu.
+
+**Quy trình làm việc**
+
+- [Chiến lược kiểm thử](docs/test_strategy.md) — bốn suite, ranh giới fixture với live probe, quy tắc de-duplication.
+
+## 11. Kiểm thử
+
+Toàn bộ test chạy offline: không có test nào gọi API thật của Team A hay Team C. Bốn lệnh
+dưới đây là bốn cách chọn trên **cùng một** bộ test, không phải bốn thư mục test khác nhau.
+
+| Lệnh | Chạy cái gì | Khi nào |
+|---|---|---|
+| `pytest -m smoke -q` | Một test đại diện cho mỗi chặng Sprint 1 → Sprint 2 → Sprint 3 → API → Dashboard, cộng một lần chạy liên tục qua cả năm chặng | Mỗi commit, và trước khi demo |
+| `pytest -m core_dq -q` | Metric, RFM, segment, rule gợi ý, nullability, quarantine, checksum, lineage | Khi sửa business hoặc data logic |
+| `pytest -m integration_api -q` | Pipeline trên fixture, repository, API `TestClient`, wiring Dashboard, contract/OpenAPI | Trước khi mở PR hoặc merge |
+| `pytest -q` | Regression: toàn bộ test offline | Trước release hoặc commit quan trọng |
+
+```powershell
+pytest -m smoke -q
+```
+
+```powershell
+pytest -m core_dq -q
+```
+
+```powershell
+pytest -m integration_api -q
+```
+
+```powershell
+pytest -q
+```
+
+**Regression không có marker riêng.** `pytest -q` là tập toàn bộ; một test không mang
+marker nào vẫn luôn chạy trong đó. Đừng cộng ba suite kia lại để suy ra độ phủ.
+
+Đừng nhầm `pytest -m smoke` với mục 5.5: mục 5.5 là smoke thủ công bằng `curl.exe` trên
+một API đang chạy thật, còn `pytest -m smoke` là suite tự động chạy offline trên fixture.
+
+Kiểm chứng với dữ liệu Team A thật nằm **ngoài pytest**: hiện chưa có lệnh probe riêng, nên
+cách duy nhất là trỏ `TEAM_A_BASE_URL` vào môi trường thật rồi chạy `run-sprint1` bằng tay.
+Về phía Team A lệnh đó chỉ gửi `GET`, nhưng nó **vẫn ghi** raw snapshot, dataset và report
+lên máy Team B, nên đừng coi là thao tác chỉ đọc. Chi tiết và các quy tắc kèm theo nằm trong
+[Chiến lược kiểm thử](docs/test_strategy.md).

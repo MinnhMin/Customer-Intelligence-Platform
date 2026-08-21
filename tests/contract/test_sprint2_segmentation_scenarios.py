@@ -1,5 +1,10 @@
 from pathlib import Path
 
+import pytest
+
+# Segmentation business scenarios.
+pytestmark = pytest.mark.core_dq
+
 
 ROOT = Path(__file__).parents[2]
 SCENARIOS = ROOT / "docs" / "sprint2" / "vuong020304" / "segmentation_scenario_validation.md"

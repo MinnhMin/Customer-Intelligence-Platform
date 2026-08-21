@@ -52,6 +52,9 @@ from customer_intelligence.reconciliation.v1 import (
     write_v1_reconciliation_report,
 )
 
+# Dashboard Sprint 3 layer over real artifacts, with checksum and torn-read guards.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
+
 ROOT = Path(__file__).resolve().parents[2]
 RULES_PATH = ROOT / "docs" / "sprint3" / "vuong020304" / "recommendation_rules_v1.yaml"
 APP_PATH = ROOT / "src" / "customer_intelligence" / "dashboard" / "app.py"
@@ -124,6 +127,7 @@ def _app_test(workspace, monkeypatch) -> AppTest:
 # --- READY ---------------------------------------------------------------------------
 
 
+@pytest.mark.smoke
 def test_ready_snapshot_exposes_recommendation_metadata_and_rows(workspace):
     snapshot = _repository(workspace).load()
 
@@ -454,6 +458,7 @@ def test_detail_still_renders_the_score_half_when_the_recommendation_layer_is_go
 # --- reconciliation ------------------------------------------------------------------
 
 
+@pytest.mark.smoke
 def test_dashboard_dataset_and_api_v1_agree_on_the_representative_fixture(workspace):
     repository = _repository(workspace)
     api = _V1TestClientProbe(TestClient(create_app(_settings(workspace))))

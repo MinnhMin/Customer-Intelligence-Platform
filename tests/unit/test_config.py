@@ -2,6 +2,9 @@ import pytest
 
 from customer_intelligence.config import Settings
 
+# Team A ingestion configuration: base URL and route prefix.
+pytestmark = pytest.mark.integration_api
+
 
 TEAM_A_ENV_VARS = ("TEAM_A_BASE_URL", "TEAM_A_API_PREFIX")
 

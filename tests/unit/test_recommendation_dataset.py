@@ -10,6 +10,9 @@ from customer_intelligence.datasets.recommendation_dataset import (
 )
 from customer_intelligence.recommendations import RuleProcessor, load_rules
 
+# Recommendation Dataset rows and evidence.
+pytestmark = pytest.mark.core_dq
+
 
 ROOT = Path(__file__).parents[2]
 RULES_YAML = ROOT / "docs" / "sprint3" / "vuong020304" / "recommendation_rules_v1.yaml"

@@ -2,6 +2,11 @@ from pathlib import Path
 
 import yaml
 
+import pytest
+
+# Team C mock contract and examples.
+pytestmark = pytest.mark.integration_api
+
 
 ROOT = Path(__file__).parents[2]
 CONTRACT = ROOT / "team-c-api-contract" / "openapi.yaml"

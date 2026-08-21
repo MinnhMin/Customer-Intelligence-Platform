@@ -2,6 +2,9 @@ import pytest
 
 from customer_intelligence.customer360.scoring import compute_rfm_score, run_scoring
 
+# RFM scoring.
+pytestmark = pytest.mark.core_dq
+
 
 def _row(**overrides) -> dict:
     base = {

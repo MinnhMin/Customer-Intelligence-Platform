@@ -4,6 +4,8 @@ from pathlib import Path
 
 import httpx
 
+import pytest
+
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.pipelines.sprint1 import run_sprint1
@@ -14,6 +16,9 @@ from customer_intelligence.pipelines.sprint2 import (
     run_sprint2_segmentation,
     run_sprint2_validation_report,
 )
+
+# Sprint 2 validation report end to end.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
 
 
 ROOT = Path(__file__).parents[2]

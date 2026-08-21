@@ -5,6 +5,9 @@ import yaml
 
 from customer_intelligence.recommendations import RuleProcessor, load_rules
 
+# Reviewed rule examples against the active ruleset.
+pytestmark = pytest.mark.core_dq
+
 ROOT = Path(__file__).parents[2]
 REVIEW = ROOT / "docs" / "sprint3" / "vuong020304" / "recommendation_rule_review.md"
 RULES = ROOT / "docs" / "sprint3" / "vuong020304" / "recommendation_rules_v1.yaml"

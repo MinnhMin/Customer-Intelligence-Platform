@@ -22,6 +22,9 @@ from customer_intelligence.pipelines.sprint3 import (
 from customer_intelligence.recommendations import RuleProcessor
 from customer_intelligence.storage.snapshots import checksum_file
 
+# Recommendation pipeline: lineage, quarantine, reproducibility.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
+
 
 ROOT = Path(__file__).parents[2]
 RULES_YAML = ROOT / "docs" / "sprint3" / "vuong020304" / "recommendation_rules_v1.yaml"
@@ -182,6 +185,7 @@ def write_rules(tmp_path, config, name="rules.json"):
     return path
 
 
+@pytest.mark.smoke
 def test_pipeline_publishes_dataset_and_report_with_lineage(snapshot):
     result = run(snapshot)
     report = read_report(snapshot, result["run_id"])

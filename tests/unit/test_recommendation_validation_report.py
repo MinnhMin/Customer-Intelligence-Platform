@@ -4,6 +4,9 @@ from customer_intelligence.quality.recommendation_validation_report import (
     build_recommendation_validation_report,
 )
 
+# Rule coverage and validation findings.
+pytestmark = pytest.mark.core_dq
+
 
 def _rule(rule_id, persona, *, enabled=True, priority=10, code=None, title=None) -> dict:
     return {

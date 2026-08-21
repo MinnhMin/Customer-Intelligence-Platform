@@ -1,5 +1,10 @@
 from pathlib import Path
 
+import pytest
+
+# Published Insight API specification.
+pytestmark = pytest.mark.integration_api
+
 
 ROOT = Path(__file__).parents[2]
 SPEC = ROOT / "docs" / "sprint2" / "minh" / "customer_insight_api_spec.md"

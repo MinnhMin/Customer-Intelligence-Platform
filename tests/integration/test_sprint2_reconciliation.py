@@ -46,6 +46,9 @@ from customer_intelligence.reconciliation.source import FileSourceProbe
 from customer_intelligence.reconciliation.team_a_mock import app as team_a_mock_app
 from customer_intelligence.storage.snapshots import checksum_file
 
+# Dataset, API and Dashboard reconciled on one fixture.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
+
 _OFFICIAL = set(OFFICIAL_SEGMENTS)
 _PII_KEYS = ("email", "phone", "birthday", "date_of_birth")
 

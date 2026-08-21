@@ -43,6 +43,9 @@ from customer_intelligence.dashboard.repository import (
 )
 from customer_intelligence.storage.snapshots import checksum_file
 
+# Dashboard loading (wiring) and its aggregations (data logic).
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
+
 SCORE_RUN_ID = "score-run-dash"
 SOURCE_RUN_ID = "source-run-dash"
 AS_OF_DATE = "2026-07-23"

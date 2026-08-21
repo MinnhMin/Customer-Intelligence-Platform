@@ -1,6 +1,8 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from customer_intelligence.contracts.booking import Booking
 from customer_intelligence.contracts.customer import Customer
 from customer_intelligence.contracts.hotel import Hotel
@@ -9,6 +11,9 @@ from customer_intelligence.customer360.metrics import compute_customer_metrics
 from customer_intelligence.customer360.normalization import normalize_customer
 from customer_intelligence.datasets.customer_dataset import build_customer_dataset
 from customer_intelligence.datasets.feature_dataset import build_feature_dataset
+
+# Customer metrics and feature values.
+pytestmark = pytest.mark.core_dq
 
 
 def _customer(**overrides) -> Customer:

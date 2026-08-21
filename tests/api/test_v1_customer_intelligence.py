@@ -23,6 +23,9 @@ from customer_intelligence.customer360.scoring import FORMULA_VERSION
 from customer_intelligence.customer360.segmentation import RULE_VERSION
 from customer_intelligence.storage.snapshots import checksum_file
 
+# Customer Intelligence API v1 over TestClient.
+pytestmark = pytest.mark.integration_api
+
 SOURCE_RUN_ID = "v1-source-run"
 SCORE_RUN_ID = "v1-score-run"
 REC_RUN_ID = "v1-recommendation-run"
@@ -273,6 +276,7 @@ def _assert_envelope(body: dict) -> None:
 
 
 @pytest.mark.parametrize("route", ROUTES)
+@pytest.mark.smoke
 def test_every_route_returns_the_canonical_envelope(client, route):
     response = client.get(f"/v1/customer/{VIP_CUSTOMER}/{route}")
 

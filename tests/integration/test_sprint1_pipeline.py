@@ -9,6 +9,9 @@ import pytest
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.pipelines.sprint1 import run_sprint1
 
+# Sprint 1 pipeline over fixtures plus the Data Quality Report.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
+
 
 ROOT = Path(__file__).parents[2]
 
@@ -158,6 +161,7 @@ def _transport_with_hotel_orphan_booking(requested_paths: list[str]):
     return transport
 
 
+@pytest.mark.smoke
 def test_sprint1_pipeline_acceptance_e2e(tmp_path):
     requested_paths = []
     transport = httpx.MockTransport(_transport_with_hotel_orphan_booking(requested_paths))

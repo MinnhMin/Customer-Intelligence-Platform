@@ -6,10 +6,15 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 import yaml
 
+import pytest
+
 from customer_intelligence.api.app import create_app
 from customer_intelligence.config import Settings
 from customer_intelligence.dashboard.repository import DashboardRepository
 from customer_intelligence.storage.snapshots import checksum_file
+
+# Demo deployment wiring: API and Dashboard on one snapshot.
+pytestmark = pytest.mark.integration_api
 
 
 SOURCE_RUN_ID = "render-demo-source-v1"
