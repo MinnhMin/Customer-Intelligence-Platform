@@ -142,6 +142,36 @@ chỉ có contract hoặc xác nhận của Team A mới kết luận được. 
 booking sẽ bị quarantine chứ không âm thầm sai — nhưng đây vẫn là câu hỏi mở, xem mục
 cuối tài liệu.
 
+### Ngày chốt ảnh chụp của một lần chạy live
+
+`as_of_date` là **ngày chốt ảnh chụp dữ liệu** — mốc mà mọi metric được tính tới — chứ
+không phải ngày chạy lệnh. Hai thứ này thường trùng nhau nên hay bị gọi lẫn, nhưng khi
+khác nhau thì hậu quả rất khác nhau.
+
+Sprint 1 **từ chối bắt đầu** một lần chạy `live` nếu `as_of_date` lớn hơn ngày hiện tại
+theo múi giờ `Asia/Ho_Chi_Minh`. Lý do: hỏi nguồn live một ngày chốt chưa xảy ra sẽ cho
+ra ảnh chụp trông đầy đủ nhưng thiếu mọi booking và thanh toán còn chưa phát sinh — sai
+mà không có dấu hiệu nào để nhận ra về sau. Ngày **bằng hôm nay** là hợp lệ.
+
+| Mode | Nguồn dữ liệu | `as_of_date` ở tương lai |
+|---|---|---|
+| `live` | API Team A thật | **Bị chặn** |
+| `fixture` | Dữ liệu tất định trong repo | Cho phép |
+| `backtest` | Dựng lại lịch sử | Cho phép |
+
+Mode được **khai báo tường minh** bởi bên gọi, không suy ra từ URL, hostname, transport
+hay thư mục output: một mock server và Team A thật nhìn từ trong pipeline là giống nhau,
+và đoán sai theo chiều nào cũng tệ hơn là được cho biết. Mặc định là `live` vì đó là mode
+chặt nhất, nên bên gọi quên khai báo thì bị kiểm tra chặt hơn chứ không lỏng hơn. Tên mode
+sai thì báo lỗi ngay, không âm thầm quay về một mode khác.
+
+Kiểm tra này chạy **trước mọi thao tác**: trước request đầu tiên tới Team A, trước khi có
+`run_id`, và trước khi tạo bất kỳ thư mục hay file nào dưới `raw`, `output`, `reports`.
+
+**Đừng nhầm với mốc cắt transaction.** Mốc cắt quyết định giao dịch nào được tính vào
+doanh thu bên trong một lần chạy; kiểm tra ở đây chỉ quyết định lần chạy có được bắt đầu
+hay không. Hai thứ độc lập, và hạng mục này không đổi cách tính bất kỳ metric nào.
+
 ## Customer
 
 ### Response `CustomerRead`

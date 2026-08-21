@@ -23,6 +23,7 @@ from pathlib import Path
 import httpx
 
 from customer_intelligence.clients.team_a import TeamAClient
+from customer_intelligence.pipelines.admission import SourceMode
 from customer_intelligence.pipelines.sprint1 import run_sprint1
 
 ROOT = Path(__file__).parents[4]
@@ -71,7 +72,10 @@ def main():
     try:
         with httpx.Client(base_url="http://team-a/api/v1", transport=httpx.MockTransport(transport)) as http:
             with TeamAClient("http://team-a/api/v1", client=http) as client:
-                result = run_sprint1(client, tmp / "raw", tmp / "out", tmp / "rep", AS_OF)
+                result = run_sprint1(
+                    client, tmp / "raw", tmp / "out", tmp / "rep", AS_OF,
+                    source_mode=SourceMode.backtest,
+                )
         rows = json.loads((tmp / "out" / result["run_id"] / "customer_feature_dataset.json").read_text(encoding="utf-8"))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

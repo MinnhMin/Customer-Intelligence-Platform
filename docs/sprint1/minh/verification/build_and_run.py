@@ -19,6 +19,7 @@ from pathlib import Path
 import httpx
 
 from customer_intelligence.clients.team_a import TeamAClient
+from customer_intelligence.pipelines.admission import SourceMode
 from customer_intelligence.pipelines.sprint1 import run_sprint1
 
 HERE = Path(__file__).parent
@@ -221,7 +222,10 @@ def run_case(case_dir):
     try:
         with httpx.Client(base_url="http://team-a/api/v1", transport=httpx.MockTransport(transport)) as http:
             with TeamAClient("http://team-a/api/v1", client=http) as client:
-                result = run_sprint1(client, tmp / "raw", tmp / "out", tmp / "rep", AS_OF)
+                result = run_sprint1(
+                    client, tmp / "raw", tmp / "out", tmp / "rep", AS_OF,
+                    source_mode=SourceMode.backtest,
+                )
         run_id = result["run_id"]
         features = json.loads((tmp / "out" / run_id / "customer_feature_dataset.json").read_text(encoding="utf-8"))
         report = json.loads((tmp / "rep" / run_id / "data_quality_report.json").read_text(encoding="utf-8"))

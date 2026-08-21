@@ -78,7 +78,14 @@ def main() -> None:
             api_prefix=settings.team_a_api_prefix,
             api_key=settings.team_a_api_key,
         ) as client:
-            print(run_sprint1(client, settings.raw_snapshot_dir, settings.output_dir, settings.report_dir, args.as_of_date))
+            print(run_sprint1(
+                client,
+                settings.raw_snapshot_dir,
+                settings.output_dir,
+                settings.report_dir,
+                args.as_of_date,
+                source_mode=settings.sprint1_source_mode,
+            ))
     elif args.command == "run-sprint2-prevalidation":
         print(run_sprint2_prevalidation(args.source_run_id, settings.output_dir, settings.report_dir))
     elif args.command == "run-sprint2-scoring":

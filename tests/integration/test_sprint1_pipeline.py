@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from customer_intelligence.clients.team_a import TeamAClient
+from customer_intelligence.pipelines.admission import AsOfDateNotAdmissible, SourceMode
 from customer_intelligence.pipelines.sprint1 import HotelSourceParseError, run_sprint1
 
 # Sprint 1 pipeline over fixtures plus the Data Quality Report.
@@ -455,3 +456,73 @@ def test_a_favorite_hotel_without_a_city_reaches_the_data_quality_report(tmp_pat
     with_a_favorite = [row for row in features if row["favorite_hotel_id"] is not None]
     assert with_a_favorite, "the fixture must contain at least one customer with a favourite hotel"
     assert all(row["favorite_location"] is None for row in with_a_favorite)
+
+
+# --- as_of_date admission guard --------------------------------------------
+#
+# `as_of_date` is the date the snapshot is taken as of, not the day the job
+# runs. Asking a live source for a date that has not happened yet yields a
+# snapshot that looks complete while missing everything still to come. Fixture
+# and backtest runs declare their mode and are not subject to this.
+
+FUTURE_AS_OF_DATE = date(2099, 1, 1)
+
+
+def _client_that_records_requests():
+    requested = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        return fixture_transport(request)
+
+    return requested, httpx.MockTransport(handler)
+
+
+def test_a_live_run_with_a_future_as_of_date_stops_before_touching_anything(tmp_path):
+    requested, transport = _client_that_records_requests()
+
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            with pytest.raises(AsOfDateNotAdmissible) as error:
+                run_sprint1(
+                    client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports",
+                    FUTURE_AS_OF_DATE, source_mode=SourceMode.live,
+                )
+
+    assert "Live source mode rejects as_of_date 2099-01-01" in str(error.value)
+    assert "Asia/Ho_Chi_Minh" in str(error.value)
+    # No request reached Team A, and no run id, directory or file was created.
+    assert requested == []
+    assert client.fetched_at == {}
+    assert not (tmp_path / "raw").exists()
+    assert not (tmp_path / "output").exists()
+    assert not (tmp_path / "reports").exists()
+
+
+@pytest.mark.parametrize("mode", [SourceMode.fixture, SourceMode.backtest])
+def test_fixture_and_backtest_runs_accept_the_same_future_as_of_date(tmp_path, mode):
+    transport = httpx.MockTransport(fixture_transport)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(
+                client, tmp_path / mode / "raw", tmp_path / mode / "output", tmp_path / mode / "reports",
+                FUTURE_AS_OF_DATE, source_mode=mode,
+            )
+
+    features = json.loads(
+        (tmp_path / mode / "output" / result["run_id"] / "customer_feature_dataset.json").read_text(encoding="utf-8")
+    )
+    assert features
+
+
+def test_a_run_that_declares_no_mode_is_treated_as_live(tmp_path):
+    """The default is the strict mode, so forgetting to declare one cannot loosen
+    the check."""
+    transport = httpx.MockTransport(fixture_transport)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            with pytest.raises(AsOfDateNotAdmissible):
+                run_sprint1(
+                    client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports",
+                    FUTURE_AS_OF_DATE,
+                )

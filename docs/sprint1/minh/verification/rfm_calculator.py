@@ -23,6 +23,7 @@ from typing import NamedTuple
 import httpx
 
 from customer_intelligence.clients.team_a import TeamAClient
+from customer_intelligence.pipelines.admission import SourceMode
 from customer_intelligence.pipelines.sprint1 import run_sprint1
 
 HERE = Path(__file__).parent
@@ -145,7 +146,10 @@ def run_case(case_dir: Path) -> list[dict]:
             transport=httpx.MockTransport(transport),
         ) as http:
             with TeamAClient("http://team-a/api/v1", client=http) as client:
-                result = run_sprint1(client, tmp / "raw", tmp / "out", tmp / "rep", AS_OF)
+                result = run_sprint1(
+                    client, tmp / "raw", tmp / "out", tmp / "rep", AS_OF,
+                    source_mode=SourceMode.backtest,
+                )
         return json.loads(
             (tmp / "out" / result["run_id"] / "customer_feature_dataset.json")
             .read_text(encoding="utf-8")

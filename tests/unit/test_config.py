@@ -1,12 +1,15 @@
 import pytest
 
+from pydantic import ValidationError
+
 from customer_intelligence.config import Settings
+from customer_intelligence.pipelines.admission import SourceMode
 
 # Team A ingestion configuration: base URL, route prefix and the optional API key.
 pytestmark = pytest.mark.integration_api
 
 
-TEAM_A_ENV_VARS = ("TEAM_A_BASE_URL", "TEAM_A_API_PREFIX", "TEAM_A_API_KEY")
+TEAM_A_ENV_VARS = ("TEAM_A_BASE_URL", "TEAM_A_API_PREFIX", "TEAM_A_API_KEY", "SPRINT1_SOURCE_MODE")
 
 
 @pytest.fixture
@@ -64,3 +67,23 @@ def test_the_api_key_is_masked_wherever_settings_are_printed(isolated_env):
 
     assert FAKE_API_KEY not in repr(settings)
     assert FAKE_API_KEY not in str(settings.model_dump())
+
+
+def test_the_source_mode_defaults_to_the_strict_one(isolated_env):
+    """Live is the default because it is the only mode the as_of_date guard applies
+    to: forgetting to configure this can never loosen the check."""
+    assert Settings(_env_file=None).sprint1_source_mode is SourceMode.live
+
+
+@pytest.mark.parametrize("mode", ["live", "fixture", "backtest"])
+def test_the_source_mode_is_read_from_the_environment(isolated_env, mode):
+    isolated_env.setenv("SPRINT1_SOURCE_MODE", mode)
+
+    assert Settings(_env_file=None).sprint1_source_mode is SourceMode(mode)
+
+
+def test_an_unknown_source_mode_is_refused_instead_of_falling_back(isolated_env):
+    isolated_env.setenv("SPRINT1_SOURCE_MODE", "prod")
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

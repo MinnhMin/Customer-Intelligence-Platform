@@ -3,6 +3,8 @@ from pathlib import Path
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from customer_intelligence.pipelines.admission import SourceMode
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="", extra="ignore")
@@ -25,6 +27,11 @@ class Settings(BaseSettings):
     # of the key; the value is unwrapped only where the request header is built.
     team_a_api_key: SecretStr | None = None
     team_a_timeout_seconds: float = 10.0
+    # SPRINT1_SOURCE_MODE declares where a Sprint 1 run reads from, and only a
+    # live run is refused a future as_of_date. "live" is the default because it
+    # is the strict one: forgetting to set this can never loosen the check.
+    # Fixture generation and backtests pass their mode in code, not here.
+    sprint1_source_mode: SourceMode = SourceMode.live
     raw_snapshot_dir: Path = Path("data/raw")
     output_dir: Path = Path("data/output")
     report_dir: Path = Path("data/reports")

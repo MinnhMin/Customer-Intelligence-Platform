@@ -12,6 +12,11 @@ dependencies = [
     "pydantic[email]>=2.7,<3",
     "pydantic-settings>=2.2,<3",
     "PyYAML>=6,<7",
+    # zoneinfo has no IANA database of its own on Windows, and slim Linux images
+    # often ship without one either. The Sprint 1 admission guard resolves
+    # "Asia/Ho_Chi_Minh" by name, so the data has to be a declared dependency
+    # rather than something that happens to be installed transitively.
+    "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]

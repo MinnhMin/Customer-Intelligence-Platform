@@ -38,6 +38,7 @@ import httpx
 
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.config import Settings
+from customer_intelligence.pipelines.admission import SourceMode
 from customer_intelligence.pipelines.sprint1 import run_sprint1
 from customer_intelligence.pipelines.sprint2 import (
     run_sprint2_prevalidation,
@@ -442,17 +443,26 @@ def build_reconciliation_fixture(
     report_dir = base_dir / "reports"
     raw_dir = base_dir / "raw"
 
+    # Note: the local `source_mode` below is the provenance recorded in the
+    # fixture manifest ("mock_transport" or "http"). It is a different thing
+    # from the pipeline SourceMode passed to run_sprint1, which is always
+    # `fixture` here: both branches build a fixture workspace, so neither is
+    # subject to the live as_of_date guard.
     if team_a_base_url is None:
         source_mode = "mock_transport"
         transport = _mock_transport(pages)
         with httpx.Client(
             base_url="http://team-a/api/v1", transport=transport
         ) as http_client, TeamAClient("http://team-a/api/v1", client=http_client) as client:
-            sprint1 = run_sprint1(client, raw_dir, output_dir, report_dir, as_of_date)
+            sprint1 = run_sprint1(
+                client, raw_dir, output_dir, report_dir, as_of_date, source_mode=SourceMode.fixture,
+            )
     else:
         source_mode = "http"
         with TeamAClient(team_a_base_url) as client:
-            sprint1 = run_sprint1(client, raw_dir, output_dir, report_dir, as_of_date)
+            sprint1 = run_sprint1(
+                client, raw_dir, output_dir, report_dir, as_of_date, source_mode=SourceMode.fixture,
+            )
     source_run_id = sprint1["run_id"]
 
     prevalidation = run_sprint2_prevalidation(source_run_id, output_dir, report_dir)

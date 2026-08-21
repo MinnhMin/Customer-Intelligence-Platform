@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.contracts.booking import BookingStatus
 from customer_intelligence.customer360.identity import resolve_identities
+from customer_intelligence.pipelines.admission import SourceMode, check_as_of_date_is_admissible
 from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.datasets.feature_dataset import build_feature_dataset
 from customer_intelligence.quality.audit import summarize_audit_events
@@ -24,7 +25,21 @@ class HotelSourceParseError(RuntimeError):
     """
 
 
-def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date: date) -> dict:
+def run_sprint1(
+    client: TeamAClient,
+    raw_dir,
+    output_dir,
+    report_dir,
+    as_of_date: date,
+    *,
+    source_mode: SourceMode | str = SourceMode.live,
+) -> dict:
+    # Admission check first: before any request to Team A, before a run id
+    # exists and before a single directory is created. The default is the
+    # strictest mode, so a caller that forgets to declare one is guarded
+    # rather than exempt.
+    check_as_of_date_is_admissible(source_mode, as_of_date)
+
     started_at = datetime.now(timezone.utc).isoformat()
     run_id = create_run_id()
 

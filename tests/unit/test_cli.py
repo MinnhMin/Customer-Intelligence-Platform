@@ -4,6 +4,8 @@ from types import SimpleNamespace
 import pytest
 from pydantic import SecretStr
 
+from customer_intelligence.pipelines.admission import SourceMode
+
 from customer_intelligence.cli import main
 
 # CLI wiring: Settings -> TeamAClient -> pipeline.
@@ -18,11 +20,12 @@ def _fake_settings():
 FAKE_API_KEY = SecretStr("test-key-not-a-real-secret")
 
 
-def _fake_sprint1_settings(api_prefix: str, api_key=None):
+def _fake_sprint1_settings(api_prefix: str, api_key=None, source_mode=SourceMode.live):
     return lambda: SimpleNamespace(
         team_a_base_url="https://edp-main.example",
         team_a_api_prefix=api_prefix,
         team_a_api_key=api_key,
+        sprint1_source_mode=source_mode,
         team_a_timeout_seconds=7.5,
         raw_snapshot_dir="RAW_DIR",
         output_dir="OUT_DIR",
@@ -56,8 +59,9 @@ def test_cli_sprint1_passes_base_url_timeout_prefix_and_api_key(
         def __exit__(self, *_args):
             return False
 
-    def fake_run_sprint1(client, raw_snapshot_dir, output_dir, report_dir, as_of_date):
+    def fake_run_sprint1(client, raw_snapshot_dir, output_dir, report_dir, as_of_date, *, source_mode):
         captured.update(
+            source_mode=source_mode,
             client=client,
             raw_snapshot_dir=raw_snapshot_dir,
             output_dir=output_dir,
@@ -82,6 +86,9 @@ def test_cli_sprint1_passes_base_url_timeout_prefix_and_api_key(
     assert captured["timeout"] == 7.5
     assert captured["api_prefix"] == api_prefix
     assert captured["api_key"] is api_key
+    # The CLI is the live entry point: whatever mode is configured must reach
+    # the pipeline, since that is what decides whether the guard applies.
+    assert captured["source_mode"] is SourceMode.live
     assert isinstance(captured["client"], FakeTeamAClient)
     assert captured["raw_snapshot_dir"] == "RAW_DIR"
     assert captured["output_dir"] == "OUT_DIR"

@@ -92,6 +92,7 @@ những biến cần cho v1.0:
 | `TEAM_A_API_PREFIX` | Route prefix ghép trước `/customers`, `/bookings`, `/hotels`, `/transactions`. Mặc định **rỗng** vì Team A live đang phục vụ bốn endpoint ở root |
 | `TEAM_A_API_KEY` | **Tùy chọn**, dùng khi Team A bật authentication. Có giá trị thì mỗi request tới Team A mang header `X-API-Key`; để trống thì không gửi header nào |
 | `TEAM_A_TIMEOUT_SECONDS` | Timeout mỗi request tới Team A (mặc định `10`) |
+| `SPRINT1_SOURCE_MODE` | Sprint 1 đọc dữ liệu từ đâu: `live`, `fixture` hoặc `backtest`. Mặc định `live` |
 | `RAW_SNAPSHOT_DIR` | Nơi lưu snapshot thô của mỗi lần ingest (mặc định `data/raw`) |
 | `OUTPUT_DIR` | Nơi ghi dataset đã publish (mặc định `data/output`) |
 | `REPORT_DIR` | Nơi ghi report của mỗi lần chạy (mặc định `data/reports`) |
@@ -118,6 +119,26 @@ Key là **secret**: không commit nó, không dán vào issue hay tài liệu, v
 log, report, manifest hay bất kỳ bằng chứng nào. `.env.example` chỉ chứa tên biến với
 giá trị rỗng. Trong mã nguồn, key được giữ dưới dạng `SecretStr` nên khi in `Settings`
 hoặc `model_dump()` sẽ ra chỗ giữ chỗ chứ không ra giá trị thật.
+
+**`SPRINT1_SOURCE_MODE` và ngày chốt ảnh chụp.** `as_of_date` là **ngày chốt ảnh chụp
+dữ liệu** — mốc mà mọi metric được tính tới — chứ không phải ngày chạy lệnh. Hỏi nguồn
+live một ngày chốt ở **tương lai** sẽ cho ra một ảnh chụp trông đầy đủ nhưng thiếu mọi
+booking và thanh toán còn chưa xảy ra, nên Sprint 1 từ chối chạy.
+
+| Mode | Dùng khi nào | Ngày tương lai |
+|---|---|---|
+| `live` | Đọc API Team A thật | **Bị chặn** |
+| `fixture` | Dữ liệu tất định trong repo | Cho phép |
+| `backtest` | Dựng lại lịch sử | Cho phép |
+
+Mốc ngày tính theo múi giờ **`Asia/Ho_Chi_Minh`**, không theo giờ máy chạy lệnh và
+không theo UTC. Ngày **bằng hôm nay** là hợp lệ. Mặc định là `live` vì đó là mode chặt
+nhất: quên khai báo thì bị kiểm tra chặt hơn chứ không lỏng hơn. Đặt sai tên mode sẽ
+báo lỗi ngay khi đọc cấu hình, không âm thầm quay về một mode nào khác.
+
+Đừng nhầm kiểm tra này với mốc cắt transaction khi tính doanh thu: kiểm tra ở đây chỉ
+quyết định **có được bắt đầu lần chạy hay không**, không đụng tới cách tính bất kỳ
+metric nào.
 
 Ba biến `run_id` **không có giá trị mặc định** và cố ý để trống trong `.env.example`: mỗi
 lần chạy pipeline sinh ra một `run_id` mới, nên chúng chỉ có nghĩa sau khi anh đã chạy
