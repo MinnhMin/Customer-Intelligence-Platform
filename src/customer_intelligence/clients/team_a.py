@@ -15,9 +15,41 @@ class TeamAApiError(RuntimeError):
     """Raised when Team A returns an unusable response."""
 
 
+def normalize_base_url(base_url: str) -> str:
+    """Return the base URL with no trailing slash.
+
+    httpx appends the request path to the base URL as given, so a base URL ending
+    in "/" (or "//") would build "https://host//customers". This is the only place
+    a base URL is cleaned up.
+    """
+    return base_url.strip().rstrip("/")
+
+
+def normalize_api_prefix(api_prefix: str) -> str:
+    """Return "" for no prefix, or "/<prefix>" with no leading or trailing slash issues.
+
+    "/api/v1", "api/v1/" and "/api/v1/" all normalise to "/api/v1": the prefix is
+    typed by hand into an environment variable, so every reasonable spelling has to
+    land on the same request path. This is the only place a prefix is cleaned up.
+    """
+    segments = [segment for segment in api_prefix.strip().split("/") if segment]
+    return "/" + "/".join(segments) if segments else ""
+
+
 class TeamAClient:
-    def __init__(self, base_url: str, timeout: float = 10.0, client: httpx.Client | None = None):
-        self._client = client or httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout)
+    def __init__(
+        self,
+        base_url: str,
+        timeout: float = 10.0,
+        client: httpx.Client | None = None,
+        api_prefix: str = "",
+    ):
+        # Team A serves the four list endpoints at the host root today, so the
+        # prefix is empty by default. When Team A deploys versioning, setting
+        # TEAM_A_API_PREFIX to "/api/v1" moves every request without touching the
+        # endpoint methods or any parsing below.
+        self._api_prefix = normalize_api_prefix(api_prefix)
+        self._client = client or httpx.Client(base_url=normalize_base_url(base_url), timeout=timeout)
         self._owns_client = client is None
         self.raw_pages: dict[str, list[dict]] = {}
         self.fetched_at: dict[str, str] = {}
@@ -26,6 +58,15 @@ class TeamAClient:
     @property
     def base_url(self) -> str:
         return str(self._client.base_url)
+
+    @property
+    def api_prefix(self) -> str:
+        return self._api_prefix
+
+    def _request_path(self, path: str) -> str:
+        # The endpoint paths below always start with "/" and the normalised prefix
+        # never ends with one, so this join can never produce "//" or drop a segment.
+        return f"{self._api_prefix}{path}"
 
     def close(self) -> None:
         if self._owns_client:
@@ -44,7 +85,9 @@ class TeamAClient:
         self.raw_pages[path] = []
         self.fetched_at[path] = datetime.now(timezone.utc).isoformat()
         self.parse_errors[path] = []
-        response = self._client.get(path, params=filters or None)
+        # `path` stays the logical endpoint ("/customers") for raw_pages,
+        # fetched_at and parse_errors; only the URL carries the configured prefix.
+        response = self._client.get(self._request_path(path), params=filters or None)
         try:
             response.raise_for_status()
             payload = response.json()

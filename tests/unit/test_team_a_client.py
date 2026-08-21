@@ -1,7 +1,12 @@
 import httpx
 import pytest
 
-from customer_intelligence.clients.team_a import TeamAApiError, TeamAClient
+from customer_intelligence.clients.team_a import (
+    TeamAApiError,
+    TeamAClient,
+    normalize_api_prefix,
+    normalize_base_url,
+)
 
 
 def test_client_reads_record_list():
@@ -120,3 +125,132 @@ def test_client_tolerates_one_invalid_record_without_discarding_the_batch():
     assert client.parse_errors["/customers"][0]["raw"]["id"] is None
     # Raw payload (including the bad record) must still be preserved for snapshotting.
     assert len(client.raw_pages["/customers"][0]["data"]) == 2
+
+
+# --- Base URL and route prefix composition (Team A live serves the four list
+# endpoints at the host root; TEAM_A_API_PREFIX prepares the move to /api/v1). ---
+
+LIVE_BASE_URL = "https://edp-main.example"
+ENDPOINT_ORDER = ("customers", "bookings", "hotels", "transactions")
+
+
+def _empty_envelope(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(
+        200, json={"success": True, "message": "OK", "data": []}, request=request
+    )
+
+
+def _urls_for_all_endpoints(base_url: str, api_prefix: str = "") -> list[str]:
+    """Call all four endpoints and return the full URLs Team A would receive.
+
+    The harness client is built from the raw ``base_url`` on purpose, so a base URL
+    written with a trailing slash is exercised exactly as httpx would join it.
+    """
+    urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        urls.append(str(request.url))
+        return _empty_envelope(request)
+
+    with httpx.Client(base_url=base_url, transport=httpx.MockTransport(handler)) as http_client:
+        with TeamAClient(base_url, client=http_client, api_prefix=api_prefix) as client:
+            for endpoint in ENDPOINT_ORDER:
+                list(getattr(client, endpoint)())
+    return urls
+
+
+def test_bare_base_url_without_prefix_calls_the_four_root_endpoints():
+    assert _urls_for_all_endpoints(LIVE_BASE_URL) == [
+        "https://edp-main.example/customers",
+        "https://edp-main.example/bookings",
+        "https://edp-main.example/hotels",
+        "https://edp-main.example/transactions",
+    ]
+
+
+def test_trailing_slash_on_base_url_does_not_change_the_request_urls():
+    assert _urls_for_all_endpoints(LIVE_BASE_URL + "/") == _urls_for_all_endpoints(LIVE_BASE_URL)
+
+
+@pytest.mark.parametrize("api_prefix", ["/api/v1", "api/v1/", "/api/v1/", "api/v1"])
+def test_every_spelling_of_the_prefix_builds_the_same_versioned_urls(api_prefix: str):
+    assert _urls_for_all_endpoints(LIVE_BASE_URL, api_prefix) == [
+        "https://edp-main.example/api/v1/customers",
+        "https://edp-main.example/api/v1/bookings",
+        "https://edp-main.example/api/v1/hotels",
+        "https://edp-main.example/api/v1/transactions",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("base_url", "api_prefix"),
+    [
+        (LIVE_BASE_URL, ""),
+        (LIVE_BASE_URL + "/", ""),
+        (LIVE_BASE_URL, "/api/v1"),
+        (LIVE_BASE_URL + "/", "/api/v1/"),
+        (LIVE_BASE_URL + "/", "api/v1"),
+    ],
+)
+def test_no_url_contains_a_double_slash_after_the_scheme(base_url: str, api_prefix: str):
+    for url in _urls_for_all_endpoints(base_url, api_prefix):
+        assert "//" not in url.split("://", 1)[1]
+
+
+def test_client_records_stay_keyed_by_the_logical_endpoint_path_under_a_prefix():
+    # The prefix belongs to the URL only: raw_pages, fetched_at and parse_errors
+    # are keyed by "/hotels" so the pipeline's gates and manifests keep working.
+    with httpx.Client(
+        base_url=LIVE_BASE_URL, transport=httpx.MockTransport(_empty_envelope)
+    ) as http_client:
+        with TeamAClient(LIVE_BASE_URL, client=http_client, api_prefix="/api/v1") as client:
+            list(client.hotels())
+
+    assert client.raw_pages["/hotels"] == [{"success": True, "message": "OK", "data": []}]
+    assert client.parse_errors["/hotels"] == []
+    assert "/hotels" in client.fetched_at
+
+
+def test_owned_client_normalises_the_base_url():
+    with TeamAClient(LIVE_BASE_URL + "//") as client:
+        assert client.base_url == LIVE_BASE_URL
+
+
+def test_prefix_defaults_to_empty():
+    with httpx.Client(
+        base_url=LIVE_BASE_URL, transport=httpx.MockTransport(_empty_envelope)
+    ) as http_client:
+        with TeamAClient(LIVE_BASE_URL, client=http_client) as client:
+            assert client.api_prefix == ""
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("", ""),
+        ("   ", ""),
+        ("/", ""),
+        ("//", ""),
+        ("/api/v1", "/api/v1"),
+        ("api/v1", "/api/v1"),
+        ("api/v1/", "/api/v1"),
+        ("/api/v1/", "/api/v1"),
+        (" /api/v1/ ", "/api/v1"),
+        ("/api//v1/", "/api/v1"),
+    ],
+)
+def test_normalize_api_prefix(raw: str, expected: str):
+    assert normalize_api_prefix(raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (LIVE_BASE_URL, LIVE_BASE_URL),
+        (LIVE_BASE_URL + "/", LIVE_BASE_URL),
+        (LIVE_BASE_URL + "//", LIVE_BASE_URL),
+        (" " + LIVE_BASE_URL + " ", LIVE_BASE_URL),
+    ],
+)
+def test_normalize_base_url(raw: str, expected: str):
+    assert normalize_base_url(raw) == expected

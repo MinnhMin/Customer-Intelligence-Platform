@@ -88,7 +88,8 @@ những biến cần cho v1.0:
 
 | Biến | Ý nghĩa |
 |---|---|
-| `TEAM_A_BASE_URL` | Base URL API Team A. **Chỉ dùng cho ingestion Sprint 1**, không dùng khi phục vụ API/Dashboard |
+| `TEAM_A_BASE_URL` | Base URL API Team A, **chỉ gồm scheme và host**, không chứa version hay path. **Chỉ dùng cho ingestion Sprint 1**, không dùng khi phục vụ API/Dashboard |
+| `TEAM_A_API_PREFIX` | Route prefix ghép trước `/customers`, `/bookings`, `/hotels`, `/transactions`. Mặc định **rỗng** vì Team A live đang phục vụ bốn endpoint ở root |
 | `TEAM_A_TIMEOUT_SECONDS` | Timeout mỗi request tới Team A (mặc định `10`) |
 | `RAW_SNAPSHOT_DIR` | Nơi lưu snapshot thô của mỗi lần ingest (mặc định `data/raw`) |
 | `OUTPUT_DIR` | Nơi ghi dataset đã publish (mặc định `data/output`) |
@@ -97,6 +98,15 @@ những biến cần cho v1.0:
 | `SCORE_DATASET_RUN_ID` | `run_id` Customer Score Dataset Sprint 2. **Bắt buộc** cho Dashboard — thiếu nó Dashboard không mở được màn hình nào |
 | `RECOMMENDATION_DATASET_RUN_ID` | `run_id` Recommendation Dataset Sprint 3. Bắt buộc cho cả ba route `/v1`. Với Dashboard, đây là biến cần để **hiển thị dữ liệu gợi ý** trên màn hình **Kết quả gợi ý** và trong **Chi tiết khách hàng**; thiếu nó cả hai màn hình vẫn mở được và báo trạng thái `NOT_READY`, các màn hình Sprint 2 chạy bình thường |
 | `CANONICAL_CONTRACT_PATH` | Đường dẫn tới OpenAPI chuẩn mà `/v1/openapi.json` phục vụ. **Tùy chọn** — bỏ trống thì hệ thống tự tìm trong cây repo, đủ dùng cho bản cài local |
+
+**Base URL và route prefix tách riêng.** Base URL live của Team A hiện là
+`https://edp-main-lz6pa4z6iq-as.a.run.app`, **không** có `/api/v1`: bốn endpoint nằm thẳng
+ở root, nên `TEAM_A_API_PREFIX` để rỗng là đúng cho thời điểm này. Khi Team A thông báo đã
+deploy versioning, chỉ cần đặt `TEAM_A_API_PREFIX=/api/v1` — không phải sửa client. Đặt
+sớm hơn thời điểm đó sẽ làm mọi request rơi vào `404`. Slash được chuẩn hóa một chỗ, nên
+`/api/v1`, `api/v1/` và `/api/v1/` cho ra cùng một URL, và base URL có hay không có slash
+cuối đều đúng. Ngược lại, **đừng** viết version vào `TEAM_A_BASE_URL`: version nằm cả ở
+hai biến sẽ tạo ra đường dẫn lặp như `/api/v1/api/v1/customers`.
 
 Ba biến `run_id` **không có giá trị mặc định** và cố ý để trống trong `.env.example`: mỗi
 lần chạy pipeline sinh ra một `run_id` mới, nên chúng chỉ có nghĩa sau khi anh đã chạy

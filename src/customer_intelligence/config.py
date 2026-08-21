@@ -6,7 +6,17 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="", extra="ignore")
 
-    team_a_base_url: str = "http://localhost:8000/api/v1"
+    # TEAM_A_BASE_URL is the scheme and host only: it must not carry an API
+    # version or any other route path. TEAM_A_API_PREFIX carries the route prefix
+    # instead, so moving Team A from the host root to a versioned path is a
+    # configuration change rather than a client change.
+    team_a_base_url: str = "http://localhost:8000"
+    # TEAM_A_API_PREFIX is prepended to every Team A endpoint path. Team A's live
+    # deployment serves /customers, /bookings, /hotels and /transactions at the
+    # host root, so the default is empty. Set it to "/api/v1" only after Team A
+    # announces that versioning is deployed; leading and trailing slashes are
+    # normalised, so "/api/v1", "api/v1/" and "/api/v1/" behave identically.
+    team_a_api_prefix: str = ""
     team_a_timeout_seconds: float = 10.0
     raw_snapshot_dir: Path = Path("data/raw")
     output_dir: Path = Path("data/output")

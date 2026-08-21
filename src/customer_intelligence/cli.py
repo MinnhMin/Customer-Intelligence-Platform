@@ -72,7 +72,11 @@ def main() -> None:
     args = parser.parse_args()
     settings = Settings()
     if args.command == "run-sprint1":
-        with TeamAClient(settings.team_a_base_url, settings.team_a_timeout_seconds) as client:
+        with TeamAClient(
+            settings.team_a_base_url,
+            settings.team_a_timeout_seconds,
+            api_prefix=settings.team_a_api_prefix,
+        ) as client:
             print(run_sprint1(client, settings.raw_snapshot_dir, settings.output_dir, settings.report_dir, args.as_of_date))
     elif args.command == "run-sprint2-prevalidation":
         print(run_sprint2_prevalidation(args.source_run_id, settings.output_dir, settings.report_dir))
