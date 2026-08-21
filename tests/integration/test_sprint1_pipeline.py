@@ -426,3 +426,32 @@ def test_the_hotel_gate_runs_after_all_four_sources_are_materialised(tmp_path):
         "hotels.json",
         "transactions.json",
     ]
+
+
+def test_a_favorite_hotel_without_a_city_reaches_the_data_quality_report(tmp_path):
+    """A legal null is a data quality issue, not a reason to stop the run."""
+
+    def null_the_city(rows):
+        return [{**row, "city": None} for row in rows]
+
+    _, result = _run_with_hotels(null_the_city, tmp_path)
+
+    report = json.loads(
+        (tmp_path / "reports" / result["run_id"] / "data_quality_report.json").read_text(encoding="utf-8")
+    )[0]
+    assert report["status"] == "COMPLETE"
+
+    summary = report["issue_summary"]["favorite_hotel_city_missing"]
+    assert summary["count"] >= 1
+    example = summary["examples"][0]
+    assert example["source_endpoint"] == "/hotels"
+    assert example["field"] == "city"
+    assert example["action"] == "null_favorite_location"
+    assert example["raw_value"] is None
+
+    features = json.loads(
+        (tmp_path / "output" / result["run_id"] / "customer_feature_dataset.json").read_text(encoding="utf-8")
+    )
+    with_a_favorite = [row for row in features if row["favorite_hotel_id"] is not None]
+    assert with_a_favorite, "the fixture must contain at least one customer with a favourite hotel"
+    assert all(row["favorite_location"] is None for row in with_a_favorite)

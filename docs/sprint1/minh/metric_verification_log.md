@@ -192,7 +192,7 @@ Loại DQ event thực tế:
 | 9 | `invalid_amount` |
 | 10 | `orphan_transaction_booking` |
 | 12 | `invalid_timezone` |
-| 13 | `empty_hotel_city` · `favorite_hotel_unmapped` · `orphan_booking_hotel` |
+| 13 | `favorite_hotel_city_missing` · `favorite_hotel_unmapped` · `orphan_booking_hotel` |
 | 14 | `duplicate_booking_same_contribution` |
 | 15 | `duplicate_booking_conflicting` · `orphan_transaction_booking` |
 

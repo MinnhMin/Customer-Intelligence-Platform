@@ -119,8 +119,10 @@ Hai tình huống dưới đây hay bị gộp làm một, nhưng hệ thống x
 
 - **`city = null` là hợp lệ.** Contract cho phép, model parse được, và lần chạy tiếp tục
   bình thường. Hệ quả là `favorite_location` của khách có khách sạn đó không xác định
-  được. Việc phát sinh một **sự kiện chất lượng dữ liệu** cho trường hợp này vẫn là một
-  hạng mục riêng và **chưa được triển khai**.
+  được, và điều đó **được ghi lại**: Feature Dataset giữ nguyên `favorite_hotel_id`, đặt
+  `favorite_location = null`, và sinh một Data Quality Issue `favorite_hotel_city_missing`
+  trong `data_quality_report.json`. Chuỗi rỗng và chuỗi chỉ có khoảng trắng được xử lý y
+  hệt `null` — cả ba đều là "có khách sạn nhưng không có địa điểm dùng được".
 - **Key `city` vắng hoặc sai kiểu là vi phạm contract.** Dòng đó không parse được, được
   ghi vào `parse_errors["/hotels"]`, và **Sprint 1 dừng ngay tại đó** — trước khi tính
   metric, trước Feature Dataset, trước khi publish bất kỳ artifact nào.

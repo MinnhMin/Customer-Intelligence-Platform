@@ -645,7 +645,7 @@ first = last = 2026-05-01 · days_since_last_booking = 83
 
 | | Kỳ vọng | Thực tế | Khớp |
 |---|---|---|---|
-| **DQ event** | `3` — `empty_hotel_city`, `orphan_booking_hotel`, `favorite_hotel_unmapped` | | |
+| **DQ event** | `3` — `favorite_hotel_city_missing`, `orphan_booking_hotel`, `favorite_hotel_unmapped` | | |
 
 **Điểm mấu chốt:** customer `2` là chỗ dễ sai nhất — `favorite_hotel_id` **vẫn giữ giá trị `7`**, chỉ `favorite_location` bị `null`. Vì booking nói rõ khách ở hotel `7`; việc thiếu bản ghi Hotel là lỗi ở bảng Hotel, không phải lý do xóa thông tin đã biết chắc.
 

@@ -255,7 +255,7 @@ EXPECTED = {
         1: expected(1, "0", None, "2026-05-01", "2026-05-01", 83, 10, None),
         2: expected(1, "0", None, "2026-05-01", "2026-05-01", 83, 7, None),
         3: expected(1, "0", None, "2026-05-01", "2026-05-01", 83, 5, HN),
-        "issues": {"empty_hotel_city": 1, "orphan_booking_hotel": 1, "favorite_hotel_unmapped": 1},
+        "issues": {"favorite_hotel_city_missing": 1, "orphan_booking_hotel": 1, "favorite_hotel_unmapped": 1},
     },
     14: {1: expected(2, "50.00", "50.00", "2026-05-01", "2026-06-10", 43, 10, DN), "issues": {"duplicate_booking_same_contribution": 1}},
     15: {1: expected(1, "30.00", "30.00", "2026-06-10", "2026-06-10", 43, 10, DN), "issues": {"duplicate_booking_conflicting": 1, "orphan_transaction_booking": 1}},

@@ -53,7 +53,7 @@ hoặc bằng chứng tự động: `tests/integration/test_sprint1_pipeline.py:
 | 6 | Tính nhất quán tham chiếu Customer-Booking-Hotel được xác nhận | field `referential_consistency` ở gốc report | `S1-DATA-03`/`S1-DATA-04` |
 | 7 | Cách xử lý booking hủy được kiểm tra theo metric đã duyệt | field `cancelled_booking_handling` ở gốc report | `S1-DATA-04` |
 | — | Transaction lỗi (revenue) | `invalid_amount`, `invalid_timezone`, `non_usd_currency`, `orphan_transaction_booking`, `cancelled_parent_booking`, `duplicate_transaction_same_contribution`, `duplicate_transaction_conflicting` | `S1-DATA-04` |
-| — | Favorite location không xác định được | `favorite_hotel_unmapped`, `empty_hotel_city` | `S1-DATA-04` |
+| — | Favorite location không xác định được | `favorite_hotel_unmapped`, `favorite_hotel_city_missing` | `S1-DATA-04` |
 | 8 | Số dòng sinh/loại + bằng chứng tái lập | `output_row_counts`, `quarantined_*_count`, field `reproducibility_evidence` | Toàn pipeline |
 | 9 | Mọi nhóm vấn đề truy vết được tới report | `issue_summary` gộp cả 4 nguồn (`S1-DATA-02/03/04` + feature dataset) | Toàn pipeline |
 

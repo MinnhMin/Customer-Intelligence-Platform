@@ -160,39 +160,46 @@ def test_feature_dataset_maps_favorite_location():
     assert result.audit_events == []
 
 
-def test_feature_dataset_nulls_empty_hotel_city_and_records_issue():
+# Three ways the favourite hotel can carry no usable city. All three are legal
+# under the Team A contract -- the row parses and the run continues -- and all
+# three leave favorite_location underivable, so all three are the same Data
+# Quality Issue. Which values the contract allows is locked in
+# tests/contract/test_team_a_contract.py, not here.
+@pytest.mark.parametrize("city", [None, "", "   "])
+def test_a_favorite_hotel_without_a_usable_city_nulls_the_location_and_records_one_issue(city):
     customer = _customer()
     hotel = Hotel.model_validate({
-        "id": 10, "name": "Hotel", "address": "Address", "city": "   ", "country": "Vietnam",
+        "id": 10, "name": "Hotel", "address": "Address", "city": city, "country": "Vietnam",
         "star_rating": 4, "description": "Description",
         "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
     })
     booking = _booking()
-    result = build_feature_dataset(
-        [customer], [hotel], [booking], [], {booking.id: booking}, run_id="run-1", as_of_date=date(2026, 7, 23),
-    )
-    assert result.features[0]["favorite_hotel_id"] == 10
-    assert result.features[0]["favorite_location"] is None
-    assert result.audit_events[0]["event_type"] == "empty_hotel_city"
-    assert result.audit_events[0]["event_category"] == "data_quality_issue"
-    assert result.audit_events[0]["action"] == "null_favorite_location"
 
-
-def test_feature_dataset_nulls_favorite_location_when_hotel_city_is_null():
-    customer = _customer()
-    hotel = Hotel.model_validate({
-        "id": 10, "name": "Hotel", "address": None, "city": None, "country": None,
-        "star_rating": None, "description": None,
-        "created_at": "2026-07-23T00:00:00Z", "updated_at": "2026-07-23T00:00:00Z",
-    })
-    booking = _booking()
     result = build_feature_dataset(
         [customer], [hotel], [booking], [], {booking.id: booking}, run_id="run-1", as_of_date=date(2026, 7, 23),
     )
 
+    # The id survives; only the derived location is dropped.
     assert result.features[0]["favorite_hotel_id"] == 10
     assert result.features[0]["favorite_location"] is None
-    assert result.audit_events == []
+
+    assert len(result.audit_events) == 1
+    event = result.audit_events[0]
+    assert event["event_type"] == "favorite_hotel_city_missing"
+    assert event["event_category"] == "data_quality_issue"
+    assert event["source_endpoint"] == "/hotels"
+    assert event["source_record_id"] == 10
+    assert event["customer_id"] == 1
+    assert event["field"] == "city"
+    assert event["action"] == "null_favorite_location"
+    assert event["reason"] == (
+        "Favorite hotel's city is null, empty or whitespace-only, "
+        "so favorite_location cannot be derived."
+    )
+    # Recorded as received: a null stays null, never a stand-in string.
+    assert event["raw_value"] == city
+    # Nothing identifying about the hotel travels with the event.
+    assert "Hotel" not in repr(event) and "Address" not in repr(event)
 
 
 def test_favorite_hotel_kept_when_hotel_missing_and_location_nulled():
@@ -203,7 +210,8 @@ def test_favorite_hotel_kept_when_hotel_missing_and_location_nulled():
     )
     assert result.features[0]["favorite_hotel_id"] == 9999
     assert result.features[0]["favorite_location"] is None
-    assert result.audit_events[0]["event_type"] == "favorite_hotel_unmapped"
+    # Exactly one event: an unmapped hotel is not also reported as a missing city.
+    assert [event["event_type"] for event in result.audit_events] == ["favorite_hotel_unmapped"]
 
 
 def test_customer_dataset_maps_profile_fields_from_source():
@@ -248,3 +256,5 @@ def test_customer_without_bookings_has_profile_and_empty_feature_metrics():
         "data_version": "sprint1",
         "favorite_location": None,
     }]
+    # No favourite hotel means there is no hotel to report on: no issue is raised.
+    assert result.audit_events == []
