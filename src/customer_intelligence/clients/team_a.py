@@ -5,7 +5,7 @@ import httpx
 from pydantic import SecretStr, ValidationError
 
 from customer_intelligence.contracts.booking import Booking
-from customer_intelligence.contracts.common import ApiEnvelope
+from customer_intelligence.contracts.common import ApiEnvelope, SourcePagination
 from customer_intelligence.contracts.customer import Customer
 from customer_intelligence.contracts.hotel import Hotel
 from customer_intelligence.contracts.transaction import Transaction
@@ -13,6 +13,16 @@ from customer_intelligence.contracts.transaction import Transaction
 
 class TeamAApiError(RuntimeError):
     """Raised when Team A returns an unusable response."""
+
+
+class TeamAPaginationError(TeamAApiError):
+    """Raised when a paginated read cannot be shown to have read everything.
+
+    Deliberately not a per-record parse error. A bad record costs that record
+    and is quarantined; a broken pagination contract costs an unknown number
+    of records that were never asked for, and the result would publish as a
+    complete snapshot. There is no safe partial answer, so the read fails.
+    """
 
 
 def normalize_base_url(base_url: str) -> str:
@@ -146,21 +156,13 @@ class TeamAClient:
     def __exit__(self, *_args):
         self.close()
 
-    def _records(self, path: str, model, **filters) -> Iterator:
-        # Full-snapshot policy, checked before the request is built so a delta
-        # read can never reach Team A.
-        reject_watermark_filters(filters)
-        # Team A's list endpoints have no pagination in the current contract
-        # (docs/sprint1/team_a_contract_data_dictionary.md); one GET returns
-        # the full list. Revisit this if Team A adds pagination later.
-        self.raw_pages[path] = []
-        self.fetched_at[path] = datetime.now(timezone.utc).isoformat()
-        self.parse_errors[path] = []
+    def _fetch_page(self, path: str, params: dict | None) -> tuple[dict, list[dict]]:
+        """GET one page, keep the raw payload, and return it with its rows."""
         # `path` stays the logical endpoint ("/customers") for raw_pages,
         # fetched_at and parse_errors; only the URL carries the configured prefix.
         response = self._client.get(
             self._request_path(path),
-            params=filters or None,
+            params=params or None,
             headers=auth_headers(self._api_key) or None,
         )
         try:
@@ -178,8 +180,149 @@ class TeamAClient:
             raise
         except (httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError) as exc:
             raise TeamAApiError(f"Invalid Team A response for {path}: {exc}") from exc
+        return payload, list(envelope.data)
 
-        for item in envelope.data:
+    @staticmethod
+    def _pagination_of(path: str, payload, page_number: int) -> SourcePagination:
+        block = payload.get("pagination") if isinstance(payload, dict) else None
+        if block is None:
+            raise TeamAPaginationError(
+                f"Page {page_number} of {path} carries no pagination block while page 1 did; "
+                "the read cannot be shown to be complete."
+            )
+        try:
+            return SourcePagination.model_validate(block)
+        except ValidationError as exc:
+            raise TeamAPaginationError(
+                f"Page {page_number} of {path} has an unusable pagination block: {exc}"
+            ) from exc
+
+    @staticmethod
+    def _expected_page_rows(page_number: int, page_size: int, total: int) -> int:
+        """How many rows page `page_number` must carry for the window to line up."""
+        offset = (page_number - 1) * page_size
+        return max(0, min(page_size, total - offset))
+
+    @classmethod
+    def _reject_misaligned_page(cls, path: str, page_number: int, rows: list, meta) -> None:
+        """Refuse a page that does not fill its own slice of the window.
+
+        Checking only the final count against `total` is not enough. A window that
+        slides can hand back a short page and make the arithmetic work again later
+        with rows that were never in the original range: 5 + 10 + 10 still sums to
+        25, with no repeated id, while the rows that belonged in the gap are gone.
+        Pinning each page to `min(page_size, total - offset)` is what closes that.
+        """
+        expected = cls._expected_page_rows(page_number, meta.page_size, meta.total)
+        if len(rows) != expected:
+            raise TeamAPaginationError(
+                f"Page {page_number} of {path} carries {len(rows)} rows where "
+                f"page_size={meta.page_size} and total={meta.total} require {expected}. "
+                "A page that does not fill its window means rows were skipped or "
+                "invented, even if the totals add up across the read."
+            )
+
+    @staticmethod
+    def _reject_duplicate_ids(path: str, rows: list, seen_ids: dict, page_number: int) -> None:
+        """Refuse the same record id appearing on two pages of one endpoint.
+
+        This is a Team A pagination fault, not the duplicate-record business rule.
+        Identity resolution decides what to do about two records that genuinely
+        describe the same customer; it is not involved here, and its policy is
+        unchanged.
+        """
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            record_id = row.get("id")
+            if record_id is None or isinstance(record_id, (dict, list)):
+                continue
+            if record_id in seen_ids:
+                raise TeamAPaginationError(
+                    f"{path} returned record id {record_id!r} on both page "
+                    f"{seen_ids[record_id]} and page {page_number}; the page window moved "
+                    "and rows in between were skipped."
+                )
+            seen_ids[record_id] = page_number
+
+    def _read_source_rows(self, path: str, filters: dict) -> list:
+        """Return every raw row of one source, following pages when Team A sends them.
+
+        The response decides which of two shapes applies:
+
+        - No top-level `pagination`: today's contract. One GET with no query, and
+          `data` is the whole source.
+        - Top-level `pagination`: the first page is read the same unqueried way,
+          then the remaining pages are walked using the `page_size` the server
+          itself published, until the raw rows received equal `pagination.total`.
+
+        The first request never carries `page` or `page_size`, so a deployment
+        that still ignores query parameters behaves exactly as it does today.
+        Rows are counted as received from the source: a record that later fails
+        model validation is still a row Team A sent, and still counts towards
+        `total`.
+        """
+        payload, rows = self._fetch_page(path, filters)
+        if not isinstance(payload, dict) or "pagination" not in payload:
+            return rows
+
+        first = self._pagination_of(path, payload, page_number=1)
+        if first.page != 1:
+            raise TeamAPaginationError(
+                f"{path} answered an unqueried request with page {first.page}; "
+                "the first page of a full read must be page 1."
+            )
+
+        self._reject_misaligned_page(path, 1, rows, first)
+        seen_ids: dict = {}
+        self._reject_duplicate_ids(path, rows, seen_ids, page_number=1)
+        page_number = 1
+        while len(rows) < first.total:
+            page_number += 1
+            payload, page_rows = self._fetch_page(
+                path, {**filters, "page": page_number, "page_size": first.page_size}
+            )
+            meta = self._pagination_of(path, payload, page_number)
+            if meta.page != page_number:
+                raise TeamAPaginationError(
+                    f"{path} returned page {meta.page} when page {page_number} was requested; "
+                    "the read would repeat or skip rows."
+                )
+            if (meta.page_size, meta.total) != (first.page_size, first.total):
+                raise TeamAPaginationError(
+                    f"{path} changed its pagination mid-read: page 1 said page_size="
+                    f"{first.page_size}, total={first.total}; page {page_number} says page_size="
+                    f"{meta.page_size}, total={meta.total}."
+                )
+            # Also what keeps the loop finite: an empty page can never fill its
+            # window, so it raises here instead of spinning without progress.
+            self._reject_misaligned_page(path, page_number, page_rows, meta)
+            self._reject_duplicate_ids(path, page_rows, seen_ids, page_number)
+            rows.extend(page_rows)
+
+        # Backstop. With every page pinned to its window this can only fire if the
+        # arithmetic above is wrong, which is worth catching loudly rather than
+        # trusting silently.
+        if len(rows) != first.total:
+            raise TeamAPaginationError(
+                f"{path} returned {len(rows)} rows but reported total={first.total}; "
+                "publishing this snapshot would misstate the source."
+            )
+        return rows
+
+    def _records(self, path: str, model, **filters) -> Iterator:
+        # Full-snapshot policy, checked before the request is built so a delta
+        # read can never reach Team A. Pagination parameters are not watermarks:
+        # they split one full read into pages, and this client adds them itself
+        # rather than taking them from a caller.
+        reject_watermark_filters(filters)
+        self.raw_pages[path] = []
+        self.fetched_at[path] = datetime.now(timezone.utc).isoformat()
+        self.parse_errors[path] = []
+
+        # Every page is read and checked before a single record is yielded, so a
+        # consumer can never receive rows from a read that turned out to be short.
+        for item in self._read_source_rows(path, filters):
             try:
                 yield model.model_validate(item)
             except ValidationError as exc:

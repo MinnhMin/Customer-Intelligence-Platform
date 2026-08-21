@@ -175,11 +175,68 @@ lần chạy này đọc mỗi nguồn lúc nào**, không phải mốc để l�
 Client từ chối ngay ở tầng dựng request nếu có ai truyền `updated_at`, `updated_since`,
 `since` hay tên tương đương làm query — lỗi xảy ra **trước** khi request rời máy.
 
-**Quan hệ với pagination sắp tới.** Pagination **không** biến ingestion thành incremental.
-Nó chỉ chia một lần đọc đầy đủ thành nhiều trang. Khi Team A deploy pagination, client
-phải lặp cho tới khi đọc đủ `pagination.total`; đọc trang đầu rồi dừng cũng sai y như lọc
-theo watermark, chỉ khác cách sai. Tham số `page`, `page_size`, `sort`, `order` là hợp lệ
-và không bị chính sách này chặn.
+**Quan hệ với pagination.** Pagination **không** biến ingestion thành incremental. Nó chỉ
+chia một lần đọc đầy đủ thành nhiều trang. Đọc trang đầu rồi dừng cũng sai y như lọc theo
+watermark, chỉ khác cách sai.
+
+Client hiện hỗ trợ **cả hai dạng response**, và chính response quyết định dùng dạng nào:
+
+| Response Team A | Client làm gì |
+|---|---|
+| Không có khối `pagination` ở top level | Đúng một GET **không query**, `data` là toàn bộ nguồn. Đây là contract đang chạy |
+| Có khối `pagination` ở top level | Đọc trang đầu **vẫn không query**, rồi lặp tới khi số row thô nhận được bằng `pagination.total` |
+
+Khối `pagination` là **sibling của `data`**, không lồng bên trong:
+
+```json
+{"success": true, "message": "OK", "data": [], "pagination": {"page": 1, "page_size": 20, "total": 117}}
+```
+
+Vài điểm dễ làm sai, nên nói rõ:
+
+- **Request đầu tiên không mang `page` hay `page_size`.** Môi trường live hiện bỏ qua mọi
+  query, nên giữ request đầu y như cũ là cách duy nhất bảo đảm không đổi hành vi hiện tại.
+  Từ trang thứ hai, client dùng đúng `page_size` mà **server công bố**, không phải một con
+  số Team B tự chọn.
+- **Đếm trên row thô, không phải row parse thành công.** Một record hỏng vẫn là một record
+  Team A đã gửi và vẫn tính vào `total`; nó được quarantine như thường lệ.
+- **Từng trang phải lấp đúng ô của nó.** Trang thứ `n` phải mang đúng
+  `min(page_size, total - offset)` row. Chỉ đối chiếu tổng cuối cùng với `total` là chưa
+  đủ: với `total=25`, `page_size=10`, ba trang 5 + 10 + 10 vẫn cộng ra 25 và không id nào
+  lặp, nhưng năm row lẽ ra thuộc trang đầu đã biến mất và năm row ngoài phạm vi vào thay.
+  Trang cuối được phép ngắn, đúng bằng phần dư; mọi trang khác thì không.
+- **Không có câu trả lời đúng một nửa.** Ngoài quy tắc trên, lần đọc còn **thất bại** khi
+  metadata thiếu field hoặc sai kiểu, trang không tiến lên, `total`/`page_size` đổi giữa
+  chừng, một trang mất khối `pagination`, hoặc cùng một record id xuất hiện ở hai trang.
+  Thất bại luôn xảy ra **trước** khi publish, chứ không publish một snapshot thiếu. Record
+  id trùng giữa hai trang là lỗi contract phân trang của Team A, **không phải** quy tắc
+  nghiệp vụ về bản ghi trùng — quy tắc đó thuộc identity resolution và không đổi.
+- **Giới hạn của phía client: không phát hiện được mọi thay đổi giữa các request.**
+  Những kiểm tra trên bắt các lỗi **cấu trúc** — metadata sai, trang thiếu hoặc dư row,
+  `total` đổi giữa chừng, id trùng. Chúng **không** bắt được trường hợp dữ liệu nguồn
+  thay đổi giữa hai request mà mọi trang vẫn đủ kích thước, `total` giữ nguyên và không
+  id nào lặp. Ví dụ: giữa lúc đọc trang 1 và trang 2, một record bị xóa và một record
+  khác được thêm vào. Số lượng khớp, ô nào cũng đầy, không có id trùng — nhưng kết quả
+  là một tập hợp **không tồn tại ở bất kỳ thời điểm nào**, ghép từ hai trạng thái khác
+  nhau của nguồn.
+
+  Không có cách nào để phía client tự đóng khoảng trống này: tính nhất quán
+  point-in-time giữa các trang phải do **server bảo đảm** — bằng snapshot isolation,
+  cursor ổn định, hay một cơ chế tương đương. Vì vậy đừng đọc phần trên thành "client
+  luôn chặn được snapshot thiếu"; đúng hơn là **client chặn được mọi lỗi mà nó có thể
+  thấy từ response**.
+
+  Hệ quả cho việc nghiệm thu: một lần chạy live chỉ được gọi là **snapshot hoàn chỉnh**
+  sau khi Team A xác nhận cơ chế snapshot consistency, cursor, hoặc bảo đảm tương đương.
+  Chừng nào chưa có xác nhận đó, evidence live nên được mô tả là "đọc đủ số row Team A
+  công bố tại thời điểm chạy", không phải "ảnh chụp nhất quán của nguồn". Đây là câu
+  hỏi cần đưa vào danh sách chờ Team A trả lời ở cuối tài liệu.
+- **Team B chưa dùng `sort` và `order`.** Client không gửi hai tham số này, nên danh sách
+  giá trị hợp lệ của chúng không chặn hạng mục này. Chúng cũng không bị chính sách full
+  snapshot chặn nếu sau này cần tới.
+
+Kiểm chứng trên môi trường thật chỉ thực hiện **sau khi Team A thông báo đã deploy**
+pagination. Tới lúc đó, toàn bộ phần trên được kiểm bằng mock offline.
 
 ### Ngày chốt ảnh chụp của một lần chạy live
 
@@ -425,3 +482,4 @@ Contract không bảo đảm tham chiếu luôn hợp lệ. Kiểm tra và cách
 - Pattern decimal string của `Booking.total_amount` và `Transaction.amount` cho phép dấu âm. Giá trị âm có phải trạng thái hợp lệ (ví dụ điều chỉnh, hoàn tiền) hay là dữ liệu lỗi?
 - Contract không khai báo unique cho `Customer.id`, `email`, `phone`. Team A có bảo đảm ba field này duy nhất ở tầng database không?
 - `BookingRead.total_amount` không nằm trong `required` của OpenAPI. Field này có luôn xuất hiện trong response không, và có thể `null` không? Model Team B đang khai bắt buộc và chưa đổi cho tới khi có câu trả lời.
+- Khi pagination deploy, Team A có bảo đảm tính nhất quán point-in-time giữa các trang không (snapshot isolation, cursor ổn định, hoặc cơ chế tương đương)? Nếu không, một lần đọc nhiều trang có thể ghép dữ liệu từ hai trạng thái khác nhau của nguồn mà phía client không phát hiện được.

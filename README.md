@@ -125,6 +125,16 @@ thay đổi, và không có biến cấu hình nào để bật nó. `updated_at
 ghi, không phải mốc để giới hạn phạm vi đọc — chi tiết và lý do nằm trong
 [Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md).
 
+Client đọc được **cả response chưa phân trang lẫn đã phân trang**: response nào không có
+khối `pagination` thì đọc một lần như hiện nay, response nào có thì client lặp cho tới khi
+nhận đủ `pagination.total` row. Không cần cấu hình gì để chuyển giữa hai dạng. Việc kiểm
+chứng trên môi trường Team A thật chỉ làm **sau khi Team A thông báo pagination đã deploy**.
+
+Client bắt được các lỗi phân trang mà nó thấy được từ response, nhưng **không** tự bảo
+đảm được rằng nhiều trang cùng thuộc một thời điểm — điều đó phụ thuộc cam kết của phía
+Team A. Xem phần giới hạn trong
+[Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md).
+
 **`SPRINT1_SOURCE_MODE` và ngày chốt ảnh chụp.** `as_of_date` là **ngày chốt ảnh chụp
 dữ liệu** — mốc mà mọi metric được tính tới — chứ không phải ngày chạy lệnh. Hỏi nguồn
 live một ngày chốt ở **tương lai** sẽ cho ra một ảnh chụp trông đầy đủ nhưng thiếu mọi

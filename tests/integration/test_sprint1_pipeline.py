@@ -2,11 +2,16 @@ import hashlib
 import json
 from datetime import date
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
 
-from customer_intelligence.clients.team_a import WATERMARK_QUERY_PARAMS, TeamAClient
+from customer_intelligence.clients.team_a import (
+    WATERMARK_QUERY_PARAMS,
+    TeamAClient,
+    TeamAPaginationError,
+)
 from customer_intelligence.pipelines.admission import AsOfDateNotAdmissible, SourceMode
 from customer_intelligence.pipelines.sprint1 import HotelSourceParseError, run_sprint1
 
@@ -607,3 +612,108 @@ def test_the_manifest_carries_provenance_and_no_resume_marker(tmp_path):
     assert manifest["endpoints"] == ["/customers", "/hotels", "/bookings", "/transactions"]
     assert sorted(manifest["fetched_at"]) == sorted(manifest["endpoints"])
     assert not set(manifest) & WATERMARK_QUERY_PARAMS
+
+
+# --- Sprint 1 over a paginated source --------------------------------------
+#
+# Team A does not paginate yet; the tests above cover that path and must keep
+# passing unchanged. These cover the shape Team A has announced: the same full
+# read, split across pages.
+
+PAGE_SIZE = 2
+
+
+def _paginated_fixture_transport(break_page=None):
+    """Serve the shared fixtures in pages of PAGE_SIZE.
+
+    `break_page` is an optional (path, page, payload) that replaces one page, so a
+    test can break exactly one endpoint and leave the other three honest.
+    """
+    def transport(request: httpx.Request) -> httpx.Response:
+        path = urlsplit(str(request.url)).path
+        name = path.rsplit("/", 1)[-1] + ".json"
+        query = parse_qs(urlsplit(str(request.url)).query)
+        page = int(query.get("page", ["1"])[0])
+        if break_page and (path.endswith(break_page[0]) and page == break_page[1]):
+            return httpx.Response(200, json=break_page[2], request=request)
+        payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / name).read_text(encoding="utf-8"))
+        rows = payload["data"]
+        start = (page - 1) * PAGE_SIZE
+        return httpx.Response(
+            200,
+            json={
+                "success": True,
+                "message": "OK",
+                "data": rows[start:start + PAGE_SIZE],
+                "pagination": {"page": page, "page_size": PAGE_SIZE, "total": len(rows)},
+            },
+            request=request,
+        )
+
+    return httpx.MockTransport(transport)
+
+
+def _fixture_row_counts() -> dict:
+    counts = {}
+    for name in ("customers", "hotels", "bookings", "transactions"):
+        payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / f"{name}.json").read_text(encoding="utf-8"))
+        counts[name] = len(payload["data"])
+    return counts
+
+
+def test_a_paginated_source_is_read_in_full_across_all_four_endpoints(tmp_path):
+    expected = _fixture_row_counts()
+
+    with httpx.Client(base_url="http://team-a/api/v1", transport=_paginated_fixture_transport()) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    # Every endpoint needed more than one page, so this really exercised paging.
+    for endpoint, total in expected.items():
+        pages = client.raw_pages[f"/{endpoint}"]
+        assert len(pages) == -(-total // PAGE_SIZE)
+        assert sum(len(page["data"]) for page in pages) == total
+
+    # The raw snapshot on disk keeps every page, in the order they arrived.
+    for endpoint, total in expected.items():
+        snapshot = json.loads((tmp_path / "raw" / result["run_id"] / f"{endpoint}.json").read_text(encoding="utf-8"))
+        assert len(snapshot["pages"]) == -(-total // PAGE_SIZE)
+        assert sum(len(page["data"]) for page in snapshot["pages"]) == total
+
+    # And the run counts the same totals it would have counted unpaginated.
+    manifest = json.loads((tmp_path / "raw" / result["run_id"] / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["counts"] == expected
+
+
+def test_a_paginated_run_produces_the_same_output_as_an_unpaginated_one(tmp_path):
+    """Paging is a transport detail: the published datasets must not notice it."""
+    unpaginated = httpx.MockTransport(fixture_transport)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=unpaginated) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            one = run_sprint1(client, tmp_path / "a" / "raw", tmp_path / "a" / "output", tmp_path / "a" / "reports", date(2026, 7, 23))
+
+    with httpx.Client(base_url="http://team-a/api/v1", transport=_paginated_fixture_transport()) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            many = run_sprint1(client, tmp_path / "b" / "raw", tmp_path / "b" / "output", tmp_path / "b" / "reports", date(2026, 7, 23))
+
+    def features(root, run_id):
+        return json.loads((root / "output" / run_id / "customer_feature_dataset.json").read_text(encoding="utf-8"))
+
+    assert features(tmp_path / "a", one["run_id"]) == features(tmp_path / "b", many["run_id"])
+
+
+@pytest.mark.parametrize("endpoint", ["/customers", "/hotels", "/bookings", "/transactions"])
+def test_a_pagination_fault_on_any_endpoint_stops_the_run_before_publishing(tmp_path, endpoint):
+    # Page 2 arrives without its pagination block: the read can no longer be shown
+    # to be complete, whichever source it happens on.
+    broken = {"success": True, "message": "OK", "data": []}
+    transport = _paginated_fixture_transport(break_page=(endpoint, 2, broken))
+
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            with pytest.raises(TeamAPaginationError):
+                run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    assert not (tmp_path / "output").exists()
+    assert not (tmp_path / "reports").exists()
+    assert list((tmp_path / "raw").rglob("manifest.json")) == []
