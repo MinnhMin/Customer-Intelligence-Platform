@@ -6,6 +6,7 @@ artifacts. No API server / Streamlit needed; numpy is the only extra dependency.
 """
 
 import json
+import shutil
 from datetime import date
 from pathlib import Path
 
@@ -17,21 +18,51 @@ from customer_intelligence.reconciliation.fixture import build_reconciliation_fi
 from customer_intelligence.storage.snapshots import checksum_file
 
 
-def _build_snapshot(tmp_path: Path) -> dict:
+def _build_snapshot(base_dir: Path) -> dict:
     """Build the fixture snapshot and recover the pre-validation run id from the score report."""
-    fixture = build_reconciliation_fixture(tmp_path, as_of_date=date(2026, 7, 23))
+    fixture = build_reconciliation_fixture(base_dir, as_of_date=date(2026, 7, 23))
     score_report = json.loads(
         (fixture.report_dir / "sprint2" / fixture.final_run_id / "score_dataset_result.json").read_text(
             encoding="utf-8"
         )
     )[0]
     return {
-        "fixture": fixture,
+        "base_dir": base_dir,
+        "final_run_id": fixture.final_run_id,
         "source_run_id": fixture.source_run_id,
         "prevalidation_run_id": score_report["prevalidation_run_id"],
         "score_dataset_run_id": fixture.final_run_id,
         "output_dir": fixture.output_dir,
         "report_dir": fixture.report_dir,
+    }
+
+
+@pytest.fixture(scope="module")
+def _snapshot_template(tmp_path_factory):
+    """Build the Sprint 1 -> Sprint 2 workspace once for this module.
+
+    No test receives this directly: `snapshot` hands out a copy, so a test that
+    tampers with an artifact cannot reach another test and nothing depends on the
+    order the module runs in.
+    """
+    return _build_snapshot(tmp_path_factory.mktemp("kmeans-workspace"))
+
+
+@pytest.fixture
+def snapshot(_snapshot_template, tmp_path):
+    """A private copy of the shared workspace, one per test.
+
+    Copying costs a fraction of rebuilding the pipeline and keeps exactly the
+    isolation the per-test build gave: several tests here rewrite datasets and
+    reports on purpose.
+    """
+    workspace = tmp_path / "workspace"
+    shutil.copytree(_snapshot_template["base_dir"], workspace)
+    return {
+        **_snapshot_template,
+        "base_dir": workspace,
+        "output_dir": workspace / "output",
+        "report_dir": workspace / "reports",
     }
 
 
@@ -46,8 +77,7 @@ def _run(snapshot: dict, **overrides) -> dict:
     )
 
 
-def test_experiment_assigns_exactly_one_cluster_per_eligible_customer(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_experiment_assigns_exactly_one_cluster_per_eligible_customer(snapshot):
     summary = _run(snapshot)
 
     assignments = json.loads(
@@ -66,8 +96,7 @@ def test_experiment_assigns_exactly_one_cluster_per_eligible_customer(tmp_path):
     assert len(assigned_ids) == len(set(assigned_ids))  # exactly one cluster per customer
 
 
-def test_assignment_metadata_and_lineage(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_assignment_metadata_and_lineage(snapshot):
     summary = _run(snapshot)
 
     assert summary["experiment_version"] == EXPERIMENT_VERSION
@@ -85,8 +114,7 @@ def test_assignment_metadata_and_lineage(tmp_path):
         assert isinstance(row["cluster_id"], int)
 
 
-def test_report_metrics_and_comparison_cover_six_segments(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_report_metrics_and_comparison_cover_six_segments(snapshot):
     summary = _run(snapshot)
     report = json.loads(
         (snapshot["report_dir"] / summary["report_path"]).read_text(encoding="utf-8")
@@ -112,8 +140,7 @@ def test_report_metrics_and_comparison_cover_six_segments(tmp_path):
     assert all(total > 0 for total in total_by_segment.values())
 
 
-def test_experiment_is_reproducible_for_same_snapshot(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_experiment_is_reproducible_for_same_snapshot(snapshot):
     first = _run(snapshot)
     second = _run(snapshot)
 
@@ -160,8 +187,7 @@ def _sync_feature_dataset_checksum(snapshot: dict) -> None:
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def test_rejects_mixed_data_version_in_score_dataset(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_rejects_mixed_data_version_in_score_dataset(snapshot):
     path = _score_dataset_path(snapshot)
     rows = json.loads(path.read_text(encoding="utf-8"))
     rows[0]["data_version"] = "sprint1-other"
@@ -171,8 +197,7 @@ def test_rejects_mixed_data_version_in_score_dataset(tmp_path):
         _run(snapshot)
 
 
-def test_rejects_mixed_data_version_in_eligible_feature_rows(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_rejects_mixed_data_version_in_eligible_feature_rows(snapshot):
     eligible = {row["customer_id"] for row in json.loads(_score_dataset_path(snapshot).read_text(encoding="utf-8"))}
     path = _feature_dataset_path(snapshot)
     rows = json.loads(path.read_text(encoding="utf-8"))
@@ -186,9 +211,8 @@ def test_rejects_mixed_data_version_in_eligible_feature_rows(tmp_path):
         _run(snapshot)
 
 
-def test_rejects_data_version_mismatch_between_feature_and_score(tmp_path):
+def test_rejects_data_version_mismatch_between_feature_and_score(snapshot):
     # Each side is internally consistent, but they describe different snapshots.
-    snapshot = _build_snapshot(tmp_path)
     path = _score_dataset_path(snapshot)
     rows = json.loads(path.read_text(encoding="utf-8"))
     for row in rows:
@@ -199,8 +223,7 @@ def test_rejects_data_version_mismatch_between_feature_and_score(tmp_path):
         _run(snapshot)
 
 
-def test_rejects_as_of_date_mismatch_between_feature_and_score(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_rejects_as_of_date_mismatch_between_feature_and_score(snapshot):
     path = _score_dataset_path(snapshot)
     rows = json.loads(path.read_text(encoding="utf-8"))
     for row in rows:
@@ -211,8 +234,7 @@ def test_rejects_as_of_date_mismatch_between_feature_and_score(tmp_path):
         _run(snapshot)
 
 
-def test_experiment_rejects_broken_lineage(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_experiment_rejects_broken_lineage(snapshot):
     with pytest.raises(ValueError, match="source_run_id"):
         run_sprint2_kmeans_experiment(
             "not-the-source-run",
@@ -223,11 +245,10 @@ def test_experiment_rejects_broken_lineage(tmp_path):
         )
 
 
-def test_experiment_rejects_prevalidation_run_id_mismatch(tmp_path):
+def test_experiment_rejects_prevalidation_run_id_mismatch(snapshot):
     # Eligibility comes from prevalidation_run_id; the score dataset must be built on that same
     # run. Tamper the score report to name a DIFFERENT prevalidation run (same source) and the
     # experiment must fail fast even though source_run_id and status are still valid.
-    snapshot = _build_snapshot(tmp_path)
     report_path = (
         snapshot["report_dir"] / "sprint2" / snapshot["score_dataset_run_id"] / "score_dataset_result.json"
     )
@@ -245,8 +266,7 @@ def test_experiment_rejects_prevalidation_run_id_mismatch(tmp_path):
         )
 
 
-def test_experiment_rejects_score_dataset_checksum_mismatch(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_experiment_rejects_score_dataset_checksum_mismatch(snapshot):
     path = _score_dataset_path(snapshot)
     rows = json.loads(path.read_text(encoding="utf-8"))
     rows[0]["segment"] = "Potential"
@@ -256,8 +276,7 @@ def test_experiment_rejects_score_dataset_checksum_mismatch(tmp_path):
         _run(snapshot)
 
 
-def test_experiment_rejects_feature_dataset_changed_after_prevalidation(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_experiment_rejects_feature_dataset_changed_after_prevalidation(snapshot):
     path = _feature_dataset_path(snapshot)
     rows = json.loads(path.read_text(encoding="utf-8"))
     rows[0]["total_revenue"] = "999.00"
@@ -267,8 +286,7 @@ def test_experiment_rejects_feature_dataset_changed_after_prevalidation(tmp_path
         _run(snapshot)
 
 
-def test_experiment_does_not_touch_official_score_dataset(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_experiment_does_not_touch_official_score_dataset(snapshot):
     dataset_path = (
         snapshot["output_dir"] / "sprint2" / snapshot["score_dataset_run_id"] / "customer_score_dataset.json"
     )

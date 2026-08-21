@@ -321,14 +321,10 @@ không có `request_id`. Khi báo lỗi, gửi `request_id` cùng các `run_id` 
 - [Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md) — bốn endpoint nguồn và quan hệ dữ liệu.
 - [Data Quality Report](docs/sprint1/toan/data_quality_report.md) — cách ghi nhận vấn đề chất lượng dữ liệu.
 
-**Quy trình làm việc**
-
-- [Chiến lược kiểm thử](docs/test_strategy.md) — bốn suite, ranh giới fixture với live probe, quy tắc de-duplication.
-
 ## 11. Kiểm thử
 
-Toàn bộ test chạy offline: không có test nào gọi API thật của Team A hay Team C. Bốn lệnh
-dưới đây là bốn cách chọn trên **cùng một** bộ test, không phải bốn thư mục test khác nhau.
+Toàn bộ test tự động chạy offline: không có test nào gọi API thật của Team A hay Team C.
+Các suite là những cách chọn khác nhau trên cùng một bộ test.
 
 | Lệnh | Chạy cái gì | Khi nào |
 |---|---|---|
@@ -356,11 +352,6 @@ pytest -q
 **Regression không có marker riêng.** `pytest -q` là tập toàn bộ; một test không mang
 marker nào vẫn luôn chạy trong đó. Đừng cộng ba suite kia lại để suy ra độ phủ.
 
-Đừng nhầm `pytest -m smoke` với mục 5.5: mục 5.5 là smoke thủ công bằng `curl.exe` trên
-một API đang chạy thật, còn `pytest -m smoke` là suite tự động chạy offline trên fixture.
-
-Kiểm chứng với dữ liệu Team A thật nằm **ngoài pytest**: hiện chưa có lệnh probe riêng, nên
-cách duy nhất là trỏ `TEAM_A_BASE_URL` vào môi trường thật rồi chạy `run-sprint1` bằng tay.
-Về phía Team A lệnh đó chỉ gửi `GET`, nhưng nó **vẫn ghi** raw snapshot, dataset và report
-lên máy Team B, nên đừng coi là thao tác chỉ đọc. Chi tiết và các quy tắc kèm theo nằm trong
-[Chiến lược kiểm thử](docs/test_strategy.md).
+`pytest -m smoke` là smoke tự động trên fixture; mục 5.5 là smoke thủ công bằng `curl.exe`
+trên API đang chạy. Kiểm chứng với dữ liệu Team A thật nằm ngoài pytest và phải được chạy
+theo quy trình integration/evidence riêng.

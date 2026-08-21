@@ -466,10 +466,26 @@ def test_error_carries_the_same_request_id_as_meta(client, path, expected_status
 
 
 @pytest.mark.parametrize("raw_id", ["abc", "0", "-1", "1.5", "١٢٣", " 1", "01", "1e3", "+1"])
+def test_invalid_customer_id_is_400(client, raw_id):
+    """Every id that reaches the route but fails ^[1-9][0-9]*$ is a v1 400.
+
+    One route carries the id classes. All three handlers pass the raw path segment
+    to the same _parse_customer_id through the same _respond, and rejection happens
+    before any projection runs, so the classes cannot behave differently per route.
+    That the guard is wired into each route is asserted separately below.
+    """
+    response = client.get(f"/v1/customer/{raw_id}/summary")
+
+    assert response.status_code == 400
+    body = response.json()
+    _assert_envelope(body)
+    assert body["error"]["code"] == "INVALID_CUSTOMER_ID"
+
+
 @pytest.mark.parametrize("route", ROUTES)
-def test_non_positive_integer_id_is_400(client, raw_id, route):
-    """Every id that reaches the route but fails ^[1-9][0-9]*$ is a v1 400."""
-    response = client.get(f"/v1/customer/{raw_id}/{route}")
+def test_every_route_rejects_an_invalid_customer_id(client, route):
+    """The id guard is reachable on all three routes, not only the one above."""
+    response = client.get(f"/v1/customer/abc/{route}")
 
     assert response.status_code == 400
     body = response.json()
