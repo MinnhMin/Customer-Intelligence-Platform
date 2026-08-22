@@ -8,6 +8,8 @@ the revenue ranking itself adds.
 
 from decimal import Decimal
 
+import pytest
+
 from customer_intelligence.dashboard.aggregations import (
     top_customers_by_revenue,
     vip_list,
@@ -22,6 +24,9 @@ from customer_intelligence.dashboard.presentation import (
     top_customers_caption,
     vip_table_rows,
 )
+
+# Revenue ranking rules and the identity boundary.
+pytestmark = pytest.mark.core_dq
 
 AS_OF = "2026-07-23"
 

@@ -2,6 +2,9 @@ import pytest
 
 from customer_intelligence.datasets.score_dataset import build_customer_score_dataset
 
+# Score Dataset join, quarantine and stage lineage.
+pytestmark = pytest.mark.core_dq
+
 
 def _prevalidation(**overrides) -> dict:
     result = {

@@ -13,6 +13,9 @@ from customer_intelligence.dashboard.aggregations import build_aggregations
 from customer_intelligence.dashboard.repository import DashboardRepository
 from customer_intelligence.reconciliation.fixture import build_reconciliation_fixture
 
+# Repository to aggregation wiring on published artifacts.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
+
 
 @pytest.fixture(scope="module")
 def snapshot(tmp_path_factory):

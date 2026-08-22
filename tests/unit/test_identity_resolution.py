@@ -1,6 +1,11 @@
+import pytest
+
 from customer_intelligence.contracts.customer import Customer
 from customer_intelligence.customer360.identity import resolve_identities
 from customer_intelligence.customer360.normalization import normalize_email, normalize_phone
+
+# Identity cleaning, duplicates and quarantine.
+pytestmark = pytest.mark.core_dq
 
 
 def _customer(**overrides) -> Customer:

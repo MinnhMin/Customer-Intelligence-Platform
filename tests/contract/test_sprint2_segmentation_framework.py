@@ -1,5 +1,10 @@
 from pathlib import Path
 
+import pytest
+
+# Segment catalogue and precedence.
+pytestmark = pytest.mark.core_dq
+
 
 ROOT = Path(__file__).parents[2]
 FRAMEWORK = ROOT / "docs" / "sprint2" / "vuong020304" / "segmentation_framework.md"

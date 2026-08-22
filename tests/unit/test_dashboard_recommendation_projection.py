@@ -32,6 +32,9 @@ from customer_intelligence.dashboard.repository import (
     RevenueSource,
 )
 
+# Projection fidelity of published recommendation values.
+pytestmark = pytest.mark.core_dq
+
 AS_OF = "2026-07-23"
 DATA_VERSION = "sprint1"
 RULE_VERSION = "1.0"

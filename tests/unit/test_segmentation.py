@@ -4,6 +4,9 @@ import pytest
 
 from customer_intelligence.customer360.segmentation import RULE_VERSION, run_segmentation, segment_customer
 
+# Segment assignment rules.
+pytestmark = pytest.mark.core_dq
+
 
 def _feature(**overrides) -> dict:
     row = {

@@ -14,6 +14,9 @@ from customer_intelligence.pipelines.sprint2 import (
     run_sprint2_segmentation,
 )
 
+# Score Dataset publication, checksum and lineage.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
+
 
 ROOT = Path(__file__).parents[2]
 
@@ -49,6 +52,7 @@ def _report(tmp_path, run_id: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))[0]
 
 
+@pytest.mark.smoke
 def test_score_dataset_publishes_joined_rows_with_final_run_id(tmp_path):
     sprint1, prevalidation, scoring, segmentation = _run_all(tmp_path)
 

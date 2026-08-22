@@ -1,13 +1,37 @@
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from customer_intelligence.pipelines.admission import SourceMode
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="", extra="ignore")
 
-    team_a_base_url: str = "http://localhost:8000/api/v1"
+    # TEAM_A_BASE_URL is the scheme and host only: it must not carry an API
+    # version or any other route path. TEAM_A_API_PREFIX carries the route prefix
+    # instead, so moving Team A from the host root to a versioned path is a
+    # configuration change rather than a client change.
+    team_a_base_url: str = "http://localhost:8000"
+    # TEAM_A_API_PREFIX is prepended to every Team A endpoint path. Team A's live
+    # deployment serves /customers, /bookings, /hotels and /transactions at the
+    # host root, so the default is empty. Set it to "/api/v1" only after Team A
+    # announces that versioning is deployed; leading and trailing slashes are
+    # normalised, so "/api/v1", "api/v1/" and "/api/v1/" behave identically.
+    team_a_api_prefix: str = ""
+    # TEAM_A_API_KEY is optional and unset by default. Team A has not enabled
+    # authentication yet, and while this is empty the client sends no X-API-Key
+    # header at all, so ingestion behaves exactly as before. It is a SecretStr so
+    # that a Settings repr, a log line or model_dump() shows a placeholder instead
+    # of the key; the value is unwrapped only where the request header is built.
+    team_a_api_key: SecretStr | None = None
     team_a_timeout_seconds: float = 10.0
+    # SPRINT1_SOURCE_MODE declares where a Sprint 1 run reads from, and only a
+    # live run is refused a future as_of_date. "live" is the default because it
+    # is the strict one: forgetting to set this can never loosen the check.
+    # Fixture generation and backtests pass their mode in code, not here.
+    sprint1_source_mode: SourceMode = SourceMode.live
     raw_snapshot_dir: Path = Path("data/raw")
     output_dir: Path = Path("data/output")
     report_dir: Path = Path("data/reports")

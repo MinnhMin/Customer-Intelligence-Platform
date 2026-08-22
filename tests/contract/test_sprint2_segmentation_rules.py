@@ -2,6 +2,11 @@ from pathlib import Path
 
 import yaml
 
+import pytest
+
+# Segmentation thresholds and rule ids.
+pytestmark = pytest.mark.core_dq
+
 
 ROOT = Path(__file__).parents[2]
 RULES = ROOT / "docs" / "sprint2" / "vuong020304" / "segmentation_rule_definition.md"

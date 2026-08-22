@@ -18,6 +18,9 @@ from customer_intelligence.api.v1 import contract
 from customer_intelligence.api.v1.routes import V1_PREFIX
 from customer_intelligence.config import Settings
 
+# Runtime publication of the canonical OpenAPI.
+pytestmark = pytest.mark.integration_api
+
 CANONICAL_PATH = Path(__file__).resolve().parents[2] / "team-c-api-contract" / "openapi.yaml"
 
 

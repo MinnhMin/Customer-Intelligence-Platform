@@ -2,6 +2,9 @@ import pytest
 
 from customer_intelligence.quality.prevalidation import run_prevalidation
 
+# Feature-row validation and exclusion reasons.
+pytestmark = pytest.mark.core_dq
+
 
 def _row(**overrides) -> dict:
     base = {

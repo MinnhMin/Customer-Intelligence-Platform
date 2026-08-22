@@ -4,6 +4,11 @@ from string import Formatter
 
 import yaml
 
+import pytest
+
+# Ruleset schema, persona partition and fallback.
+pytestmark = pytest.mark.core_dq
+
 
 ROOT = Path(__file__).parents[2]
 RULES_YAML = ROOT / "docs" / "sprint3" / "vuong020304" / "recommendation_rules_v1.yaml"

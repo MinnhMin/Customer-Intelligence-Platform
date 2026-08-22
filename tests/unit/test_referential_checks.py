@@ -1,7 +1,12 @@
 from datetime import date
 
+import pytest
+
 from customer_intelligence.contracts.booking import Booking
 from customer_intelligence.quality.checks import check_booking_references
+
+# Referential integrity and orphan handling.
+pytestmark = pytest.mark.core_dq
 
 
 def _booking(**overrides) -> Booking:

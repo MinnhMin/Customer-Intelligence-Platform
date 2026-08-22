@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.contracts.booking import BookingStatus
 from customer_intelligence.customer360.identity import resolve_identities
+from customer_intelligence.pipelines.admission import SourceMode, check_as_of_date_is_admissible
 from customer_intelligence.datasets.export import write_json_records
 from customer_intelligence.datasets.feature_dataset import build_feature_dataset
 from customer_intelligence.quality.audit import summarize_audit_events
@@ -11,7 +12,34 @@ from customer_intelligence.storage.manifests import write_manifest
 from customer_intelligence.storage.snapshots import checksum_file, create_run_id, write_snapshot
 
 
-def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date: date) -> dict:
+class HotelSourceParseError(RuntimeError):
+    """Raised when /hotels returned rows Team B could not parse.
+
+    Hotel is the one source that stops the run. Customers, bookings and
+    transactions quarantine bad rows one at a time, on purpose: there, a broken
+    row costs that row (identity_business_rules.md, section 11). /hotels is the
+    master reference behind favorite_location, so a single unparsable hotel
+    silently empties the location of every customer whose favourite it was --
+    and the batch would still publish as COMPLETE. Stopping is the honest
+    outcome; widening this to the other three endpoints is not.
+    """
+
+
+def run_sprint1(
+    client: TeamAClient,
+    raw_dir,
+    output_dir,
+    report_dir,
+    as_of_date: date,
+    *,
+    source_mode: SourceMode | str = SourceMode.live,
+) -> dict:
+    # Admission check first: before any request to Team A, before a run id
+    # exists and before a single directory is created. The default is the
+    # strictest mode, so a caller that forgets to declare one is guarded
+    # rather than exempt.
+    check_as_of_date_is_admissible(source_mode, as_of_date)
+
     started_at = datetime.now(timezone.utc).isoformat()
     run_id = create_run_id()
 
@@ -28,6 +56,31 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
     # Transaction data (docs/sprint1/minh/total_revenue.md).
     transactions = list(client.transactions())
     transactions_snapshot = write_snapshot(raw_dir, run_id, "transactions", {"pages": client.raw_pages["/transactions"]})
+
+    # Hotel-only fail-fast. All four generators are materialised above, so
+    # parse_errors is complete for every endpoint, and the raw snapshots are
+    # already on disk: stopping here still leaves the evidence of what Team A
+    # returned. Nothing downstream has been written yet, so no dataset, manifest
+    # or Data Quality Report can claim a run that was never fit to publish.
+    # The message carries the count only -- never a raw row, hotel name, address
+    # or city, which would put source data into logs.
+    invalid_hotel_count = len(client.parse_errors["/hotels"])
+    if invalid_hotel_count:
+        raise HotelSourceParseError(
+            f"Hotel endpoint contains {invalid_hotel_count} invalid record(s); "
+            "Sprint 1 stopped before publishing datasets."
+        )
+
+    # Ingestion counts, taken once all four generators are drained. Computing them
+    # here also means an inconsistent count stops the run before any dataset,
+    # report or manifest is written.
+    ingestion_counts = client.ingestion_counts()
+    # Telemetry is published on the same terms as the counts: only once every
+    # source is materialised, the Hotel gate has passed and the counts add up.
+    # It is validated at capture, so nothing unvalidated reaches the manifest.
+    request_telemetry = {
+        endpoint: list(entries) for endpoint, entries in sorted(client.request_telemetry.items())
+    }
 
     resolution = resolve_identities(source_customers, client.parse_errors["/customers"], run_id=run_id)
     customers = resolution.accepted_customers
@@ -91,6 +144,8 @@ def run_sprint1(client: TeamAClient, raw_dir, output_dir, report_dir, as_of_date
         base_url=client.base_url,
         fetched_at=dict(client.fetched_at),
         checksums=checksums,
+        ingestion_counts=ingestion_counts,
+        request_telemetry=request_telemetry,
     )
 
     quarantined_customer_count = (

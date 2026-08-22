@@ -5,6 +5,9 @@ from fastapi.testclient import TestClient
 
 from customer_intelligence.reconciliation.team_a_mock import app
 
+# Offline Team A mock server used by the fixture runner.
+pytestmark = pytest.mark.integration_api
+
 
 ROOT = Path(__file__).parents[2]
 

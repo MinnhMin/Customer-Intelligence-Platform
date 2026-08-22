@@ -43,12 +43,21 @@ def build_feature_dataset(
             metrics["favorite_location"] = None
         else:
             city = hotel_cities.get(favorite_hotel_id)
-            if city is not None and not city.strip():
+            # The hotel exists but carries no usable city. `null` is a legal value
+            # under the Team A contract, so the row parses and the run continues --
+            # but a legal null is still not enough to derive a location, and that
+            # gap has to be visible in the Data Quality Report rather than silently
+            # producing favorite_location = null. Guarded on favorite_hotel_id so a
+            # customer with no favorite hotel raises nothing: there is no hotel to
+            # complain about.
+            if favorite_hotel_id is not None and (city is None or not city.strip()):
                 events.append(build_audit_event(
                     run_id=run_id, customer_id=customer.id, source_endpoint="/hotels",
-                    source_record_id=favorite_hotel_id, event_type="empty_hotel_city",
+                    source_record_id=favorite_hotel_id, event_type="favorite_hotel_city_missing",
                     event_category="data_quality_issue", field_name="city", raw_value=city,
-                    action="null_favorite_location", reason="Favorite hotel's city is empty after trimming.",
+                    action="null_favorite_location",
+                    reason="Favorite hotel's city is null, empty or whitespace-only, "
+                           "so favorite_location cannot be derived.",
                 ))
                 metrics["favorite_location"] = None
             else:

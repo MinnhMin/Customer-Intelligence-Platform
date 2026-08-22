@@ -18,6 +18,9 @@ from customer_intelligence.pipelines.sprint3 import (
     run_sprint3_validation_report,
 )
 
+# Recommendation validation report end to end.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
+
 
 ROOT = Path(__file__).parents[2]
 RULES_YAML = ROOT / "docs" / "sprint3" / "vuong020304" / "recommendation_rules_v1.yaml"

@@ -68,6 +68,34 @@ Fixture chứa danh sách **tĩnh** 15 hotel trong [src/customer_intelligence/re
 
 Giới hạn: `country`/`star_rating`/`description`/`created_at`/`updated_at` không phản ánh thông tin hotel thật; chỉ để hợp lệ contract. Danh sách này **chỉ** áp dụng cho fixture reconciliation, **không** thay mock hotel baseline của project.
 
+### 3.3. Edge case tùy chọn: pending booking kèm paid transaction
+
+Ngoài 100 customer của phân bố trên, generator có thêm **một** customer edge case **tùy chọn** (`build_reconciliation_fixture(..., include_pending_paid_customer=True)`; mặc định tắt):
+
+| Bản ghi | Giá trị | Ý nghĩa |
+|---|---|---|
+| Customer | `customer_id = 101` (`PENDING_PAID_CUSTOMER_ID`) | Hồ sơ synthetic sinh bằng cùng helper như 100 customer kia; email/phone/tên đều là giá trị kỹ thuật (`customer101@fixture.internal`) |
+| Booking | `id = 101`, `status = "pending"`, `total_amount = "250.00"` | Booking nằm trong snapshot (`booking_date` = `as_of_date` - 5 ngày), bị loại khỏi Booking Count Scope **chỉ vì trạng thái** |
+| Transaction | `id = 101`, `status = "paid"`, `amount = "100.00"`, `created_at` = ngày booking | Nằm trước `as_of_date`, thuộc Paid Transaction Scope |
+
+Hai số tiền **cố ý khác nhau**: nếu revenue được lấy từ `Booking.total_amount` thay vì từ Transaction, assertion sẽ ra `250.00` và test đỏ.
+
+**Mục đích.** Khóa cách hiểu metric hiện hành của Team B bằng output thật của pipeline, không phải bằng lời gọi helper rời rạc. Trên artifact xuất bản của lần chạy này, dòng Feature Dataset của customer 101 là:
+
+| Metric | Giá trị | Cơ sở |
+|---|---|---|
+| `total_revenue` | `100.00` | Doanh thu lấy từ Transaction `paid`, không từ Booking |
+| `booking_count` | `0` | Booking `pending` không thuộc Booking Count Scope (`confirmed`/`completed`) |
+| `avg_spending` | `100.00` | Mẫu số là số booking có payment thành công, không phải số booking trong Booking Count Scope |
+
+Customer 101 **không** bị quarantine ở bất kỳ chặng nào: Sprint 1 (booking `pending` không phải Data Quality Issue, chỉ `cancelled` mới loại Transaction), pre-validation S2-DATA-01, Customer Score Dataset và Recommendation Dataset đều giữ nó. Rule thật xếp nó vào **Potential** (không có booking hợp lệ, profile quá cũ so với cửa sổ New Customer), nên nó nhập vào một segment sẵn có chứ không sinh segment mới.
+
+**Vì sao để tùy chọn.** Bật mặc định sẽ đổi mọi con số acceptance đã ghi trong tài liệu Sprint 2 (100 customer, phân bố 5/15/30/35/10/5, manifest, mock Team A HTTP, và cả kết quả bonus K-Means/CLV). Để tùy chọn thì workspace acceptance và mọi consumer hiện có giữ nguyên đúng bộ 100 customer đang được tài liệu hóa; chỉ test coverage bật cờ này. Khi bật: 101 customer / 101 booking / 101 transaction, phân bố Potential 31, vẫn **đủ sáu segment, năm recommendation rule và `SYSTEM_FALLBACK`**.
+
+Kiểm chứng: [tests/integration/test_fixture_coverage.py](../../../tests/integration/test_fixture_coverage.py) chạy Sprint 1 -> Sprint 2 -> Sprint 3 thật trên fixture có bật cờ, đọc ba metric từ artifact đã xuất bản, và assert coverage sáu segment / năm rule / fallback không suy giảm.
+
+**Phạm vi.** Fixture khóa contract Team B **đang áp dụng**: `total_revenue` lấy từ Transaction `paid`, mẫu số `avg_spending` là số booking có payment thành công. Đây là định nghĩa đã chốt và đang chạy trong pipeline, không phải một phương án đang treo. Chuyển sang định nghĩa của Team A (`Booking.total_amount`) là **thay đổi contract**: cần quyết định tường minh, rồi cập nhật đồng bộ tài liệu metric, feature contract, pipeline, API, Dashboard, fixture và test - không phải sửa riêng test này cho xanh. Fixture cũng **không** thay thế seed live: nó chỉ bảo đảm độ phủ tất định, offline, để chạy test khi chưa có (hoặc không nên gọi) nguồn thật.
+
 ## 4. Sinh fixture runtime (mock, không commit)
 
 ### 4.1. Demo qua Team A Mock HTTP
@@ -205,3 +233,4 @@ Mỗi check có `passed`, `expected`, `actual`, và `differences: list[Differenc
 - Fixture là **mock acceptance/reconciliation**, **không** phải production data; hotel `star_rating`/`description`/timestamp là placeholder kỹ thuật.
 - Đối soát chứng minh tính nhất quán nội bộ dataset/API/Dashboard trên một snapshot; không phải bằng chứng tích hợp với Team A live hay downstream consumer thật (thuộc `S2-INT-01`).
 - Bộ 100 customer là phân bố thiết kế để phủ đủ 6 segment và các nhánh precedence/fallback, không đại diện phân phối thực tế ở quy mô lớn.
+- Ladder cohort **chưa** nằm trong fixture: cần Team A cấp marker hoặc danh sách ID không PII trước đã, không suy ra từ email prefix hay bất kỳ dữ liệu seed nào của Team A.

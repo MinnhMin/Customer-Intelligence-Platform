@@ -3,6 +3,11 @@ from pathlib import Path
 
 import yaml
 
+import pytest
+
+# Integration guide against the published contract.
+pytestmark = pytest.mark.integration_api
+
 
 ROOT = Path(__file__).parents[2]
 GUIDE = ROOT / "docs" / "sprint3" / "vuong020304" / "team_c_integration_guide_v1.md"

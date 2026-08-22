@@ -11,6 +11,9 @@ from customer_intelligence.api.repository import (
 )
 from customer_intelligence.storage.snapshots import checksum_file
 
+# Repository loading plus checksum, lineage and corruption handling.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
+
 
 def _repo(snapshot_dirs, sids, *, source_run_id=..., score_run_id=...) -> SnapshotRepository:
     output_dir, report_dir = snapshot_dirs

@@ -46,6 +46,9 @@ from customer_intelligence.reconciliation.source import FileSourceProbe
 from customer_intelligence.reconciliation.team_a_mock import app as team_a_mock_app
 from customer_intelligence.storage.snapshots import checksum_file
 
+# Dataset, API and Dashboard reconciled on one fixture.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
+
 _OFFICIAL = set(OFFICIAL_SEGMENTS)
 _PII_KEYS = ("email", "phone", "birthday", "date_of_birth")
 
@@ -1133,3 +1136,13 @@ def test_runner_rejects_malformed_source_artifact(tmp_path, capsys, malformation
 
 def _check(report, name):
     return next(check for check in report.checks if check.name == name)
+
+
+def test_the_fixture_builder_declares_the_fixture_mode(tmp_path):
+    """A future as-of date is refused for a live run and allowed here, so building
+    a fixture dated in the future proves the builder declares `fixture` rather
+    than leaning on the strict default."""
+    fixture = build_reconciliation_fixture(tmp_path / "future", as_of_date=date(2099, 1, 1))
+
+    assert fixture.source_run_id
+    assert (fixture.output_dir / fixture.source_run_id / "customer_feature_dataset.json").exists()

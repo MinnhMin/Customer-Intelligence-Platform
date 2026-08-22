@@ -16,6 +16,11 @@ Design invariants (see docs/sprint2/minh/reconciliation_implementation.md):
   transactions (one per booking). New Customers have no booking/transaction.
 * Customer/booking distribution: VIP 5/25, High Value 15/30, Potential 30/30,
   New Customer 35/0, Churn Risk 10/10, Inactive 5/5.
+* ``include_pending_paid_customer=True`` adds one further customer (id 101) on top of that
+  design: a single ``pending`` Booking carrying a ``paid`` Transaction, for tests that need
+  Booking Count Scope and Paid Transaction Scope to pull apart. It is opt-in so the
+  acceptance workspace, the mock Team A server and every existing consumer keep the exact
+  100-customer distribution they document; see PENDING_PAID_CUSTOMER_ID below.
 * Segments come from the real rules; no segment/score is written directly. Inputs are shaped
   so each customer lands in the intended segment under the current rule/precedence.
 * Hotel name/address/city and hotel_id 1..15 are a static reference list (Vietnamese Unicode
@@ -38,6 +43,7 @@ import httpx
 
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.config import Settings
+from customer_intelligence.pipelines.admission import SourceMode
 from customer_intelligence.pipelines.sprint1 import run_sprint1
 from customer_intelligence.pipelines.sprint2 import (
     run_sprint2_prevalidation,
@@ -56,8 +62,26 @@ MANIFEST_FILENAME = "reconciliation_fixture_manifest.json"
 # this generator produced -- location alone is not enough to authorize deletion.
 FIXTURE_MARKER = "s2-anl-04-reconciliation-fixture"
 FIXTURE_MANIFEST_VERSION = 1
-# The fixed fixture always produces exactly these counts, regardless of as_of_date.
+# The default fixture always produces exactly these counts, regardless of as_of_date. They
+# describe the generated workspace and the manifest, which never include the opt-in
+# pending+paid customer.
 EXPECTED_COUNTS = {"customers": 100, "bookings": 100, "hotels": 15, "transactions": 100}
+
+# Metric-contract edge case. Team B reads revenue from paid Transactions and counts only
+# confirmed/completed Bookings, so one pending Booking with a paid Transaction against it must
+# publish booking_count 0 and revenue from the payment. The booking amount is deliberately a
+# different number from the paid amount, so an assertion on total_revenue can only hold if the
+# value came from the Transaction rather than from Booking.total_amount.
+PENDING_PAID_CUSTOMER_ID = 101
+PENDING_PAID_BOOKING_AMOUNT = "250.00"
+PENDING_PAID_TRANSACTION_AMOUNT = "100.00"
+# Segment the current rules place it in: no valid booking and a profile far older than the
+# New Customer window leave it on the Potential fallback. Recorded here so a rule change that
+# moves it shows up as a failed expectation instead of a silent shift in coverage.
+PENDING_PAID_SEGMENT = "Potential"
+# Booking date sits a few days before as_of_date, so the booking is inside the snapshot and
+# is excluded by its status alone, not by the as_of_date boundary.
+PENDING_PAID_RECENCY_DAYS = 5
 
 # Project root (…/Customer-Intelligence), derived from this module's location:
 # src/customer_intelligence/reconciliation/fixture.py -> parents[3].
@@ -206,6 +230,14 @@ class _BookingSpec:
     hotel_id: int
     recency_days: int
     amount: str
+    status: str = "completed"
+    # Paid Transaction amount when it differs from the booking amount (a deposit against a
+    # booking that is not settled yet). None means the transaction pays ``amount`` in full.
+    transaction_amount: str | None = None
+    # Timestamp the Transaction at the booking date instead of the shared fixture timestamp,
+    # which puts the payment strictly before as_of_date rather than at 00:00Z on it. Both are
+    # inside the snapshot; this one just makes "paid before the snapshot date" explicit.
+    transaction_at_booking_date: bool = False
 
 
 @dataclass(frozen=True)
@@ -216,8 +248,12 @@ class _CustomerSpec:
     bookings: tuple[_BookingSpec, ...]
 
 
-def _customer_specs() -> list[_CustomerSpec]:
-    """Deterministic per-customer input design that lands each customer in its segment."""
+def _customer_specs(*, include_pending_paid_customer: bool = False) -> list[_CustomerSpec]:
+    """Deterministic per-customer input design that lands each customer in its segment.
+
+    ``include_pending_paid_customer`` appends the opt-in metric-contract edge case described
+    at PENDING_PAID_CUSTOMER_ID; it is off by default so the acceptance counts stay fixed.
+    """
     specs: list[_CustomerSpec] = []
 
     # VIP: ids 1..5, 5 completed bookings each (25 total), recent, high revenue -> VIP.
@@ -278,6 +314,25 @@ def _customer_specs() -> list[_CustomerSpec]:
         specs.append(
             _CustomerSpec(
                 customer_id, "Inactive", False, (_BookingSpec(hotel_id, 400, "100.00"),)
+            )
+        )
+
+    if include_pending_paid_customer:
+        specs.append(
+            _CustomerSpec(
+                PENDING_PAID_CUSTOMER_ID,
+                PENDING_PAID_SEGMENT,
+                False,
+                (
+                    _BookingSpec(
+                        1,
+                        PENDING_PAID_RECENCY_DAYS,
+                        PENDING_PAID_BOOKING_AMOUNT,
+                        status="pending",
+                        transaction_amount=PENDING_PAID_TRANSACTION_AMOUNT,
+                        transaction_at_booking_date=True,
+                    ),
+                ),
             )
         )
 
@@ -344,24 +399,27 @@ def _booking_and_transaction_records(
                     "booking_date": booking_date.isoformat(),
                     "check_in": (booking_date + timedelta(days=1)).isoformat(),
                     "check_out": (booking_date + timedelta(days=3)).isoformat(),
-                    "status": "completed",
+                    "status": booking.status,
                     "currency": "USD",
                     "total_amount": booking.amount,
                     "created_at": timestamp,
                     "updated_at": timestamp,
                 }
             )
+            transaction_timestamp = (
+                _fixture_timestamp(booking_date) if booking.transaction_at_booking_date else timestamp
+            )
             transactions.append(
                 {
                     "id": next_id,
                     "booking_id": next_id,
                     "payment_method": "credit_card",
-                    "amount": booking.amount,
+                    "amount": booking.transaction_amount or booking.amount,
                     "currency": "USD",
                     "status": "paid",
                     "provider_ref": None,
-                    "created_at": timestamp,
-                    "updated_at": timestamp,
+                    "created_at": transaction_timestamp,
+                    "updated_at": transaction_timestamp,
                 }
             )
             next_id += 1
@@ -409,6 +467,10 @@ class ReconciliationFixture:
     team_a_base_url: str | None
     hotels: list[dict]
     customer_ids_by_segment: dict[str, list[int]]
+    # Counts and distribution implied by the specs this fixture was built from, so a variant
+    # (see include_pending_paid_customer) validates and manifests against itself rather than
+    # against the default fixture's module-level constants.
+    expected_counts: dict[str, int]
     expected_distribution: dict[str, int]
     vip_favorite_hotel: dict[int, int]
 
@@ -427,14 +489,20 @@ def build_reconciliation_fixture(
     *,
     as_of_date: date = AS_OF_DATE,
     team_a_base_url: str | None = None,
+    include_pending_paid_customer: bool = False,
 ) -> ReconciliationFixture:
     """Build raw data under ``base_dir`` and run the full Sprint 1 -> Sprint 2 pipeline.
 
     Creates ``base_dir/{raw,output,reports}`` and writes real JSON artifacts. Never
     overwrites an existing run: each run gets its own timestamped run id.
+
+    ``include_pending_paid_customer`` adds the opt-in metric-contract edge case
+    (PENDING_PAID_CUSTOMER_ID) to the generated source data. The returned
+    ``expected_distribution`` follows the specs actually used, so it reports Potential + 1
+    when the edge case is included; ``EXPECTED_DISTRIBUTION`` keeps describing the default.
     """
     hotels = _reference_hotels()
-    specs = _customer_specs()
+    specs = _customer_specs(include_pending_paid_customer=include_pending_paid_customer)
     pages = build_raw_pages(hotels, specs, as_of_date)
 
     base_dir = Path(base_dir)
@@ -442,17 +510,26 @@ def build_reconciliation_fixture(
     report_dir = base_dir / "reports"
     raw_dir = base_dir / "raw"
 
+    # Note: the local `source_mode` below is the provenance recorded in the
+    # fixture manifest ("mock_transport" or "http"). It is a different thing
+    # from the pipeline SourceMode passed to run_sprint1, which is always
+    # `fixture` here: both branches build a fixture workspace, so neither is
+    # subject to the live as_of_date guard.
     if team_a_base_url is None:
         source_mode = "mock_transport"
         transport = _mock_transport(pages)
         with httpx.Client(
             base_url="http://team-a/api/v1", transport=transport
         ) as http_client, TeamAClient("http://team-a/api/v1", client=http_client) as client:
-            sprint1 = run_sprint1(client, raw_dir, output_dir, report_dir, as_of_date)
+            sprint1 = run_sprint1(
+                client, raw_dir, output_dir, report_dir, as_of_date, source_mode=SourceMode.fixture,
+            )
     else:
         source_mode = "http"
         with TeamAClient(team_a_base_url) as client:
-            sprint1 = run_sprint1(client, raw_dir, output_dir, report_dir, as_of_date)
+            sprint1 = run_sprint1(
+                client, raw_dir, output_dir, report_dir, as_of_date, source_mode=SourceMode.fixture,
+            )
     source_run_id = sprint1["run_id"]
 
     prevalidation = run_sprint2_prevalidation(source_run_id, output_dir, report_dir)
@@ -479,6 +556,14 @@ def build_reconciliation_fixture(
     expected_distribution = {
         segment: len(ids) for segment, ids in customer_ids_by_segment.items()
     }
+    # One paid transaction per booking, so bookings and transactions always agree.
+    booking_count = sum(len(spec.bookings) for spec in specs)
+    expected_counts = {
+        "customers": len(specs),
+        "bookings": booking_count,
+        "hotels": len(hotels),
+        "transactions": booking_count,
+    }
     # For each VIP the favorite is the hotel booked 3x (first hotel in its split).
     vip_favorite_hotel = {
         spec.customer_id: spec.bookings[0].hotel_id
@@ -497,6 +582,7 @@ def build_reconciliation_fixture(
         team_a_base_url=team_a_base_url,
         hotels=hotels,
         customer_ids_by_segment=customer_ids_by_segment,
+        expected_counts=expected_counts,
         expected_distribution=expected_distribution,
         vip_favorite_hotel=vip_favorite_hotel,
     )
@@ -534,8 +620,12 @@ def _read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _validate_generated(fixture: ReconciliationFixture, base_dir: Path) -> dict:
+def validate_generated(fixture: ReconciliationFixture, base_dir: Path) -> dict:
     """Validate the on-disk artifacts; raise FixtureError with context on any mismatch.
+
+    Checks against the specs the fixture was built from (``fixture.expected_counts`` and
+    ``fixture.expected_distribution``), not the default fixture's module-level constants, so
+    a variant such as ``include_pending_paid_customer`` is validated as itself.
 
     Returns the observed counts/distribution used in the manifest.
     """
@@ -543,18 +633,21 @@ def _validate_generated(fixture: ReconciliationFixture, base_dir: Path) -> dict:
     score_dataset_path = base_dir / paths["customer_score_dataset"]
     report_path = base_dir / paths["score_dataset_result"]
 
+    expected_counts = fixture.expected_counts
     score_rows = _read_json(score_dataset_path)
-    if len(score_rows) != 100:
+    if len(score_rows) != expected_counts["customers"]:
         raise FixtureError(
-            f"Expected 100 valid Customer Score Dataset rows, got {len(score_rows)}."
+            f"Expected {expected_counts['customers']} valid Customer Score Dataset rows, "
+            f"got {len(score_rows)}."
         )
 
     distribution: dict[str, int] = {}
     for row in score_rows:
         distribution[row["segment"]] = distribution.get(row["segment"], 0) + 1
-    if distribution != EXPECTED_DISTRIBUTION:
+    if distribution != fixture.expected_distribution:
         raise FixtureError(
-            f"Segment distribution mismatch: expected {EXPECTED_DISTRIBUTION}, got {distribution}."
+            f"Segment distribution mismatch: expected {fixture.expected_distribution}, "
+            f"got {distribution}."
         )
 
     report = _read_json(report_path)[0]
@@ -579,14 +672,19 @@ def _validate_generated(fixture: ReconciliationFixture, base_dir: Path) -> dict:
     raw_transactions = _read_json(base_dir / paths["raw_dir"] / "transactions.json")[
         "pages"
     ][0]["data"]
-    if len(raw_bookings) != 100:
-        raise FixtureError(f"Expected 100 raw bookings, got {len(raw_bookings)}.")
-    if len(raw_transactions) != 100:
+    if len(raw_bookings) != expected_counts["bookings"]:
         raise FixtureError(
-            f"Expected 100 raw transactions, got {len(raw_transactions)}."
+            f"Expected {expected_counts['bookings']} raw bookings, got {len(raw_bookings)}."
         )
-    if len(fixture.hotels) != 15:
-        raise FixtureError(f"Expected 15 hotels, got {len(fixture.hotels)}.")
+    if len(raw_transactions) != expected_counts["transactions"]:
+        raise FixtureError(
+            f"Expected {expected_counts['transactions']} raw transactions, "
+            f"got {len(raw_transactions)}."
+        )
+    if len(fixture.hotels) != expected_counts["hotels"]:
+        raise FixtureError(
+            f"Expected {expected_counts['hotels']} hotels, got {len(fixture.hotels)}."
+        )
 
     return {
         "counts": {
@@ -677,7 +775,13 @@ def _is_iso_date(value) -> bool:
 
 
 def _fixture_manifest_problems(manifest) -> list[str]:
-    """Minimal but explicit schema check; returns human-readable problems (empty if valid)."""
+    """Minimal but explicit schema check; returns human-readable problems (empty if valid).
+
+    This identifies a workspace the CLI produced, and the CLI generates the default fixture
+    only -- hence the exact match against EXPECTED_COUNTS/EXPECTED_DISTRIBUTION. Teaching
+    ``generate_fixture`` to emit a variant means teaching this check which variants are
+    legitimate; :func:`validate_generated` already follows the fixture's own specs.
+    """
     if not isinstance(manifest, dict):
         return ["is not a JSON object"]
 
@@ -793,7 +897,7 @@ def generate_fixture(
         as_of_date=as_of_date,
         team_a_base_url=team_a_base_url,
     )
-    observed = _validate_generated(fixture, workspace_dir)
+    observed = validate_generated(fixture, workspace_dir)
     manifest = _build_manifest(fixture, workspace_dir, observed)
     manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"

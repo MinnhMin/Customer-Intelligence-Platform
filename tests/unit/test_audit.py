@@ -1,4 +1,9 @@
+import pytest
+
 from customer_intelligence.quality.audit import build_audit_event, summarize_audit_events
+
+# Data quality event summarisation.
+pytestmark = pytest.mark.core_dq
 
 
 def test_summarize_groups_by_event_type_with_count_and_examples():

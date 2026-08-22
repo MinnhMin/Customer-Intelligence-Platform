@@ -3,6 +3,11 @@ import re
 
 import yaml
 
+import pytest
+
+# Recommendation strategy and offer mapping.
+pytestmark = pytest.mark.core_dq
+
 
 ROOT = Path(__file__).parents[2]
 STRATEGY = ROOT / "docs" / "sprint3" / "vuong020304" / "recommendation_strategy_v1.md"

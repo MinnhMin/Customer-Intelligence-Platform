@@ -3,6 +3,11 @@ from pathlib import Path
 
 import yaml
 
+import pytest
+
+# Canonical v1 API contract document.
+pytestmark = pytest.mark.integration_api
+
 
 ROOT = Path(__file__).parents[2]
 OPENAPI = ROOT / "team-c-api-contract" / "openapi.yaml"

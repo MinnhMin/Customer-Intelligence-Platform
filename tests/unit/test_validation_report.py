@@ -2,6 +2,9 @@ import pytest
 
 from customer_intelligence.quality.validation_report import build_sprint2_validation_report
 
+# Sprint 2 validation findings.
+pytestmark = pytest.mark.core_dq
+
 
 def _prevalidation(**overrides) -> dict:
     result = {

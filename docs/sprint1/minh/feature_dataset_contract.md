@@ -118,7 +118,7 @@ Các trường hợp sau được coi là **Data Quality Issue**, phải ghi nh�
 - Transaction có `created_at` không có timezone offset.
 - Booking trỏ tới `hotel_id` không có bản ghi Hotel tương ứng (`orphan_booking_hotel`). Booking vẫn tham gia metric; chỉ `favorite_location` bị `NULL`.
 - `favorite_hotel_id` không ánh xạ được sang dữ liệu Hotel (`favorite_hotel_unmapped`).
-- `Hotel.city` của favorite hotel rỗng hoặc chỉ có khoảng trắng sau khi trim (`empty_hotel_city`).
+- `Hotel.city` của favorite hotel là `null`, rỗng, hoặc chỉ có khoảng trắng sau khi trim (`favorite_hotel_city_missing`). Ba trường hợp này cùng một vấn đề nghiệp vụ: hotel có tồn tại nhưng không đủ dữ liệu để dẫn xuất `favorite_location`.
 
 > **Một Hotel thiếu sinh hai event ở hai tầng.** Nếu Booking trỏ tới hotel không tồn tại **và** hotel đó là favorite hotel của khách, báo cáo ghi cả `orphan_booking_hotel` (tầng referential — Booking có trỏ tới Hotel có thật không) lẫn `favorite_hotel_unmapped` (tầng feature — `favorite_location` vì sao `NULL`). Đây là hành vi đúng, không phải đếm trùng: hai event trả lời hai câu hỏi khác nhau và có thể xuất hiện độc lập.
 

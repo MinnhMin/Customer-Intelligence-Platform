@@ -4,9 +4,14 @@ from pathlib import Path
 
 import httpx
 
+import pytest
+
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.pipelines.sprint1 import run_sprint1
 from customer_intelligence.pipelines.sprint2 import run_sprint2_prevalidation
+
+# Pre-validation over published Sprint 1 artifacts.
+pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
 
 
 ROOT = Path(__file__).parents[2]
@@ -25,6 +30,7 @@ def _run_sprint1(tmp_path) -> dict:
             return run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
 
+@pytest.mark.smoke
 def test_prevalidation_marks_clean_feature_dataset_fully_eligible(tmp_path):
     sprint1_result = _run_sprint1(tmp_path)
     source_run_id = sprint1_result["run_id"]

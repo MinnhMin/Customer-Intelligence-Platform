@@ -6,6 +6,7 @@ artifacts. Standard library only; no API server / Streamlit / numpy needed.
 """
 
 import json
+import shutil
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -18,15 +19,16 @@ from customer_intelligence.reconciliation.fixture import build_reconciliation_fi
 from customer_intelligence.storage.snapshots import checksum_file
 
 
-def _build_snapshot(tmp_path: Path) -> dict:
-    fixture = build_reconciliation_fixture(tmp_path, as_of_date=date(2026, 7, 23))
+def _build_snapshot(base_dir: Path) -> dict:
+    fixture = build_reconciliation_fixture(base_dir, as_of_date=date(2026, 7, 23))
     score_report = json.loads(
         (fixture.report_dir / "sprint2" / fixture.final_run_id / "score_dataset_result.json").read_text(
             encoding="utf-8"
         )
     )[0]
     return {
-        "fixture": fixture,
+        "base_dir": base_dir,
+        "final_run_id": fixture.final_run_id,
         "source_run_id": fixture.source_run_id,
         "prevalidation_run_id": score_report["prevalidation_run_id"],
         "output_dir": fixture.output_dir,
@@ -41,6 +43,35 @@ def _eligible_ids(snapshot: dict) -> set[int]:
         )
     )[0]
     return set(prevalidation["eligible_customer_ids"])
+
+
+@pytest.fixture(scope="module")
+def _snapshot_template(tmp_path_factory):
+    """Build the Sprint 1 -> Sprint 2 workspace once for this module.
+
+    No test receives this directly: `snapshot` hands out a copy, so a test that
+    tampers with an artifact cannot reach another test and nothing depends on the
+    order the module runs in.
+    """
+    return _build_snapshot(tmp_path_factory.mktemp("clv-workspace"))
+
+
+@pytest.fixture
+def snapshot(_snapshot_template, tmp_path):
+    """A private copy of the shared workspace, one per test.
+
+    Copying costs a fraction of rebuilding the pipeline and keeps exactly the
+    isolation the per-test build gave: several tests here rewrite datasets and
+    reports on purpose.
+    """
+    workspace = tmp_path / "workspace"
+    shutil.copytree(_snapshot_template["base_dir"], workspace)
+    return {
+        **_snapshot_template,
+        "base_dir": workspace,
+        "output_dir": workspace / "output",
+        "report_dir": workspace / "reports",
+    }
 
 
 def _run(snapshot: dict) -> dict:
@@ -63,8 +94,7 @@ def _sync_feature_dataset_checksum(snapshot: dict) -> None:
     path.write_text(json.dumps(prevalidation, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def test_clv_output_one_row_per_eligible_customer(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_clv_output_one_row_per_eligible_customer(snapshot):
     summary = _run(snapshot)
     rows = json.loads((snapshot["output_dir"] / summary["output_path"]).read_text(encoding="utf-8"))
 
@@ -74,8 +104,7 @@ def test_clv_output_one_row_per_eligible_customer(tmp_path):
     assert len(ids) == len(eligible) == len(set(ids))
 
 
-def test_output_row_metadata_and_lineage(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_output_row_metadata_and_lineage(snapshot):
     summary = _run(snapshot)
     assert summary["formula_version"] == FORMULA_VERSION
     assert summary["source_run_id"] == snapshot["source_run_id"]
@@ -92,10 +121,9 @@ def test_output_row_metadata_and_lineage(tmp_path):
         )
 
 
-def test_new_customers_have_historical_but_no_projection(tmp_path):
+def test_new_customers_have_historical_but_no_projection(snapshot):
     # The fixture's 35 New Customers have no booking; they must keep historical (0.00 here) and
     # a zero projection with the no-booking reason -- never dropped, never invented.
-    snapshot = _build_snapshot(tmp_path)
     summary = _run(snapshot)
     rows = json.loads((snapshot["output_dir"] / summary["output_path"]).read_text(encoding="utf-8"))
 
@@ -106,8 +134,7 @@ def test_new_customers_have_historical_but_no_projection(tmp_path):
         assert row["observation_months"] is None
 
 
-def test_report_written_to_separate_path_with_summary(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_report_written_to_separate_path_with_summary(snapshot):
     summary = _run(snapshot)
     report = json.loads((snapshot["report_dir"] / summary["report_path"]).read_text(encoding="utf-8"))[0]
 
@@ -121,8 +148,7 @@ def test_report_written_to_separate_path_with_summary(tmp_path):
         assert set(report["summary"][metric]) == {"min", "median", "p75", "p90", "max", "total"}
 
 
-def test_rejects_broken_source_lineage(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_rejects_broken_source_lineage(snapshot):
     with pytest.raises(ValueError, match="source_run_id"):
         run_sprint2_clv_experiment(
             "not-the-source-run",
@@ -132,8 +158,7 @@ def test_rejects_broken_source_lineage(tmp_path):
         )
 
 
-def test_rejects_prevalidation_not_complete(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_rejects_prevalidation_not_complete(snapshot):
     prevalidation_path = (
         snapshot["report_dir"] / "sprint2" / snapshot["prevalidation_run_id"] / "prevalidation_result.json"
     )
@@ -144,8 +169,7 @@ def test_rejects_prevalidation_not_complete(tmp_path):
         _run(snapshot)
 
 
-def test_rejects_eligible_customer_missing_feature_row(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_rejects_eligible_customer_missing_feature_row(snapshot):
     prevalidation_path = (
         snapshot["report_dir"] / "sprint2" / snapshot["prevalidation_run_id"] / "prevalidation_result.json"
     )
@@ -156,8 +180,7 @@ def test_rejects_eligible_customer_missing_feature_row(tmp_path):
         _run(snapshot)
 
 
-def test_rejects_feature_dataset_changed_after_prevalidation(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_rejects_feature_dataset_changed_after_prevalidation(snapshot):
     path = _feature_dataset_path(snapshot)
     rows = json.loads(path.read_text(encoding="utf-8"))
     rows[0]["total_revenue"] = "999.00"
@@ -167,8 +190,7 @@ def test_rejects_feature_dataset_changed_after_prevalidation(tmp_path):
         _run(snapshot)
 
 
-def test_experiment_is_reproducible_for_same_snapshot(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_experiment_is_reproducible_for_same_snapshot(snapshot):
     first = _run(snapshot)
     second = _run(snapshot)
     assert first["run_id"] != second["run_id"]
@@ -194,8 +216,7 @@ def _tamper_first_eligible_data_version(snapshot: dict, new_value) -> None:
     feature_path.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def test_rejects_mixed_data_versions_across_eligible_rows(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
+def test_rejects_mixed_data_versions_across_eligible_rows(snapshot):
     _tamper_first_eligible_data_version(snapshot, "sprint1-other")
     _sync_feature_dataset_checksum(snapshot)
     with pytest.raises(ValueError, match="data_version"):
@@ -203,19 +224,16 @@ def test_rejects_mixed_data_versions_across_eligible_rows(tmp_path):
 
 
 @pytest.mark.parametrize("bad_value", [None, ""])
-def test_rejects_null_or_empty_data_version(tmp_path, bad_value):
-    snapshot = _build_snapshot(tmp_path)
+def test_rejects_null_or_empty_data_version(snapshot, bad_value):
     _tamper_first_eligible_data_version(snapshot, bad_value)
     _sync_feature_dataset_checksum(snapshot)
     with pytest.raises(ValueError, match="data_version"):
         _run(snapshot)
 
 
-def test_experiment_does_not_touch_official_score_dataset(tmp_path):
-    snapshot = _build_snapshot(tmp_path)
-    fixture = snapshot["fixture"]
+def test_experiment_does_not_touch_official_score_dataset(snapshot):
     dataset_path = (
-        snapshot["output_dir"] / "sprint2" / fixture.final_run_id / "customer_score_dataset.json"
+        snapshot["output_dir"] / "sprint2" / snapshot["final_run_id"] / "customer_score_dataset.json"
     )
     before = dataset_path.read_bytes()
     _run(snapshot)

@@ -19,6 +19,7 @@ from pathlib import Path
 import httpx
 
 from customer_intelligence.clients.team_a import TeamAClient
+from customer_intelligence.pipelines.admission import SourceMode
 from customer_intelligence.pipelines.sprint1 import run_sprint1
 
 HERE = Path(__file__).parent
@@ -221,7 +222,10 @@ def run_case(case_dir):
     try:
         with httpx.Client(base_url="http://team-a/api/v1", transport=httpx.MockTransport(transport)) as http:
             with TeamAClient("http://team-a/api/v1", client=http) as client:
-                result = run_sprint1(client, tmp / "raw", tmp / "out", tmp / "rep", AS_OF)
+                result = run_sprint1(
+                    client, tmp / "raw", tmp / "out", tmp / "rep", AS_OF,
+                    source_mode=SourceMode.backtest,
+                )
         run_id = result["run_id"]
         features = json.loads((tmp / "out" / run_id / "customer_feature_dataset.json").read_text(encoding="utf-8"))
         report = json.loads((tmp / "rep" / run_id / "data_quality_report.json").read_text(encoding="utf-8"))
@@ -255,7 +259,7 @@ EXPECTED = {
         1: expected(1, "0", None, "2026-05-01", "2026-05-01", 83, 10, None),
         2: expected(1, "0", None, "2026-05-01", "2026-05-01", 83, 7, None),
         3: expected(1, "0", None, "2026-05-01", "2026-05-01", 83, 5, HN),
-        "issues": {"empty_hotel_city": 1, "orphan_booking_hotel": 1, "favorite_hotel_unmapped": 1},
+        "issues": {"favorite_hotel_city_missing": 1, "orphan_booking_hotel": 1, "favorite_hotel_unmapped": 1},
     },
     14: {1: expected(2, "50.00", "50.00", "2026-05-01", "2026-06-10", 43, 10, DN), "issues": {"duplicate_booking_same_contribution": 1}},
     15: {1: expected(1, "30.00", "30.00", "2026-06-10", "2026-06-10", 43, 10, DN), "issues": {"duplicate_booking_conflicting": 1, "orphan_transaction_booking": 1}},

@@ -3,6 +3,11 @@ from pathlib import Path
 
 import yaml
 
+import pytest
+
+# Business meaning of every published field.
+pytestmark = pytest.mark.core_dq
+
 
 ROOT = Path(__file__).parents[2]
 DOCUMENT = ROOT / "docs" / "sprint3" / "vuong020304" / "business_definition_v1.md"
