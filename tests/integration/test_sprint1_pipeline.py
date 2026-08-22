@@ -717,3 +717,83 @@ def test_a_pagination_fault_on_any_endpoint_stops_the_run_before_publishing(tmp_
     assert not (tmp_path / "output").exists()
     assert not (tmp_path / "reports").exists()
     assert list((tmp_path / "raw").rglob("manifest.json")) == []
+
+
+# --- ingestion counts in the manifest --------------------------------------
+#
+# received / parsed / failed describe what came out of the source read, and
+# nothing further down. The Data Quality Report keeps its own quarantine counts,
+# which answer a business question rather than an ingestion one.
+
+
+def _manifest_of(tmp_path, run_id) -> dict:
+    return json.loads((tmp_path / "raw" / run_id / "manifest.json").read_text(encoding="utf-8"))
+
+
+def test_the_manifest_records_ingestion_counts_for_all_four_endpoints(tmp_path):
+    transport = httpx.MockTransport(fixture_transport)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    counts = _manifest_of(tmp_path, result["run_id"])["ingestion_counts"]
+
+    assert sorted(counts) == ["/bookings", "/customers", "/hotels", "/transactions"]
+    for endpoint, numbers in counts.items():
+        assert sorted(numbers) == ["failed", "parsed", "received"]
+        assert numbers["received"] == numbers["parsed"] + numbers["failed"]
+        assert numbers["failed"] == 0, endpoint
+    # Numbers only: no row, address, email or parse detail may travel with them.
+    assert "@" not in json.dumps(counts)
+
+
+def test_an_unparseable_row_shows_up_as_one_failed_row_in_the_manifest(tmp_path):
+    transport = httpx.MockTransport(_transport_with_structurally_broken_customer)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    manifest = _manifest_of(tmp_path, result["run_id"])
+    customers = manifest["ingestion_counts"]["/customers"]
+
+    assert customers["failed"] == 1
+    assert customers["received"] == customers["parsed"] + 1
+    # The pre-existing raw total keeps its meaning, and agrees with the new field.
+    assert manifest["counts"]["customers"] == customers["received"]
+    # The business quarantine count is a different number from a different layer.
+    report = json.loads((tmp_path / "reports" / result["run_id"] / "data_quality_report.json").read_text(encoding="utf-8"))
+    assert report[0]["quarantined_customer_count"] == 1
+
+
+def test_counts_cover_every_page_of_a_paginated_source(tmp_path):
+    """The fixtures are served in pages of two, so a count taken from the first
+    page alone would be short for every endpoint."""
+    with httpx.Client(base_url="http://team-a/api/v1", transport=_paginated_fixture_transport()) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    counts = _manifest_of(tmp_path, result["run_id"])["ingestion_counts"]
+    expected = _fixture_row_counts()
+
+    for endpoint, total in expected.items():
+        assert counts[f"/{endpoint}"]["received"] == total
+        assert counts[f"/{endpoint}"]["parsed"] == total
+        assert len(client.raw_pages[f"/{endpoint}"]) > 1
+
+
+def test_a_hotel_parse_error_still_stops_the_run_and_still_counts_the_rows(tmp_path):
+    """The fail-fast policy is unchanged; the counts are simply available on the
+    client afterwards, because all four sources were read before the gate."""
+    transport = httpx.MockTransport(_transport_with_hotels(_drop_city_from_the_second_hotel))
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            with pytest.raises(HotelSourceParseError):
+                run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    assert not (tmp_path / "output").exists()
+    assert not (tmp_path / "reports").exists()
+    assert list((tmp_path / "raw").rglob("manifest.json")) == []
+
+    hotels = client.ingestion_counts()["/hotels"]
+    assert hotels["failed"] == 1
+    assert hotels["received"] == hotels["parsed"] + hotels["failed"]

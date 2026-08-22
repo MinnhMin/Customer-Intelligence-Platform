@@ -13,6 +13,7 @@ def write_manifest(
     base_url: str,
     fetched_at: dict[str, str],
     checksums: dict[str, str],
+    ingestion_counts: dict,
 ) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({
@@ -23,6 +24,9 @@ def write_manifest(
         "endpoints": endpoints,
         "fetched_at": fetched_at,
         "counts": counts,
+        # Per-endpoint ingestion counts: received / parsed / failed. Numbers only --
+        # never a raw row, an email, a phone number or a parse error detail.
+        "ingestion_counts": ingestion_counts,
         "snapshot_checksums": checksums,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     return path

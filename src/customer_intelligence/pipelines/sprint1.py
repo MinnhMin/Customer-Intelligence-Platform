@@ -71,6 +71,11 @@ def run_sprint1(
             "Sprint 1 stopped before publishing datasets."
         )
 
+    # Ingestion counts, taken once all four generators are drained. Computing them
+    # here also means an inconsistent count stops the run before any dataset,
+    # report or manifest is written.
+    ingestion_counts = client.ingestion_counts()
+
     resolution = resolve_identities(source_customers, client.parse_errors["/customers"], run_id=run_id)
     customers = resolution.accepted_customers
     accepted_customer_ids = {c.id for c in customers}
@@ -133,6 +138,7 @@ def run_sprint1(
         base_url=client.base_url,
         fetched_at=dict(client.fetched_at),
         checksums=checksums,
+        ingestion_counts=ingestion_counts,
     )
 
     quarantined_customer_count = (

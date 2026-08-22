@@ -238,6 +238,48 @@ Vài điểm dễ làm sai, nên nói rõ:
 Kiểm chứng trên môi trường thật chỉ thực hiện **sau khi Team A thông báo đã deploy**
 pagination. Tới lúc đó, toàn bộ phần trên được kiểm bằng mock offline.
 
+### Đếm row ở tầng ingestion: received / parsed / failed
+
+Mỗi lần chạy ghi vào `manifest.json` một khối `ingestion_counts`, tách theo từng
+endpoint nguồn:
+
+```json
+{"ingestion_counts": {"/customers": {"received": 74, "parsed": 74, "failed": 0}}}
+```
+
+| Count | Nghĩa |
+|---|---|
+| `received` | Số row thô Team A gửi, **cộng trên mọi trang** đã đọc |
+| `parsed` | Số row model nguồn nhận được |
+| `failed` | Số row không parse được; đúng bằng số phần tử trong `parse_errors` của endpoint đó |
+
+Bất biến: **`received == parsed + failed`**. Ba số được thu thập **độc lập** — `received`
+cộng từ raw page, `parsed` đếm từng lần model nhận, `failed` lấy từ danh sách quarantine —
+chính vì vậy chúng **có thể** lệch nhau. Nếu lệch, lần chạy dừng và không publish count
+nào. Nếu suy `parsed = received - failed` thì bất biến luôn đúng theo định nghĩa và không
+chứng minh được gì.
+
+Bốn điểm dễ hiểu nhầm:
+
+- **Đây là con số của riêng tầng ingestion.** Không phải số dòng Feature Dataset, không
+  phải số sau identity resolution, không phải số quarantine nghiệp vụ trong Data Quality
+  Report. Các con số kia trả lời câu hỏi khác và sinh ra ở tầng sau.
+- **`failed` là lỗi parse model nguồn**, tức row đã nhận nhưng không khớp contract. Nó
+  khác với quarantine nghiệp vụ: một booking mồ côi parse hoàn toàn bình thường và **không**
+  tính vào `failed`, dù nó bị loại ở tầng chất lượng dữ liệu.
+- **Count chỉ hoàn chỉnh sau khi generator của endpoint được đọc hết.** Client đọc lười,
+  nên hỏi count khi mới đọc dở sẽ bị **từ chối** thay vì trả về một con số trông như đầy
+  đủ. `run_sprint1` lấy count sau khi cả bốn nguồn đã materialize.
+- **Lỗi phân trang không phải một row `failed`.** Nó là lỗi hạ tầng và làm hỏng cả lần
+  đọc; không có count nào được publish. `failed` chỉ dành cho row đã nhận được nhưng không
+  parse được.
+
+Khối này **chỉ chứa số**. Không có row thô, email, số điện thoại, tên hay chi tiết lỗi
+parse nào được ghi vào manifest.
+
+Trường `counts` cũ trong manifest giữ nguyên ý nghĩa và nguyên consumer của nó; khối mới
+là bổ sung, không thay thế.
+
 ### Ngày chốt ảnh chụp của một lần chạy live
 
 `as_of_date` là **ngày chốt ảnh chụp dữ liệu** — mốc mà mọi metric được tính tới — chứ

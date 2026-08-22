@@ -25,6 +25,16 @@ class TeamAPaginationError(TeamAApiError):
     """
 
 
+class IngestionCountError(RuntimeError):
+    """Raised when the per-endpoint counts of a read do not add up.
+
+    The three numbers are collected independently -- received from the raw pages,
+    parsed by counting successes, failed from the quarantine list -- precisely so
+    that they can disagree. If they ever do, something is wrong with the read or
+    with this bookkeeping, and neither is worth publishing a count for.
+    """
+
+
 def normalize_base_url(base_url: str) -> str:
     """Return the base URL with no trailing slash.
 
@@ -132,6 +142,11 @@ class TeamAClient:
         self.raw_pages: dict[str, list[dict]] = {}
         self.fetched_at: dict[str, str] = {}
         self.parse_errors: dict[str, list[dict]] = {}
+        # Counted as rows are accepted, rather than derived by subtracting the
+        # parse errors from what arrived. Deriving it would make the invariant
+        # below true by construction and prove nothing.
+        self.parsed_counts: dict[str, int] = {}
+        self._materialized: set[str] = set()
 
     @property
     def base_url(self) -> str:
@@ -319,14 +334,72 @@ class TeamAClient:
         self.raw_pages[path] = []
         self.fetched_at[path] = datetime.now(timezone.utc).isoformat()
         self.parse_errors[path] = []
+        self.parsed_counts[path] = 0
+        self._materialized.discard(path)
 
         # Every page is read and checked before a single record is yielded, so a
         # consumer can never receive rows from a read that turned out to be short.
         for item in self._read_source_rows(path, filters):
             try:
-                yield model.model_validate(item)
+                record = model.model_validate(item)
             except ValidationError as exc:
                 self.parse_errors[path].append({"raw": item, "error": str(exc), "errors": exc.errors()})
+                continue
+            self.parsed_counts[path] += 1
+            yield record
+        # Reached only when the caller drained the generator, which is what
+        # makes the counts safe to publish.
+        self._materialized.add(path)
+
+    def ingestion_counts(self, path: str | None = None) -> dict:
+        """Per-endpoint row counts for a finished read.
+
+        - `received`: raw rows Team A sent, summed over every page that was read.
+        - `parsed`: rows the source model accepted.
+        - `failed`: rows that could not be parsed; the same rows as `parse_errors`.
+
+        These describe ingestion only. They are not the Feature Dataset row count,
+        not the count after identity resolution, and not the business quarantine
+        count in the Data Quality Report -- those answer different questions and
+        are produced further down the pipeline.
+
+        Only available once the endpoint has been read to the end. A generator
+        abandoned half way has a real count for the rows pulled so far, and
+        publishing that as if it were the whole source is exactly the mistake
+        worth refusing.
+        """
+        if path is not None:
+            paths = [path]
+        else:
+            # A summary must not quietly leave out an endpoint that was started
+            # and abandoned: the result would look like a complete picture of the
+            # read while missing a source entirely. An endpoint never read at all
+            # is a different matter and simply does not appear.
+            started = set(self.raw_pages)
+            incomplete = sorted(started - self._materialized)
+            if incomplete:
+                raise IngestionCountError(
+                    "Cannot summarise the read: "
+                    f"{', '.join(incomplete)} was started but not read to the end."
+                )
+            paths = sorted(started)
+        summary = {}
+        for endpoint in paths:
+            if endpoint not in self._materialized:
+                raise IngestionCountError(
+                    f"{endpoint} has not been read to the end, so its counts are partial. "
+                    "Materialise the endpoint before asking for them."
+                )
+            received = sum(len(page.get("data") or []) for page in self.raw_pages[endpoint])
+            parsed = self.parsed_counts[endpoint]
+            failed = len(self.parse_errors[endpoint])
+            if received != parsed + failed:
+                raise IngestionCountError(
+                    f"{endpoint} counts do not add up: received={received}, "
+                    f"parsed={parsed}, failed={failed}."
+                )
+            summary[endpoint] = {"received": received, "parsed": parsed, "failed": failed}
+        return summary
 
     def customers(self) -> Iterator[Customer]:
         return self._records("/customers", Customer)
