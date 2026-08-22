@@ -2,6 +2,8 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
+from pathlib import Path
+
 from pydantic import SecretStr
 
 from customer_intelligence.pipelines.admission import SourceMode
@@ -270,3 +272,101 @@ def test_cli_exposes_every_subcommand(monkeypatch, capsys):
         "run-sprint3-validation-report",
     ):
         assert command in out
+
+
+# --- opt-in source-read evidence -------------------------------------------
+#
+# A receipt is a permanent Git artifact, so producing one is deliberate: both
+# flags together, live source mode, and only after the run published.
+
+
+def _sprint1_argv(*extra):
+    return ["customer-intelligence", "run-sprint1", "--as-of-date", "2026-08-21", *extra]
+
+
+def _stub_sprint1(monkeypatch, captured, source_mode=SourceMode.live):
+    class FakeTeamAClient:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setattr(
+        "customer_intelligence.cli.Settings", _fake_sprint1_settings("", None, source_mode)
+    )
+    monkeypatch.setattr("customer_intelligence.cli.TeamAClient", FakeTeamAClient)
+    monkeypatch.setattr(
+        "customer_intelligence.cli.run_sprint1",
+        lambda *_args, **_kwargs: {"run_id": "run-1"},
+    )
+    monkeypatch.setattr(
+        "customer_intelligence.cli.write_source_read_evidence",
+        lambda **kwargs: captured.update(kwargs) or "receipt-path",
+    )
+
+
+def test_a_plain_run_writes_no_receipt(monkeypatch, capsys):
+    """Without the flags, nothing about evidence happens at all."""
+    captured = {}
+    _stub_sprint1(monkeypatch, captured)
+    monkeypatch.setattr("sys.argv", _sprint1_argv())
+
+    main()
+
+    assert captured == {}
+    assert "receipt-path" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--write-source-read-evidence"],
+        ["--evidence-root", "somewhere"],
+    ],
+)
+def test_the_two_evidence_flags_must_be_given_together(monkeypatch, extra):
+    captured = {}
+    _stub_sprint1(monkeypatch, captured)
+    monkeypatch.setattr("sys.argv", _sprint1_argv(*extra))
+
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+
+    assert exit_info.value.code != 0
+    assert captured == {}
+
+
+def test_both_flags_together_ask_the_writer_for_a_receipt(monkeypatch, tmp_path, capsys):
+    captured = {}
+    _stub_sprint1(monkeypatch, captured)
+    monkeypatch.setattr(
+        "sys.argv",
+        _sprint1_argv("--write-source-read-evidence", "--evidence-root", str(tmp_path)),
+    )
+
+    main()
+
+    assert captured["evidence_root"] == Path(str(tmp_path))
+    assert captured["run_id"] == "run-1"
+    assert captured["source_mode"] is SourceMode.live
+    assert "receipt-path" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("mode", [SourceMode.fixture, SourceMode.backtest])
+def test_a_non_live_run_reaches_the_writer_which_refuses_it(monkeypatch, tmp_path, mode):
+    """The CLI does not second-guess the rule; it hands the mode over and the
+    writer is the single place that decides."""
+    captured = {}
+    _stub_sprint1(monkeypatch, captured, source_mode=mode)
+    monkeypatch.setattr(
+        "sys.argv",
+        _sprint1_argv("--write-source-read-evidence", "--evidence-root", str(tmp_path)),
+    )
+
+    main()
+
+    assert captured["source_mode"] is mode

@@ -1,9 +1,11 @@
 import argparse
 from datetime import date
+from pathlib import Path
 
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.config import Settings
 from customer_intelligence.pipelines.sprint1 import run_sprint1
+from customer_intelligence.storage.source_read_evidence import write_source_read_evidence
 from customer_intelligence.pipelines.sprint2 import (
     run_sprint2_prevalidation,
     run_sprint2_scoring,
@@ -22,6 +24,18 @@ def main() -> None:
     subparsers = parser.add_subparsers(dest="command", required=True)
     run = subparsers.add_parser("run-sprint1")
     run.add_argument("--as-of-date", type=date.fromisoformat, required=True)
+    # Opt-in, and deliberately two flags rather than one: asking for a receipt
+    # without saying where it belongs is the kind of half-instruction that ends
+    # up writing a permanent artifact somewhere nobody looks.
+    run.add_argument(
+        "--write-source-read-evidence",
+        action="store_true",
+        help="write a source-read receipt for this run (live source mode only)",
+    )
+    run.add_argument(
+        "--evidence-root",
+        help="directory the receipt is written under, for example docs/sprint1/evidence",
+    )
     run2 = subparsers.add_parser("run-sprint2-prevalidation")
     run2.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 output to validate")
     run3 = subparsers.add_parser("run-sprint2-scoring")
@@ -72,19 +86,34 @@ def main() -> None:
     args = parser.parse_args()
     settings = Settings()
     if args.command == "run-sprint1":
+        if bool(args.write_source_read_evidence) != bool(args.evidence_root):
+            parser.error(
+                "--write-source-read-evidence and --evidence-root must be given together."
+            )
         with TeamAClient(
             settings.team_a_base_url,
             settings.team_a_timeout_seconds,
             api_prefix=settings.team_a_api_prefix,
             api_key=settings.team_a_api_key,
         ) as client:
-            print(run_sprint1(
+            result = run_sprint1(
                 client,
                 settings.raw_snapshot_dir,
                 settings.output_dir,
                 settings.report_dir,
                 args.as_of_date,
                 source_mode=settings.sprint1_source_mode,
+            )
+        print(result)
+        if args.write_source_read_evidence:
+            # Only after the run published: a receipt describes a finished read.
+            print(write_source_read_evidence(
+                evidence_root=Path(args.evidence_root),
+                run_id=result["run_id"],
+                source_mode=settings.sprint1_source_mode,
+                raw_dir=settings.raw_snapshot_dir,
+                output_dir=settings.output_dir,
+                report_dir=settings.report_dir,
             ))
     elif args.command == "run-sprint2-prevalidation":
         print(run_sprint2_prevalidation(args.source_run_id, settings.output_dir, settings.report_dir))

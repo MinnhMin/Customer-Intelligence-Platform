@@ -75,6 +75,12 @@ def run_sprint1(
     # here also means an inconsistent count stops the run before any dataset,
     # report or manifest is written.
     ingestion_counts = client.ingestion_counts()
+    # Telemetry is published on the same terms as the counts: only once every
+    # source is materialised, the Hotel gate has passed and the counts add up.
+    # It is validated at capture, so nothing unvalidated reaches the manifest.
+    request_telemetry = {
+        endpoint: list(entries) for endpoint, entries in sorted(client.request_telemetry.items())
+    }
 
     resolution = resolve_identities(source_customers, client.parse_errors["/customers"], run_id=run_id)
     customers = resolution.accepted_customers
@@ -139,6 +145,7 @@ def run_sprint1(
         fetched_at=dict(client.fetched_at),
         checksums=checksums,
         ingestion_counts=ingestion_counts,
+        request_telemetry=request_telemetry,
     )
 
     quarantined_customer_count = (

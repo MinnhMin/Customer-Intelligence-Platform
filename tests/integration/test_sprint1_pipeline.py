@@ -9,6 +9,7 @@ import pytest
 
 from customer_intelligence.clients.team_a import (
     WATERMARK_QUERY_PARAMS,
+    TeamAApiError,
     TeamAClient,
     TeamAPaginationError,
 )
@@ -797,3 +798,90 @@ def test_a_hotel_parse_error_still_stops_the_run_and_still_counts_the_rows(tmp_p
     hotels = client.ingestion_counts()["/hotels"]
     assert hotels["failed"] == 1
     assert hotels["received"] == hotels["parsed"] + hotels["failed"]
+
+
+# --- request telemetry in the manifest -------------------------------------
+#
+# Operational provenance for the calls a run made. It rides in the manifest of the
+# published source run; it is not the durable evidence store, which is still an
+# open decision.
+
+
+def test_the_manifest_carries_one_telemetry_entry_per_request(tmp_path):
+    transport = httpx.MockTransport(fixture_transport)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    manifest = _manifest_of(tmp_path, result["run_id"])
+    telemetry = manifest["source_request_telemetry"]
+
+    assert sorted(telemetry) == ["/bookings", "/customers", "/hotels", "/transactions"]
+    for endpoint, entries in telemetry.items():
+        # Team A does not paginate the fixtures, so one request each.
+        assert len(entries) == 1, endpoint
+        entry = entries[0]
+        assert entry["request_kind"] == "initial"
+        assert entry["http_status"] == 200
+        assert entry["pagination"] is None
+        # Telemetry and the ingestion counts describe the same read.
+        assert entry["received_rows"] == manifest["ingestion_counts"][endpoint]["received"]
+
+
+def test_a_paginated_run_records_every_page_and_agrees_with_the_counts(tmp_path):
+    with httpx.Client(base_url="http://team-a/api/v1", transport=_paginated_fixture_transport()) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    manifest = _manifest_of(tmp_path, result["run_id"])
+    telemetry = manifest["source_request_telemetry"]
+
+    for endpoint, entries in telemetry.items():
+        assert len(entries) > 1, endpoint
+        assert [entry["request_number"] for entry in entries] == list(range(1, len(entries) + 1))
+        assert [entry["request_kind"] for entry in entries][0] == "initial"
+        assert set(entry["request_kind"] for entry in entries[1:]) == {"pagination"}
+        assert [entry["pagination"]["page"] for entry in entries] == list(range(1, len(entries) + 1))
+        received = sum(entry["received_rows"] for entry in entries)
+        assert received == manifest["ingestion_counts"][endpoint]["received"]
+
+
+def test_the_published_telemetry_carries_nothing_from_the_payload(tmp_path):
+    """The fixtures hold real-looking names, emails and phone numbers; none of it
+    may travel with the provenance."""
+    transport = httpx.MockTransport(fixture_transport)
+    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client, api_key="sentinel-key-for-a-test") as client:
+            result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    rendered = json.dumps(_manifest_of(tmp_path, result["run_id"])["source_request_telemetry"])
+    customers = json.loads((ROOT / "team-b-api-contract" / "mock-data" / "customers.json").read_text(encoding="utf-8"))
+
+    assert "sentinel-key-for-a-test" not in rendered
+    assert "@" not in rendered
+    for row in customers["data"]:
+        for field in ("full_name", "email", "phone"):
+            if row.get(field):
+                assert str(row[field]) not in rendered
+
+
+def test_a_failing_endpoint_leaves_telemetry_on_the_client_and_no_manifest(tmp_path):
+    """The call is worth remembering even though the run is not worth publishing."""
+    def transport(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/bookings"):
+            return httpx.Response(503, json={"detail": "unavailable"}, request=request)
+        return fixture_transport(request)
+
+    with httpx.Client(base_url="http://team-a/api/v1", transport=httpx.MockTransport(transport)) as http_client:
+        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            with pytest.raises(TeamAApiError):
+                run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
+
+    assert not (tmp_path / "output").exists()
+    assert not (tmp_path / "reports").exists()
+    assert list((tmp_path / "raw").rglob("manifest.json")) == []
+
+    failed = client.request_telemetry["/bookings"][0]
+    assert failed["http_status"] == 503
+    assert failed["received_rows"] is None
+    assert "unavailable" not in json.dumps(client.request_telemetry)

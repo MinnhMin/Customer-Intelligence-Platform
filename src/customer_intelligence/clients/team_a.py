@@ -1,8 +1,10 @@
+import time
 from collections.abc import Iterator
 from datetime import datetime, timezone
+from typing import Literal
 
 import httpx
-from pydantic import SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from customer_intelligence.contracts.booking import Booking
 from customer_intelligence.contracts.common import ApiEnvelope, SourcePagination
@@ -116,6 +118,71 @@ def reject_watermark_filters(filters: dict) -> None:
         )
 
 
+class TelemetryPagination(BaseModel):
+    """The three published pagination numbers, and strictly nothing else.
+
+    A plain dict[str, int] would still have let an unexpected numeric key
+    through; naming the three fields is what makes the allowlist real.
+
+    No range constraints on purpose: this records what the server said, and a
+    nonsensical page number is worth seeing while debugging. Whether the block
+    is *usable* is decided by SourcePagination, which fails the read.
+    """
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    page: int
+    page_size: int
+    total: int
+
+
+class RequestTelemetry(BaseModel):
+    """What one HTTP request to Team A is allowed to leave behind.
+
+    A strict allowlist, not a filter over everything available. Nothing that could
+    carry a credential or a person travels here: no headers, no query string, no
+    payload, no response text, no exception text. Adding a field is a deliberate
+    decision, which is the point of modelling it rather than building a dict.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    request_number: int = Field(ge=1)
+    request_kind: Literal["initial", "pagination"]
+    started_at_utc: str
+    completed_at_utc: str
+    duration_ms: int = Field(ge=0)
+    # None when no response came back at all, for example a transport failure.
+    http_status: int | None = None
+    # The correlation id Team A echoed, purely for lining up two sides of a
+    # conversation when something needs investigating. It identifies a request,
+    # not a caller, and proves nothing about who made it.
+    team_a_request_id: str | None = None
+    # Only the three published numbers, never the raw block.
+    pagination: TelemetryPagination | None = None
+    # Rows in `data`, recorded for a successful response only.
+    received_rows: int | None = None
+
+
+def safe_pagination(payload) -> TelemetryPagination | None:
+    """Keep the three published pagination numbers, and nothing else.
+
+    The three keys are selected first, so a server that adds fields to the
+    block does not widen what gets stored. Anything that will not validate --
+    a missing number, a string where an int belongs, no block at all -- is
+    recorded as no pagination rather than raising: telemetry must never invent
+    a new way for a read to fail.
+    """
+    block = payload.get("pagination") if isinstance(payload, dict) else None
+    if not isinstance(block, dict):
+        return None
+    numbers = {key: block[key] for key in ("page", "page_size", "total") if key in block}
+    try:
+        return TelemetryPagination.model_validate(numbers)
+    except ValidationError:
+        return None
+
+
 class TeamAClient:
     def __init__(
         self,
@@ -146,6 +213,8 @@ class TeamAClient:
         # parse errors from what arrived. Deriving it would make the invariant
         # below true by construction and prove nothing.
         self.parsed_counts: dict[str, int] = {}
+        # One entry per HTTP request, keyed by logical endpoint.
+        self.request_telemetry: dict[str, list[dict]] = {}
         self._materialized: set[str] = set()
 
     @property
@@ -171,30 +240,69 @@ class TeamAClient:
     def __exit__(self, *_args):
         self.close()
 
-    def _fetch_page(self, path: str, params: dict | None) -> tuple[dict, list[dict]]:
-        """GET one page, keep the raw payload, and return it with its rows."""
-        # `path` stays the logical endpoint ("/customers") for raw_pages,
-        # fetched_at and parse_errors; only the URL carries the configured prefix.
-        response = self._client.get(
-            self._request_path(path),
-            params=params or None,
-            headers=auth_headers(self._api_key) or None,
-        )
+    def _fetch_page(
+        self,
+        path: str,
+        params: dict | None,
+        request_kind: Literal["initial", "pagination"] = "initial",
+    ) -> tuple[dict, list[dict]]:
+        """GET one page, keep the raw payload, and return it with its rows.
+
+        Telemetry is recorded here, where the request actually happens, rather than
+        reconstructed later from a snapshot or a manifest. A failed request leaves
+        an entry too: knowing a call was made and came back 503 after 900ms is the
+        part worth keeping, and the body it came back with is not.
+        """
+        entries = self.request_telemetry.setdefault(path, [])
+        started_at = datetime.now(timezone.utc)
+        started = time.perf_counter()
+        status: int | None = None
+        request_id: str | None = None
+        pagination: TelemetryPagination | None = None
+        received_rows: int | None = None
         try:
-            response.raise_for_status()
-            payload = response.json()
-            self.raw_pages[path].append(payload)
-            # Envelope shape (success/data-is-list) is validated atomically: a
-            # malformed envelope is an infrastructure failure. Individual
-            # records are validated one at a time below so that one bad
-            # record does not discard the whole batch (identity_business_rules.md, section 11).
-            envelope = ApiEnvelope[list[dict]].model_validate(payload)
-            if not envelope.success or envelope.data is None:
-                raise TeamAApiError(f"Team A returned an unsuccessful response for {path}")
-        except TeamAApiError:
-            raise
-        except (httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError) as exc:
-            raise TeamAApiError(f"Invalid Team A response for {path}: {exc}") from exc
+            # `path` stays the logical endpoint ("/customers") for raw_pages,
+            # fetched_at, parse_errors and telemetry; only the URL carries the
+            # configured prefix, so provenance survives a move to /api/v1.
+            response = self._client.get(
+                self._request_path(path),
+                params=params or None,
+                headers=auth_headers(self._api_key) or None,
+            )
+            status = response.status_code
+            request_id = response.headers.get("X-Request-ID")
+            try:
+                response.raise_for_status()
+                payload = response.json()
+                self.raw_pages[path].append(payload)
+                # Envelope shape (success/data-is-list) is validated atomically: a
+                # malformed envelope is an infrastructure failure. Individual
+                # records are validated one at a time below so that one bad
+                # record does not discard the whole batch (identity_business_rules.md, section 11).
+                envelope = ApiEnvelope[list[dict]].model_validate(payload)
+                if not envelope.success or envelope.data is None:
+                    raise TeamAApiError(f"Team A returned an unsuccessful response for {path}")
+            except TeamAApiError:
+                raise
+            except (httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError) as exc:
+                raise TeamAApiError(f"Invalid Team A response for {path}: {exc}") from exc
+            pagination = safe_pagination(payload)
+            received_rows = len(envelope.data)
+        finally:
+            completed_at = datetime.now(timezone.utc)
+            entries.append(
+                RequestTelemetry(
+                    request_number=len(entries) + 1,
+                    request_kind=request_kind,
+                    started_at_utc=started_at.isoformat(),
+                    completed_at_utc=completed_at.isoformat(),
+                    duration_ms=round((time.perf_counter() - started) * 1000),
+                    http_status=status,
+                    team_a_request_id=request_id,
+                    pagination=pagination,
+                    received_rows=received_rows,
+                ).model_dump()
+            )
         return payload, list(envelope.data)
 
     @staticmethod
@@ -295,7 +403,9 @@ class TeamAClient:
         while len(rows) < first.total:
             page_number += 1
             payload, page_rows = self._fetch_page(
-                path, {**filters, "page": page_number, "page_size": first.page_size}
+                path,
+                {**filters, "page": page_number, "page_size": first.page_size},
+                request_kind="pagination",
             )
             meta = self._pagination_of(path, payload, page_number)
             if meta.page != page_number:
@@ -335,6 +445,7 @@ class TeamAClient:
         self.fetched_at[path] = datetime.now(timezone.utc).isoformat()
         self.parse_errors[path] = []
         self.parsed_counts[path] = 0
+        self.request_telemetry[path] = []
         self._materialized.discard(path)
 
         # Every page is read and checked before a single record is yielded, so a

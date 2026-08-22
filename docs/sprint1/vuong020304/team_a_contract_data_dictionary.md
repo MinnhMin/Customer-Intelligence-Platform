@@ -280,6 +280,61 @@ parse nào được ghi vào manifest.
 Trường `counts` cũ trong manifest giữ nguyên ý nghĩa và nguyên consumer của nó; khối mới
 là bổ sung, không thay thế.
 
+### Telemetry của từng request tới Team A
+
+Manifest của mỗi lần chạy còn ghi `source_request_telemetry`: mỗi **request HTTP** một
+bản ghi, gom theo endpoint logic. Một endpoint có phân trang thì có nhiều bản ghi, mỗi
+trang một bản.
+
+```json
+{"source_request_telemetry": {"/customers": [{
+  "request_number": 1, "request_kind": "initial",
+  "started_at_utc": "2026-08-22T03:43:47.486911+00:00",
+  "completed_at_utc": "2026-08-22T03:43:47.499245+00:00",
+  "duration_ms": 12, "http_status": 200,
+  "team_a_request_id": "...", "pagination": null, "received_rows": 74
+}]}}
+```
+
+| Field | Nghĩa |
+|---|---|
+| `request_number` | Thứ tự request trong endpoint đó, bắt đầu từ 1 |
+| `request_kind` | `initial` cho request đầu (không query) hoặc `pagination` cho các trang sau |
+| `started_at_utc`, `completed_at_utc` | Thời điểm UTC, ISO-8601 |
+| `duration_ms` | Thời lượng request, làm tròn tới mili giây |
+| `http_status` | Mã HTTP, hoặc `null` khi không nhận được response nào |
+| `team_a_request_id` | Giá trị header `X-Request-ID` Team A trả về, hoặc `null` khi thiếu |
+| `pagination` | Ba số `page`, `page_size`, `total` server công bố, hoặc `null` |
+| `received_rows` | Số row trong `data` của **riêng response thành công** |
+
+**Danh sách cấm lưu.** Đây là allowlist, không phải bộ lọc: chỉ những field trên được
+ghi, và schema từ chối field lạ ngay khi dựng. Tuyệt đối không có API key, header
+`Authorization`, cookie hay bất kỳ header nào khác; không có query string; không có
+payload thô, nội dung response hay văn bản exception; không có email, số điện thoại, tên
+hiển thị hay bất kỳ trường nào của customer/hotel.
+
+**Request lỗi vẫn để lại dấu.** Một lần gọi trả `503` sau 900ms là thông tin đáng giữ để
+đối chiếu; nội dung nó trả về thì không. Với lỗi transport, `http_status` là `null`. Việc
+ghi telemetry **không** đổi hành vi hiện có: lần chạy lỗi vẫn không publish dataset,
+report hay manifest — telemetry của lần chạy đó chỉ nằm trong client để soi lúc debug.
+
+**`team_a_request_id` chỉ là correlation ID.** Nó dùng để ghép hai phía của cùng một
+cuộc gọi khi cần điều tra. Nó **không** chứng minh danh tính của bên gọi, không phải
+định danh của Team A, Team B hay Team C, và không nên được dùng làm căn cứ xác thực.
+
+**Khối này không phải là receipt.** Telemetry trong manifest là *operational provenance*:
+nó đi kèm mọi lần chạy, phục vụ vận hành và debug, và sống cùng vòng đời của thư mục
+artifact. Bằng chứng bền vững là một thứ khác — file
+`docs/sprint1/evidence/<source_run_id>/team_a_source_read.json`, chỉ sinh ra khi chạy
+opt-in và khi toàn bộ kiểm tra tự động đạt. Quy ước lưu trữ, owner, retention và danh
+sách kiểm tra nằm trong [README của thư mục evidence](../evidence/README.md).
+
+Nói ngắn: telemetry cho biết lần chạy đã gọi những gì; receipt là thứ được trích dẫn ra
+ngoài. Đừng dùng khối telemetry thay cho receipt.
+
+Endpoint được dùng làm khóa là **đường dẫn logic** (`/customers`), không phải URL có
+prefix, nên provenance không đứt khi chuyển sang `/api/v1`.
+
 ### Ngày chốt ảnh chụp của một lần chạy live
 
 `as_of_date` là **ngày chốt ảnh chụp dữ liệu** — mốc mà mọi metric được tính tới — chứ
@@ -525,3 +580,23 @@ Contract không bảo đảm tham chiếu luôn hợp lệ. Kiểm tra và cách
 - Contract không khai báo unique cho `Customer.id`, `email`, `phone`. Team A có bảo đảm ba field này duy nhất ở tầng database không?
 - `BookingRead.total_amount` không nằm trong `required` của OpenAPI. Field này có luôn xuất hiện trong response không, và có thể `null` không? Model Team B đang khai bắt buộc và chưa đổi cho tới khi có câu trả lời.
 - Khi pagination deploy, Team A có bảo đảm tính nhất quán point-in-time giữa các trang không (snapshot isolation, cursor ổn định, hoặc cơ chế tương đương)? Nếu không, một lần đọc nhiều trang có thể ghép dữ liệu từ hai trạng thái khác nhau của nguồn mà phía client không phát hiện được.
+
+## Bằng chứng đọc nguồn
+
+Quy ước:
+
+| Hạng mục | Quyết định |
+|---|---|
+| Nơi lưu | Git, tại `docs/sprint1/evidence/<source_run_id>/team_a_source_read.json` |
+| Owner | Vai trò **Team B pipeline owner** |
+| Retention | Vĩnh viễn trong lịch sử Git; receipt đã khử PII và secret |
+| Khi nào sinh | Chỉ khi chạy opt-in bằng hai cờ CLI; run thường chỉ giữ telemetry trong manifest |
+| Phê duyệt | Không có duyệt tay; receipt chỉ tạo khi kiểm tra tự động đạt |
+
+Chi tiết schema, các kiểm tra tự động và danh sách cấm lưu nằm trong
+[README của thư mục evidence](../evidence/README.md).
+
+**Tên gọi có ràng buộc.** Chừng nào Team A chưa cam kết snapshot consistency giữa các
+trang, receipt chỉ được gọi là **source-read evidence**. Nó chứng minh đã đọc xong bốn
+nguồn, **không** chứng minh bốn nguồn mô tả cùng một thời điểm. Câu hỏi tương ứng vẫn nằm
+trong danh sách chờ Team A ở trên và chưa có câu trả lời.
