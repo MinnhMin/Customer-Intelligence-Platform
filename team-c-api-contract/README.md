@@ -146,6 +146,80 @@ Các mã lỗi v1:
 Không retry `400`, `404`, `409`, `500`. Client có thể retry tối đa 2 lần cho lỗi
 kết nối hoặc `502/503/504` khi môi trường triển khai có các status này.
 
+## Postman collection for Team C
+
+Hai file trong thư mục này:
+
+| File | Vai trò |
+|---|---|
+| `Customer_Intelligence_API_v1.postman_collection.json` | Collection v2.1: bảy request trên ba route v1, kèm test script |
+| `Customer_Intelligence_API_v1.postman_environment.example.json` | Environment mẫu trỏ vào Prism mock; chỉ chứa biến không nhạy cảm |
+
+### Nhận bộ Postman
+
+Team C lấy hai file JSON từ commit/tag Team B phát hành hoặc từ gói bàn giao,
+rồi lưu chúng trên máy của mình trước khi import.
+
+### Import collection và environment
+
+1. Trong Postman, chọn **Import** → **Files** hoặc **Upload Files**.
+2. Chọn `Customer_Intelligence_API_v1.postman_collection.json` trên máy của bạn.
+3. Lặp lại qua **Import** → **Files** với
+   `Customer_Intelligence_API_v1.postman_environment.example.json`.
+4. Không dán **đường dẫn file Windows** vào ô `Paste cURL, gRPCurl, Raw text or URL`;
+   ô đó nhận nguyên lệnh cURL, không nhận đường dẫn file và sẽ báo `Incorrect format`.
+   Muốn import một request từ cURL, xem mục [Import nhanh một request từ cURL](#import-nhanh-một-request-từ-curl).
+5. Chọn environment vừa import, rồi đặt `baseUrl` theo Prism hoặc runtime Team B.
+6. Gửi ba request trong folder `Happy path`.
+7. Mở tab **Tests** của từng request để xem assertion đã chạy.
+
+`baseUrl` **chỉ là origin, không gồm `/v1`**. `openapi.yaml` khai `servers: [{url: /}]` và mọi path
+bắt đầu bằng `/v1`, nên `/v1` thuộc request path. Đặt `/v1` ở cả hai nơi sẽ thành `/v1/v1/...` và trả `404`.
+
+### Import nhanh một request từ cURL
+
+Nếu chỉ cần thử nhanh một route, Team C có thể copy **toàn bộ một lệnh `curl.exe`** ở các mục
+[Gọi Summary API](#gọi-summary-api), [Gọi Recommendation API](#gọi-recommendation-api) hoặc
+[Gọi Insight API](#gọi-insight-api), rồi trong Postman chọn **Import** và dán lệnh vào ô
+`Paste cURL, gRPCurl, Raw text or URL`.
+
+Cách này chỉ tạo **một request**; không tạo environment, folder hay test script. Dùng collection
+và environment ở trên khi cần chạy đủ bộ kiểm tra. Không dán đường dẫn file vào ô này.
+
+### Bốn folder
+
+| Folder | Request | Chạy được ở đâu |
+|---|---|---|
+| `Happy path` | summary, recommendation, insight - `200` | Prism và runtime |
+| `Public errors` | `400 INVALID_CUSTOMER_ID`, `404 CUSTOMER_NOT_FOUND` | Prism và runtime |
+| `Data readiness` | `409 DATA_NOT_READY` | Prism qua `Prefer`; runtime chỉ trả `409` khi snapshot, score dataset hoặc ruleset chưa sẵn sàng - trên runtime khỏe mạnh request này trả `200` và test đỏ đúng như thiết kế |
+| `Mock-only scenarios` | `500 INTERNAL_ERROR` | **Chỉ Prism.** Không chạy vào hosted, và không coi kết quả xanh ở đây là bằng chứng về runtime |
+
+Header `Prefer` trong ba folder lỗi là cơ chế chọn example của Prism, không thuộc contract
+production; runtime không phải Prism sẽ bỏ qua nó.
+
+### Environment và credential
+
+- Environment example chỉ có `baseUrl`, `customerId`, `invalidCustomerId`, `unknownCustomerId`. Không token, không API key, không URL nội bộ.
+- **Team C tự tạo environment runtime riêng** khi gọi API hosted: đổi `baseUrl` và đặt `customerId` theo snapshot đang phục vụ. Các ID `1001` / `1002` / `1004` / `9999` là fixture của Prism; hosted demo dùng fixture `1`.
+- Collection không gắn `Authorization`, `X-API-Key` hay cookie: demo v1 và Prism mock đều không authentication. Nếu sau này v1 có auth boundary, credential do từng consumer đặt trong environment của họ, không commit vào file này.
+
+### Hướng gọi
+
+Collection này là **Team C → API v1 của Team B**. Nó không phải client cho chiều Team B → Team A,
+và không nhận API key của Team A.
+
+### Contract và tài liệu liên quan
+
+- [`openapi.yaml`](openapi.yaml) là contract canonical duy nhất. Collection chỉ là công cụ gọi thử; khi hai bên lệch nhau thì sửa collection, không sửa contract theo collection.
+- [API Usage v1](../docs/sprint3/minh/customer_intelligence_api_usage_v1.md) - hướng dẫn runtime.
+- [Team C Integration Guide v1.0](../docs/sprint3/vuong020304/team_c_integration_guide_v1.md) - đọc trước khi tích hợp.
+
+### Giới hạn
+
+- Test script chỉ kiểm status, envelope `{data, meta, error}`, khối `meta`, tên field và enum lấy từ `openapi.yaml`. Không assert score, segment, recommendation code, run ID hay count, nên không phụ thuộc seed hay artifact của một snapshot cụ thể.
+- Collection phục vụ **consumer testing**. Nó không thay bằng chứng tích hợp `S3-INT-02`, và không xác lập consumer caller identity.
+
 ## Fallback
 
 Khi không có rule đủ điều kiện, response vẫn thành công nhưng recommendation có:
