@@ -89,8 +89,8 @@ những biến cần cho v1.0:
 | Biến | Ý nghĩa |
 |---|---|
 | `TEAM_A_BASE_URL` | Base URL API Team A, **chỉ gồm scheme và host**, không chứa version hay path. **Chỉ dùng cho ingestion Sprint 1**, không dùng khi phục vụ API/Dashboard |
-| `TEAM_A_API_PREFIX` | Route prefix ghép trước `/customers`, `/bookings`, `/hotels`, `/transactions`. Mặc định **rỗng** vì Team A live đang phục vụ bốn endpoint ở root |
-| `TEAM_A_API_KEY` | **Tùy chọn**, dùng khi Team A bật authentication. Có giá trị thì mỗi request tới Team A mang header `X-API-Key`; để trống thì không gửi header nào |
+| `TEAM_A_API_PREFIX` | Route prefix ghép trước `/customers`, `/bookings`, `/hotels`, `/transactions`. Team A live hiện phục vụ dưới `/api/v1`, nên **phải đặt `TEAM_A_API_PREFIX=/api/v1`**. Mặc định trong code vẫn là chuỗi rỗng, không đặt thì mọi request rơi vào `404` |
+| `TEAM_A_API_KEY` | Team A đã bật authentication, nên **bắt buộc cho mọi lần chạy `live`**: có giá trị thì mỗi request mang header `X-API-Key`, để trống thì không gửi header nào và Team A trả `401`. Vẫn tùy chọn với mode `fixture`/`backtest` |
 | `TEAM_A_TIMEOUT_SECONDS` | Timeout mỗi request tới Team A (mặc định `10`) |
 | `SPRINT1_SOURCE_MODE` | Sprint 1 đọc dữ liệu từ đâu: `live`, `fixture` hoặc `backtest`. Mặc định `live` |
 | `RAW_SNAPSHOT_DIR` | Nơi lưu snapshot thô của mỗi lần ingest (mặc định `data/raw`) |
@@ -101,19 +101,18 @@ những biến cần cho v1.0:
 | `RECOMMENDATION_DATASET_RUN_ID` | `run_id` Recommendation Dataset Sprint 3. Bắt buộc cho cả ba route `/v1`. Với Dashboard, đây là biến cần để **hiển thị dữ liệu gợi ý** trên màn hình **Kết quả gợi ý** và trong **Chi tiết khách hàng**; thiếu nó cả hai màn hình vẫn mở được và báo trạng thái `NOT_READY`, các màn hình Sprint 2 chạy bình thường |
 | `CANONICAL_CONTRACT_PATH` | Đường dẫn tới OpenAPI chuẩn mà `/v1/openapi.json` phục vụ. **Tùy chọn** — bỏ trống thì hệ thống tự tìm trong cây repo, đủ dùng cho bản cài local |
 
-**Base URL và route prefix tách riêng.** Base URL live của Team A hiện là
-`https://edp-main-lz6pa4z6iq-as.a.run.app`, **không** có `/api/v1`: bốn endpoint nằm thẳng
-ở root, nên `TEAM_A_API_PREFIX` để rỗng là đúng cho thời điểm này. Khi Team A thông báo đã
-deploy versioning, chỉ cần đặt `TEAM_A_API_PREFIX=/api/v1` — không phải sửa client. Đặt
-sớm hơn thời điểm đó sẽ làm mọi request rơi vào `404`. Slash được chuẩn hóa một chỗ, nên
-`/api/v1`, `api/v1/` và `/api/v1/` cho ra cùng một URL, và base URL có hay không có slash
-cuối đều đúng. Ngược lại, **đừng** viết version vào `TEAM_A_BASE_URL`: version nằm cả ở
-hai biến sẽ tạo ra đường dẫn lặp như `/api/v1/api/v1/customers`.
+**Base URL và route prefix tách riêng.** Base URL live của Team A là
+`https://edp-main-lz6pa4z6iq-as.a.run.app` — **chỉ scheme và host**. Bốn endpoint hiện
+nằm dưới `/api/v1`, nên một lần chạy Sprint 1 `live` phải đặt
+`TEAM_A_API_PREFIX=/api/v1`; để rỗng thì mọi request rơi vào `404`. Slash được chuẩn hóa
+một chỗ, nên `/api/v1`, `api/v1/` và `/api/v1/` cho ra cùng một URL, và base URL có hay
+không có slash cuối đều đúng. Ngược lại, **đừng** viết version vào `TEAM_A_BASE_URL`:
+version nằm cả ở hai biến sẽ tạo ra đường dẫn lặp như `/api/v1/api/v1/customers`.
 
-**API key của Team A là tùy chọn.** Team A chưa bật authentication, nên để trống
-`TEAM_A_API_KEY` là đúng cho thời điểm này: client không gửi header `X-API-Key` và
-ingestion chạy y như trước. Có thể điền trước khi Team A bật auth — một header không
-được dùng tới thì bị bỏ qua — nên không cần canh đúng thời điểm họ deploy.
+**Team A đã bật authentication.** Một lần chạy `live` cần `TEAM_A_API_KEY` có giá trị:
+client gửi header `X-API-Key` ở mọi request tới Team A. Để trống thì không header nào được
+gửi và Team A từ chối bằng `401`. Mode `fixture` và `backtest` không gọi Team A nên không
+cần key.
 
 Key là **secret**: không commit nó, không dán vào issue hay tài liệu, và không đưa vào
 log, report, manifest hay bất kỳ bằng chứng nào. `.env.example` chỉ chứa tên biến với
@@ -402,3 +401,41 @@ marker nào vẫn luôn chạy trong đó. Đừng cộng ba suite kia lại đ�
 `pytest -m smoke` là smoke tự động trên fixture; mục 5.5 là smoke thủ công bằng `curl.exe`
 trên API đang chạy. Kiểm chứng với dữ liệu Team A thật nằm ngoài pytest và phải được chạy
 theo quy trình integration/evidence riêng.
+
+### 11.1. Quality gate trên CI
+
+Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy đúng bộ test offline ở
+trên, không thêm bộ nào khác.
+
+**Kích hoạt:** `pull_request` vào `dev` hoặc `main`, và `push` lên `dev` hoặc `main`.
+
+**Các gate, theo thứ tự chạy:**
+
+| Gate | Lệnh | Bắt lỗi gì |
+|---|---|---|
+| Whitespace | `git diff --check <base của event> HEAD` | Trailing whitespace, blank line ở EOF, conflict marker trong toàn bộ range được đẩy lên. Base lấy theo event: PR dùng tip của base branch, push dùng commit trước lần push — nên push nhiều commit vẫn được kiểm cả loạt, không chỉ commit cuối |
+| Collection | `python -m pytest --collect-only -q` | Lỗi import, lỗi cú pháp, marker chưa khai báo — trước khi chạy test nào |
+| Smoke | `python -m pytest -m smoke -q` | Một chặng trong Sprint 1 → Dashboard bị gãy |
+| Core DQ | `python -m pytest -m core_dq -q` | Metric, RFM, segment, rule, quarantine, checksum, lineage |
+| Integration/API | `python -m pytest -m integration_api -q` | Pipeline trên fixture, repository, API, Dashboard wiring, contract/OpenAPI |
+| Regression | `python -m pytest -q` | Toàn bộ, gồm cả test không mang marker |
+
+Mỗi gate là một step riêng nên log của Actions chỉ rõ gate nào đỏ.
+
+**Môi trường:** Ubuntu runner, cài `pip install -e ".[dev]"`. Phiên bản Python lấy từ
+`.python-version` (hiện là `3.13.5`) qua `python-version-file`, không viết lại số trong
+workflow: `pyproject.toml` chỉ khai sàn `requires-python = ">=3.11"`, còn bản được pin cho
+repo nằm ở `.python-version`, nên CI đi theo đúng pin đó và tự chuyển khi pin đổi. Chạy ma
+trận nhiều phiên bản là một quyết định riêng.
+
+Một lần CI đỏ **cần được điều tra**, không kết luận trước nguyên nhân: có thể là hồi quy thật,
+cũng có thể là khác biệt Linux hoặc phiên bản Python so với máy đang phát triển.
+
+**Nằm ngoài workflow này:** live probe và source-read receipt với dữ liệu Team A thật, build
+và chạy Docker image, deploy Render, cùng mọi thứ cần Prism/Postman/Newman. Chúng cần daemon,
+network hoặc credential, nên vẫn chạy theo quy trình integration/evidence riêng. CI không đọc
+`.env` và không dùng secret nào.
+
+**Còn phải làm trên GitHub sau khi workflow được merge:** bật branch protection cho `dev` và
+`main` rồi đặt job `Offline quality gates` thành required check. Repo không tự bật được từ
+file workflow.

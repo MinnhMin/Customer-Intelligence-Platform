@@ -14,17 +14,18 @@ class Settings(BaseSettings):
     # instead, so moving Team A from the host root to a versioned path is a
     # configuration change rather than a client change.
     team_a_base_url: str = "http://localhost:8000"
-    # TEAM_A_API_PREFIX is prepended to every Team A endpoint path. Team A's live
-    # deployment serves /customers, /bookings, /hotels and /transactions at the
-    # host root, so the default is empty. Set it to "/api/v1" only after Team A
-    # announces that versioning is deployed; leading and trailing slashes are
-    # normalised, so "/api/v1", "api/v1/" and "/api/v1/" behave identically.
+    # TEAM_A_API_PREFIX is prepended to every Team A endpoint path. The empty default
+    # is the local one: the mocks and fixtures serve the four endpoints at the host
+    # root. Team A's live deployment serves them under /api/v1, so a live run has to
+    # configure that prefix or every request lands on a 404. Leading and trailing
+    # slashes are normalised, so "/api/v1", "api/v1/" and "/api/v1/" behave identically.
     team_a_api_prefix: str = ""
-    # TEAM_A_API_KEY is optional and unset by default. Team A has not enabled
-    # authentication yet, and while this is empty the client sends no X-API-Key
-    # header at all, so ingestion behaves exactly as before. It is a SecretStr so
-    # that a Settings repr, a log line or model_dump() shows a placeholder instead
-    # of the key; the value is unwrapped only where the request header is built.
+    # TEAM_A_API_KEY is unset by default, which suits fixture and backtest runs: they
+    # never call Team A. A live run needs a real key, because Team A has authentication
+    # enabled and rejects an unauthenticated request; while this is empty the client
+    # sends no X-API-Key header at all. It is a SecretStr so that a Settings repr, a log
+    # line or model_dump() shows a placeholder instead of the key; the value is unwrapped
+    # only where the request header is built.
     team_a_api_key: SecretStr | None = None
     team_a_timeout_seconds: float = 10.0
     # SPRINT1_SOURCE_MODE declares where a Sprint 1 run reads from, and only a
