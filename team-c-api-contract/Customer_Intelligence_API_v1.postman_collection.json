@@ -1,0 +1,593 @@
+{
+  "info": {
+    "_postman_id": "8f1a4c62-6d3b-4a71-9c25-0f7a1d2b3e40",
+    "name": "Customer Intelligence API v1 (Team B -> Team C)",
+    "description": "Consumer collection for Team C calling Customer Intelligence API v1 (Team B).\n\nCanonical contract: team-c-api-contract/openapi.yaml. This collection is a way to call the API, not a second source of schema - every path, method, status and field name here is copied from that file.\n\nDirection is one way: Team C -> Team B v1. It is not a client for Team B -> Team A and must never be given a Team A API key.\n\nNo authentication: the v1 demo and the Prism mock are open, so the collection ships no Authorization header, no API key and no cookie. If a deployment later puts an auth boundary in front of v1, each consumer adds that credential in their own environment - never in this file.\n\nbaseUrl is the origin only. openapi.yaml declares `servers: [{url: /}]` and every path starts with /v1, so /v1 belongs to the request path, not to baseUrl.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Happy path",
+      "description": "The three v1 read routes on a customer that exists in the active snapshot. Assertions cover envelope, meta and field names only - never a score, segment, recommendation code, run id or count, so the folder stays green on any snapshot.",
+      "item": [
+        {
+          "name": "GET summary (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"response body is JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"envelope has exactly data, meta and error\", function () {",
+                  "    // SummaryResponse/InsightResponse/RecommendationResponse/ErrorResponse in",
+                  "    // openapi.yaml: required [data, meta, error], additionalProperties false.",
+                  "    pm.expect(body).to.have.all.keys(\"data\", \"meta\", \"error\");",
+                  "});",
+                  "",
+                  "pm.test(\"meta carries the four contract fields\", function () {",
+                  "    // Meta: required [as_of_date, data_version, rule_version, request_id].",
+                  "    pm.expect(body.meta).to.have.all.keys(",
+                  "        \"as_of_date\", \"data_version\", \"rule_version\", \"request_id\"",
+                  "    );",
+                  "    pm.expect(body.meta.request_id).to.be.a(\"string\").and.to.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"success response carries error: null\", function () {",
+                  "    pm.expect(body.error).to.equal(null);",
+                  "});",
+                  "",
+                  "pm.test(\"summary data matches the contract shape\", function () {",
+                  "    // SummaryData required set, additionalProperties false.",
+                  "    pm.expect(body.data).to.have.all.keys(",
+                  "        \"customer_id\", \"display_name\", \"segment\", \"score\", \"favorite_hotel\",",
+                  "        \"last_booking_date\", \"primary_recommendation\"",
+                  "    );",
+                  "    pm.expect(body.data.customer_id).to.be.a(\"number\");",
+                  "    pm.expect(body.data.segment).to.include.keys(",
+                  "        \"value\", \"rule_id\", \"rule_version\", \"explanation\"",
+                  "    );",
+                  "    // Enum from openapi.yaml SegmentSummary.value - membership only, never a",
+                  "    // specific segment for a specific customer.",
+                  "    pm.expect(body.data.segment.value).to.be.oneOf([\"VIP\", \"High Value\", \"Potential\", \"New Customer\", \"Inactive\", \"Churn Risk\"]);",
+                  "    pm.expect(body.data.score).to.include.keys(",
+                  "        \"customer_score\", \"recency_score\", \"frequency_score\", \"monetary_score\",",
+                  "        \"engagement_score\", \"score_basis\", \"formula_version\"",
+                  "    );",
+                  "    pm.expect(body.data.score.score_basis).to.equal(\"RFM_ONLY\");",
+                  "    pm.expect(body.data.favorite_hotel).to.include.keys(\"hotel_id\", \"location\");",
+                  "    pm.expect(body.data.primary_recommendation).to.include.keys(",
+                  "        \"code\", \"title\", \"rule_id\", \"rule_version\", \"explanation\"",
+                  "    );",
+                  "});",
+                  "",
+                  "pm.test(\"no contact field is exposed\", function () {",
+                  "    // openapi.yaml states email and phone are never exposed on v1 payloads.",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.include(\"\\\"email\\\"\");",
+                  "    pm.expect(raw).to.not.include(\"\\\"phone\\\"\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/customer/{{customerId}}/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "customer",
+                "{{customerId}}",
+                "summary"
+              ]
+            },
+            "description": "operationId getCustomerSummary - GET /v1/customer/{id}/summary."
+          },
+          "response": []
+        },
+        {
+          "name": "GET recommendation (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"response body is JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"envelope has exactly data, meta and error\", function () {",
+                  "    // SummaryResponse/InsightResponse/RecommendationResponse/ErrorResponse in",
+                  "    // openapi.yaml: required [data, meta, error], additionalProperties false.",
+                  "    pm.expect(body).to.have.all.keys(\"data\", \"meta\", \"error\");",
+                  "});",
+                  "",
+                  "pm.test(\"meta carries the four contract fields\", function () {",
+                  "    // Meta: required [as_of_date, data_version, rule_version, request_id].",
+                  "    pm.expect(body.meta).to.have.all.keys(",
+                  "        \"as_of_date\", \"data_version\", \"rule_version\", \"request_id\"",
+                  "    );",
+                  "    pm.expect(body.meta.request_id).to.be.a(\"string\").and.to.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"success response carries error: null\", function () {",
+                  "    pm.expect(body.error).to.equal(null);",
+                  "});",
+                  "",
+                  "pm.test(\"recommendation data matches the contract shape\", function () {",
+                  "    // RecommendationData required set, additionalProperties false.",
+                  "    pm.expect(body.data).to.have.all.keys(",
+                  "        \"customer_id\", \"recommendations\", \"as_of_date\", \"data_version\", \"rule_version\"",
+                  "    );",
+                  "    // openapi.yaml pins recommendations to minItems 1 / maxItems 1.",
+                  "    pm.expect(body.data.recommendations).to.be.an(\"array\").with.lengthOf(1);",
+                  "    const recommendation = body.data.recommendations[0];",
+                  "    pm.expect(recommendation).to.include.keys(",
+                  "        \"rank\", \"code\", \"title\", \"rule_id\", \"rule_version\", \"evidence\", \"explanation\"",
+                  "    );",
+                  "    pm.expect(recommendation.rank).to.equal(1);",
+                  "    pm.expect(recommendation.evidence).to.include.keys(",
+                  "        \"outcome\", \"segment\", \"detail\", \"matched_conditions\", \"missing_features\"",
+                  "    );",
+                  "    // Both outcomes are contract-valid: a fallback recommendation is still a 200.",
+                  "    pm.expect(recommendation.evidence.outcome).to.be.oneOf(",
+                  "        [\"MATCHED\", \"NO_ELIGIBLE_RULE_MATCHED\"]",
+                  "    );",
+                  "});",
+                  "",
+                  "pm.test(\"no contact field is exposed\", function () {",
+                  "    // openapi.yaml states email and phone are never exposed on v1 payloads.",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.include(\"\\\"email\\\"\");",
+                  "    pm.expect(raw).to.not.include(\"\\\"phone\\\"\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/customer/{{customerId}}/recommendation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "customer",
+                "{{customerId}}",
+                "recommendation"
+              ]
+            },
+            "description": "operationId getCustomerRecommendations - GET /v1/customer/{id}/recommendation."
+          },
+          "response": []
+        },
+        {
+          "name": "GET insight (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"response body is JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"envelope has exactly data, meta and error\", function () {",
+                  "    // SummaryResponse/InsightResponse/RecommendationResponse/ErrorResponse in",
+                  "    // openapi.yaml: required [data, meta, error], additionalProperties false.",
+                  "    pm.expect(body).to.have.all.keys(\"data\", \"meta\", \"error\");",
+                  "});",
+                  "",
+                  "pm.test(\"meta carries the four contract fields\", function () {",
+                  "    // Meta: required [as_of_date, data_version, rule_version, request_id].",
+                  "    pm.expect(body.meta).to.have.all.keys(",
+                  "        \"as_of_date\", \"data_version\", \"rule_version\", \"request_id\"",
+                  "    );",
+                  "    pm.expect(body.meta.request_id).to.be.a(\"string\").and.to.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"success response carries error: null\", function () {",
+                  "    pm.expect(body.error).to.equal(null);",
+                  "});",
+                  "",
+                  "pm.test(\"insight data matches the contract shape\", function () {",
+                  "    // InsightData required set, additionalProperties false.",
+                  "    pm.expect(body.data).to.have.all.keys(",
+                  "        \"customer_id\", \"profile\", \"features\", \"segment\", \"score\",",
+                  "        \"as_of_date\", \"data_version\", \"rule_version\"",
+                  "    );",
+                  "    pm.expect(body.data.profile).to.include.keys(\"customer_id\");",
+                  "    pm.expect(body.data.features).to.include.keys(",
+                  "        \"booking_count\", \"total_revenue\", \"avg_spending\", \"last_booking_date\",",
+                  "        \"days_since_last_booking\"",
+                  "    );",
+                  "    pm.expect(body.data.features.booking_count).to.be.a(\"number\");",
+                  "    pm.expect(body.data.features.total_revenue).to.be.a(\"string\");",
+                  "    pm.expect(body.data.segment.value).to.be.oneOf([\"VIP\", \"High Value\", \"Potential\", \"New Customer\", \"Inactive\", \"Churn Risk\"]);",
+                  "    pm.expect(body.data.score.score_basis).to.equal(\"RFM_ONLY\");",
+                  "});",
+                  "",
+                  "pm.test(\"no contact field is exposed\", function () {",
+                  "    // openapi.yaml states email and phone are never exposed on v1 payloads.",
+                  "    const raw = pm.response.text();",
+                  "    pm.expect(raw).to.not.include(\"\\\"email\\\"\");",
+                  "    pm.expect(raw).to.not.include(\"\\\"phone\\\"\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/customer/{{customerId}}/insight",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "customer",
+                "{{customerId}}",
+                "insight"
+              ]
+            },
+            "description": "operationId getCustomerInsight - GET /v1/customer/{id}/insight. Insight is the extended route; Team C integrates summary and recommendation first."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Public errors",
+      "description": "The two error branches a consumer can reproduce without any special server state. Against a runtime the id itself produces the status; against Prism the Prefer header selects the documented example.",
+      "item": [
+        {
+          "name": "GET summary - invalid customer id (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test(\"response body is JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"envelope has exactly data, meta and error\", function () {",
+                  "    // SummaryResponse/InsightResponse/RecommendationResponse/ErrorResponse in",
+                  "    // openapi.yaml: required [data, meta, error], additionalProperties false.",
+                  "    pm.expect(body).to.have.all.keys(\"data\", \"meta\", \"error\");",
+                  "});",
+                  "",
+                  "pm.test(\"meta carries the four contract fields\", function () {",
+                  "    // Meta: required [as_of_date, data_version, rule_version, request_id].",
+                  "    pm.expect(body.meta).to.have.all.keys(",
+                  "        \"as_of_date\", \"data_version\", \"rule_version\", \"request_id\"",
+                  "    );",
+                  "    pm.expect(body.meta.request_id).to.be.a(\"string\").and.to.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"error block reports INVALID_CUSTOMER_ID\", function () {",
+                  "    // ErrorResponse: data is null, error requires [code, message, request_id].",
+                  "    pm.expect(body.data).to.equal(null);",
+                  "    pm.expect(body.error).to.include.keys(\"code\", \"message\", \"request_id\");",
+                  "    pm.expect(body.error.code).to.equal(\"INVALID_CUSTOMER_ID\");",
+                  "    pm.expect(body.error.message).to.be.a(\"string\").and.to.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Prefer",
+                "value": "code=400, example=invalid_customer_id",
+                "type": "text",
+                "description": "Prefer is a Prism mock control header, not part of the production contract (team-c-api-contract/README.md). A runtime that is not Prism ignores it."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/customer/{{invalidCustomerId}}/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "customer",
+                "{{invalidCustomerId}}",
+                "summary"
+              ]
+            },
+            "description": "getCustomerSummary with an id that violates the CustomerId pattern '^[1-9][0-9]*$' -> 400 INVALID_CUSTOMER_ID."
+          },
+          "response": []
+        },
+        {
+          "name": "GET summary - customer not found (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test(\"response body is JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"envelope has exactly data, meta and error\", function () {",
+                  "    // SummaryResponse/InsightResponse/RecommendationResponse/ErrorResponse in",
+                  "    // openapi.yaml: required [data, meta, error], additionalProperties false.",
+                  "    pm.expect(body).to.have.all.keys(\"data\", \"meta\", \"error\");",
+                  "});",
+                  "",
+                  "pm.test(\"meta carries the four contract fields\", function () {",
+                  "    // Meta: required [as_of_date, data_version, rule_version, request_id].",
+                  "    pm.expect(body.meta).to.have.all.keys(",
+                  "        \"as_of_date\", \"data_version\", \"rule_version\", \"request_id\"",
+                  "    );",
+                  "    pm.expect(body.meta.request_id).to.be.a(\"string\").and.to.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"error block reports CUSTOMER_NOT_FOUND\", function () {",
+                  "    // ErrorResponse: data is null, error requires [code, message, request_id].",
+                  "    pm.expect(body.data).to.equal(null);",
+                  "    pm.expect(body.error).to.include.keys(\"code\", \"message\", \"request_id\");",
+                  "    pm.expect(body.error.code).to.equal(\"CUSTOMER_NOT_FOUND\");",
+                  "    pm.expect(body.error.message).to.be.a(\"string\").and.to.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Prefer",
+                "value": "code=404, example=customer_not_found",
+                "type": "text",
+                "description": "Prefer is a Prism mock control header, not part of the production contract (team-c-api-contract/README.md). A runtime that is not Prism ignores it."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/customer/{{unknownCustomerId}}/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "customer",
+                "{{unknownCustomerId}}",
+                "summary"
+              ]
+            },
+            "description": "getCustomerSummary for an id that is well formed but absent from the active snapshot -> 404 CUSTOMER_NOT_FOUND."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Data readiness",
+      "description": "409 DATA_NOT_READY is declared on all three routes in openapi.yaml and Prism serves it on demand through Prefer. A runtime returns it only when the snapshot, score dataset or active ruleset is missing, so on a healthy runtime this request returns 200 and the test below fails by design - run it against Prism, or against a runtime you know is not ready.",
+      "item": [
+        {
+          "name": "GET summary - data not ready (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "",
+                  "pm.test(\"response body is JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"envelope has exactly data, meta and error\", function () {",
+                  "    // SummaryResponse/InsightResponse/RecommendationResponse/ErrorResponse in",
+                  "    // openapi.yaml: required [data, meta, error], additionalProperties false.",
+                  "    pm.expect(body).to.have.all.keys(\"data\", \"meta\", \"error\");",
+                  "});",
+                  "",
+                  "pm.test(\"meta carries the four contract fields\", function () {",
+                  "    // Meta: required [as_of_date, data_version, rule_version, request_id].",
+                  "    pm.expect(body.meta).to.have.all.keys(",
+                  "        \"as_of_date\", \"data_version\", \"rule_version\", \"request_id\"",
+                  "    );",
+                  "    pm.expect(body.meta.request_id).to.be.a(\"string\").and.to.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"error block reports DATA_NOT_READY\", function () {",
+                  "    // ErrorResponse: data is null, error requires [code, message, request_id].",
+                  "    pm.expect(body.data).to.equal(null);",
+                  "    pm.expect(body.error).to.include.keys(\"code\", \"message\", \"request_id\");",
+                  "    pm.expect(body.error.code).to.equal(\"DATA_NOT_READY\");",
+                  "    pm.expect(body.error.message).to.be.a(\"string\").and.to.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Prefer",
+                "value": "code=409, example=data_not_ready",
+                "type": "text",
+                "description": "Prefer is a Prism mock control header, not part of the production contract (team-c-api-contract/README.md). A runtime that is not Prism ignores it."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/customer/{{customerId}}/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "customer",
+                "{{customerId}}",
+                "summary"
+              ]
+            },
+            "description": "getCustomerSummary -> 409 DATA_NOT_READY. Prism-driven; not a production request."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Mock-only scenarios",
+      "description": "NOT production requests. 500 INTERNAL_ERROR is declared in openapi.yaml but cannot be triggered on purpose against a healthy runtime; Prism serves it through Prefer so Team C can code the branch. Do not run this folder against a hosted environment and do not treat a green result as evidence about the runtime.",
+      "item": [
+        {
+          "name": "GET summary - internal error (500)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 500\", function () {",
+                  "    pm.response.to.have.status(500);",
+                  "});",
+                  "",
+                  "pm.test(\"response body is JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"envelope has exactly data, meta and error\", function () {",
+                  "    // SummaryResponse/InsightResponse/RecommendationResponse/ErrorResponse in",
+                  "    // openapi.yaml: required [data, meta, error], additionalProperties false.",
+                  "    pm.expect(body).to.have.all.keys(\"data\", \"meta\", \"error\");",
+                  "});",
+                  "",
+                  "pm.test(\"meta carries the four contract fields\", function () {",
+                  "    // Meta: required [as_of_date, data_version, rule_version, request_id].",
+                  "    pm.expect(body.meta).to.have.all.keys(",
+                  "        \"as_of_date\", \"data_version\", \"rule_version\", \"request_id\"",
+                  "    );",
+                  "    pm.expect(body.meta.request_id).to.be.a(\"string\").and.to.not.be.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"error block reports INTERNAL_ERROR\", function () {",
+                  "    // ErrorResponse: data is null, error requires [code, message, request_id].",
+                  "    pm.expect(body.data).to.equal(null);",
+                  "    pm.expect(body.error).to.include.keys(\"code\", \"message\", \"request_id\");",
+                  "    pm.expect(body.error.code).to.equal(\"INTERNAL_ERROR\");",
+                  "    pm.expect(body.error.message).to.be.a(\"string\").and.to.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Prefer",
+                "value": "code=500, example=internal_error",
+                "type": "text",
+                "description": "Prefer is a Prism mock control header, not part of the production contract (team-c-api-contract/README.md). A runtime that is not Prism ignores it."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/customer/{{customerId}}/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "customer",
+                "{{customerId}}",
+                "summary"
+              ]
+            },
+            "description": "getCustomerSummary -> 500 INTERNAL_ERROR, served by the Prism mock only. Client policy: no retry, keep meta.request_id for reconciliation."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4010",
+      "type": "string",
+      "description": "Origin without /v1. Default is the documented Prism mock (team-c-api-contract/docker-compose.yml). Override per environment."
+    },
+    {
+      "key": "customerId",
+      "value": "1001",
+      "type": "string",
+      "description": "Customer that exists in the target snapshot. 1001 is a Prism fixture; a runtime has its own ids."
+    },
+    {
+      "key": "invalidCustomerId",
+      "value": "abc",
+      "type": "string",
+      "description": "Violates the CustomerId pattern on purpose, for the 400 branch."
+    },
+    {
+      "key": "unknownCustomerId",
+      "value": "9999",
+      "type": "string",
+      "description": "Well formed but absent from the snapshot, for the 404 branch."
+    }
+  ]
+}
