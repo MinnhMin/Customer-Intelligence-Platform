@@ -41,13 +41,14 @@ push to main
 | EC2 Git/Compose bootstrap | Complete: EC2 is checked out at `origin/dev` commit `7e3fb78`; Caddy is Compose-managed and public API, v1 docs, and Dashboard checks were confirmed |
 | EC2 GitHub deploy key | Complete: registered read-only as `customer-intelligence-ec2` |
 | EC2 preflight on 2026-08-24 | Git `2.53.0`, Docker `29.1.3`, and Compose v2 `2.40.3` are installed; use Docker through `sudo` because `ssm-user` cannot read its own Docker config |
-| EC2 serving containers on 2026-08-24 | Manual `customer-intelligence-caddy` and local-image API/Dashboard are running; `/opt/customer-intelligence` has runtime `.env.*`, legacy `docker-compose.yml`, and no Git repository |
-| First merge from `dev` to `main` | Not yet performed |
+| EC2 serving containers on 2026-08-24 | Compose-managed Caddy and local-image API/Dashboard are running; `/opt/customer-intelligence` retains runtime `.env.*` and `customer-intelligence.tar` |
+| First merge from `dev` to `main` | Complete; release reached AWS OIDC |
 | First GHCR publication | Complete: package `customer-intelligence` was made public manually |
-| First SSM deployment | Pending: the initial release stopped at the removed GHCR visibility API call |
+| First SSM deployment | Pending: the release is blocked at `sts:AssumeRoleWithWebIdentity` before SSM is called |
+| First AWS OIDC attempt | Blocked: AWS denied role assumption; the next release logs public OIDC claims before retrying |
 | systemd pipeline and DuckDNS timers | Not yet confirmed |
 | Deploy-script executable-bit fix | Complete: `0419acb` merged into `dev` as part of `7e3fb78`; source mode is `100755` |
-| GHCR visibility workflow hotfix | Implemented and verified locally; commit and merge through `dev` before rerunning release |
+| GHCR visibility workflow hotfix | Complete: `e390fd4` merged into `dev` as part of `a2ca8e8` |
 
 ## Completed Repository Work
 
