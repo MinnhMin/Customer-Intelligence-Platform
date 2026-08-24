@@ -1,0 +1,12 @@
+.git
+.codegraph
+.venv
+__pycache__
+.pytest_cache
+*.pyc
+.env
+.env.*
+data/
+tests
+docs
+deploy/render/demo_artifacts

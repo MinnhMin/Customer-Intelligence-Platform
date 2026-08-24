@@ -356,15 +356,46 @@ Lần deploy đầu tiên:
 
 ## 8. Docker
 
-**Docker packaging và lệnh build/run đang chờ `S3-DOC-05`. Không dùng README hiện tại như
-hướng dẫn Docker production.**
+`Dockerfile` đóng gói API, Dashboard và Pipeline trong một image Python 3.11. Image luôn
+copy `team-c-api-contract/openapi.yaml`, nên API phải đặt
+`CANONICAL_CONTRACT_PATH=/app/team-c-api-contract/openapi.yaml` như file Compose đã làm.
 
-Repo có sẵn [docker-compose.yml](docker-compose.yml), nhưng file đó **chỉ khởi động một
-PostgreSQL cho môi trường phát triển**. Nó không đóng gói API, không đóng gói Dashboard và
-không phải Docker packaging của Platform. API và Dashboard hiện đọc artifact từ đĩa, không
-đọc PostgreSQL.
+Trên host có Docker, tạo ba file ignored từ `.env.example`: `.env.api`, `.env.dashboard`
+và `.env.pipeline`. Hai file serving chỉ có credential S3 read-only; `.env.pipeline` có
+thêm `TEAM_A_API_KEY` và credential S3 được phép ghi. Sau đó chạy API và Dashboard:
 
-Khi `S3-DOC-05` hoàn thành, mục này sẽ được thay bằng lệnh build/run và version image thật.
+Compose chỉ bind API và Dashboard trên `127.0.0.1`, không public trực tiếp ra Internet.
+Nếu cần truy cập từ bên ngoài EC2, đặt reverse proxy/TLS phía trước và giới hạn nguồn
+truy cập bằng Security Group.
+
+```bash
+docker compose -f docker-compose.production.yml up --build -d api dashboard
+
+wait_for_health() {
+  local url="$1"
+  for attempt in $(seq 1 30); do
+    if curl -fsS "$url"; then
+      return 0
+    fi
+    sleep 2
+  done
+  echo "Health check failed: $url" >&2
+  return 1
+}
+
+wait_for_health http://localhost:8000/health
+wait_for_health http://localhost:8501/_stcore/health
+```
+
+Pipeline không chạy liên tục. Sau khi kiểm tra secret, chạy một lần bằng:
+
+```bash
+docker compose -f docker-compose.production.yml --profile pipeline run --rm pipeline
+```
+
+Trên EC2, host cron gọi đúng lệnh trên theo lịch mong muốn. Chỉ Pipeline nhận
+`TEAM_A_API_KEY` và credential S3 ghi artifact; API và Dashboard dùng credential đọc.
+Không commit `.env`, artifact, hoặc AWS credential.
 
 ## 9. Xử lý lỗi thường gặp
 

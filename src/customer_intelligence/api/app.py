@@ -97,7 +97,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description=_API_DESCRIPTION,
     )
     app.state.base_settings = base_settings
-    app.state.serving_settings = hydrate_published_settings(base_settings)
+    try:
+        app.state.serving_settings = hydrate_published_settings(base_settings)
+    except Exception:  # noqa: BLE001 - health remains available before the first publication
+        app.state.serving_settings = base_settings
     _configure_services(app, app.state.serving_settings)
 
     @app.middleware("http")

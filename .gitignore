@@ -20,6 +20,8 @@ __pycache__/
 
 # Local configuration and generated Sprint 1 artifacts
 .env
+.env.*
+!.env.example
 data/raw/*
 data/output/*
 data/reports/*
