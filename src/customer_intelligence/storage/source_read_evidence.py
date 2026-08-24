@@ -1,8 +1,9 @@
 """An opt-in receipt for one live source read.
 
 What this is: a small, permanent record that on a given day Team B asked Team A
-for four sources and received a stated number of rows, with the timings and
-status codes of every call. It is written only when explicitly asked for, only
+for four sources over a stated route, and received a stated number of rows, with
+the timings and status codes of every call. The route is recorded as origin plus
+prefix plus logical endpoint, so the receipt shows a versioned read as such. It is written only when explicitly asked for, only
 from artifacts a run already published, and only when a set of automatic checks
 pass. There is no manual approval step.
 
@@ -21,12 +22,19 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from customer_intelligence.clients.team_a import ALLOWED_API_PREFIXES, origin_or_none
+
 EVIDENCE_SCHEMA_VERSION = "1.0"
 EVIDENCE_TYPE = "team_a_source_read"
 EVIDENCE_CLAIM = "source_read_complete_not_point_in_time_snapshot"
 OWNER_ROLE = "Team B pipeline owner"
 RECEIPT_FILENAME = "team_a_source_read.json"
 SOURCE_ENDPOINTS = ("/customers", "/hotels", "/bookings", "/transactions")
+
+# One list, owned by the client that knows Team A's routes. The client refuses an
+# unreviewed prefix before any request is made; this second check is not redundant with it,
+# because a manifest is a file on disk and a receipt is permanent: the writer validates what
+# it reads rather than trusting that it was written by the code that produced it.
 
 # Aggregate fields of the Data Quality Report that carry no example, no raw value
 # and no identifier. The report also holds `issue_summary`, which embeds whole
@@ -90,9 +98,19 @@ class EvidenceEndpoint(BaseModel):
 
 
 class EvidenceSource(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    """Where the run read from: origin, route prefix, and the logical endpoints.
+
+    The three are separate on purpose. ``base_url`` is the origin, ``api_prefix`` is the
+    route prefix the client prepended, and the keys of ``endpoints`` stay logical paths, so
+    a reader reconstructs the request path as ``base_url + api_prefix + endpoint`` -- for
+    example ``https://host`` + ``/api/v1`` + ``/customers``. Strict: a prefix that arrives
+    as a number or a boolean is a broken manifest, not something to coerce.
+    """
+
+    model_config = ConfigDict(extra="forbid", strict=True)
 
     base_url: str
+    api_prefix: str
     endpoints: dict[str, EvidenceEndpoint]
 
 
@@ -190,6 +208,70 @@ def _safe_dq_summary(report: dict) -> EvidenceDataQuality:
     )
 
 
+def _validated_base_url(manifest: dict) -> str:
+    """The origin from the published manifest, canonicalised, or a refusal.
+
+    ``base_url`` has to be an origin and nothing more, because the receipt states that the
+    request path is ``base_url + api_prefix + endpoint``. A base URL carrying its own path
+    would make that sum ambiguous -- was the version in the origin or in the prefix? -- and
+    one carrying userinfo would put credentials into a permanent artifact. Neither is
+    quoted back in an error for that same reason.
+    """
+    raw = manifest.get("base_url")
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        raise EvidenceError(
+            "The manifest carries no base_url, so the receipt could not say which origin "
+            "the run read from."
+        )
+    # Same rule as the client applies before a request is made; canonicalised here too, so
+    # a trailing slash cannot turn the documented sum into "https://host//api/v1/customers".
+    origin = origin_or_none(raw) if isinstance(raw, str) else None
+    if origin is None:
+        raise EvidenceError(
+            "The manifest base_url is not a bare origin: it carries a path, query, fragment "
+            "or credentials, or it is not http(s). The origin goes in base_url and the route "
+            "goes in api_prefix, so that base_url + api_prefix + endpoint is unambiguous."
+        )
+    return origin
+
+
+def _validated_api_prefix(manifest: dict) -> str:
+    """The route prefix from the published manifest, or a refusal.
+
+    Read from the manifest of the run being described -- never from Settings, an env file
+    or the client that happens to exist now. A receipt has to state what that run called,
+    and today's configuration is not evidence of what happened then.
+
+    Checked against ALLOWED_API_PREFIXES rather than against a shape, so an arbitrary string
+    -- a pasted key included -- cannot reach the permanent artifact by looking path-like.
+    """
+    if "api_prefix" not in manifest:
+        raise EvidenceError(
+            "The manifest carries no api_prefix, so the receipt could not show which route "
+            "the run actually called. Runs published before the manifest recorded it cannot "
+            "produce a receipt; re-read the source with the current build."
+        )
+    prefix = manifest["api_prefix"]
+    if not isinstance(prefix, str):
+        raise EvidenceError(
+            f"The manifest api_prefix must be a string, got {type(prefix).__name__}."
+        )
+    if prefix not in ALLOWED_API_PREFIXES:
+        # Deliberately quotes nothing back: the rejected value may be exactly the secret this
+        # check exists to keep out of the receipt, and an error message is written to a
+        # console and often into a log.
+        allowed = ", ".join(repr(allowed_prefix) for allowed_prefix in ALLOWED_API_PREFIXES)
+        raise EvidenceError(
+            "The manifest api_prefix is not one of the route prefixes a receipt may record "
+            f"({allowed}). Adding a prefix is a deliberate change: extend "
+            "ALLOWED_API_PREFIXES in customer_intelligence/clients/team_a.py, cover it "
+            "with a test, and document it in docs/sprint1/evidence/README.md."
+        )
+    # "" is a real configuration (root-mounted fixtures and the local mock), so it is
+    # recorded as itself rather than treated as a missing field.
+    return prefix
+
+
 def _read_json(path: Path):
     if not path.exists():
         raise EvidenceError(f"{path.name} is missing; the source run has not published it.")
@@ -239,6 +321,9 @@ def build_receipt(
         raise EvidenceError(
             f"The manifest as_of_date {as_of_date!r} is not written as YYYY-MM-DD."
         )
+
+    base_url = _validated_base_url(manifest)
+    api_prefix = _validated_api_prefix(manifest)
 
     telemetry = manifest.get("source_request_telemetry") or {}
     counts = manifest.get("ingestion_counts") or {}
@@ -310,7 +395,11 @@ def build_receipt(
         as_of_date=as_of_date,
         generated_at_utc=generated_at.isoformat(),
         git_commit=git_commit,
-        source=EvidenceSource(base_url=str(manifest.get("base_url", "")), endpoints=endpoints),
+        source=EvidenceSource(
+            base_url=base_url,
+            api_prefix=api_prefix,
+            endpoints=endpoints,
+        ),
         dq_summary=_safe_dq_summary(dq_report),
     )
 

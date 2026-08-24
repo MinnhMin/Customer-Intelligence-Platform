@@ -596,6 +596,20 @@ Quy ước:
 Chi tiết schema, các kiểm tra tự động và danh sách cấm lưu nằm trong
 [README của thư mục evidence](../evidence/README.md).
 
+**Route được ghi thành ba phần, cả trong manifest lẫn receipt.** `base_url` **chỉ** là
+origin (scheme + host, không version, không path, không query); `api_prefix` là route prefix
+thực tế của lần chạy đó, lấy từ chính client đã gọi; khóa trong `endpoints` vẫn là logical
+path (`/customers`, `/hotels`, `/bookings`, `/transactions`) và không đổi theo prefix. Ba
+phần ghép lại cho ra request path đã gửi đi, ví dụ `<origin>` + `/api/v1` + `/customers`.
+Manifest ghi prefix rỗng thành `""` — đó là cấu hình root-mounted của fixture và mock local,
+không phải thiếu dữ liệu. Manifest và receipt **không** chứa full URL kèm query, API key hay
+bất kỳ header nào. Prefix chỉ nhận một trong hai giá trị đã duyệt (`""` và
+`/api/v1`), và `TeamAClient` từ chối khởi tạo với giá trị khác — nên một chuỗi tuỳ ý, kể cả
+key bị dán nhầm vào `TEAM_A_API_PREFIX`, không được gửi tới Team A và không vào được manifest.
+Receipt kiểm lại khi đọc manifest, và cũng bắt `base_url` phải là origin thuần (không path,
+query, fragment hay userinfo) để phép ghép ba phần không mơ hồ. Thêm prefix mới cần sửa code,
+test và tài liệu; xem [README của thư mục evidence](../evidence/README.md).
+
 **Tên gọi có ràng buộc.** Chừng nào Team A chưa cam kết snapshot consistency giữa các
 trang, receipt chỉ được gọi là **source-read evidence**. Nó chứng minh đã đọc xong bốn
 nguồn, **không** chứng minh bốn nguồn mô tả cùng một thời điểm. Câu hỏi tương ứng vẫn nằm

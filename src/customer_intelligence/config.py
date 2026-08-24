@@ -12,7 +12,9 @@ class Settings(BaseSettings):
     # TEAM_A_BASE_URL is the scheme and host only: it must not carry an API
     # version or any other route path. TEAM_A_API_PREFIX carries the route prefix
     # instead, so moving Team A from the host root to a versioned path is a
-    # configuration change rather than a client change.
+    # configuration change rather than a client change. TeamAClient refuses a base URL
+    # that is not a bare origin (no path, query, fragment or credentials), so the two
+    # settings cannot both carry the version.
     team_a_base_url: str = "http://localhost:8000"
     # TEAM_A_API_PREFIX is prepended to every Team A endpoint path. The empty default
     # is the local one: the mocks and fixtures serve the four endpoints at the host

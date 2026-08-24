@@ -8,7 +8,10 @@ from customer_intelligence.clients.team_a import (
     TeamAApiError,
     TeamAClient,
     auth_headers,
+    ALLOWED_API_PREFIXES,
+    TeamAConfigError,
     normalize_api_prefix,
+    origin_or_none,
     normalize_base_url,
     reject_watermark_filters,
 )
@@ -38,8 +41,8 @@ def test_client_reads_record_list():
             "data": [item],
         }, request=request)
 
-    with httpx.Client(base_url="http://team-a/api/v1", transport=httpx.MockTransport(handler)) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=httpx.MockTransport(handler)) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             customers = list(client.customers())
 
     assert [customer.id for customer in customers] == [1]
@@ -64,8 +67,8 @@ def test_client_reads_transactions():
         "message": "OK",
         "data": [transaction],
     }, request=request))
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             transactions = list(client.transactions())
 
     assert transactions[0].amount == 120
@@ -89,8 +92,8 @@ def test_client_accepts_nullable_hotel_fields_from_contract():
         "message": "OK",
         "data": [hotel],
     }, request=request))
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             hotels = list(client.hotels())
 
     assert [hotel.id for hotel in hotels] == [1]
@@ -121,8 +124,8 @@ def test_client_quarantines_a_hotel_missing_a_required_key():
         "message": "OK",
         "data": [complete, without_city],
     }, request=request))
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             hotels = list(client.hotels())
 
     assert [hotel.id for hotel in hotels] == [1]
@@ -136,8 +139,8 @@ def test_client_quarantines_a_hotel_missing_a_required_key():
 @pytest.mark.core_dq
 def test_client_wraps_invalid_envelope_as_team_a_error():
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json=[], request=request))
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             with pytest.raises(TeamAApiError, match="Invalid Team A response"):
                 list(client.customers())
 
@@ -161,8 +164,8 @@ def test_client_tolerates_one_invalid_record_without_discarding_the_batch():
         "message": "OK",
         "data": [good, bad],
     }, request=request))
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             customers = list(client.customers())
 
     assert [customer.id for customer in customers] == [1]
@@ -471,3 +474,120 @@ def test_a_watermark_fails_before_any_request_is_sent():
                 list(client._records("/customers", Customer, updated_at="2026-07-23T00:00:00Z"))
 
     assert requested == []
+
+
+# --- the route prefix is configuration, and configuration is checked first ---
+
+
+@pytest.mark.core_dq
+@pytest.mark.integration_api
+@pytest.mark.parametrize(
+    ("label", "api_prefix"),
+    [
+        ("unlisted version", "/api/v2"),
+        ("unlisted route", "/edp/api/v1"),
+        # Path-shaped and free of any telling word: only an allowlist stops it.
+        ("a key pasted into the variable", "/9f2c41ab7d6e40f8b1c35a07e2d94c18"),
+    ],
+)
+def test_an_unreviewed_route_prefix_is_refused_before_any_request(label, api_prefix):
+    """The client cannot be built, so nothing reaches Team A and nothing reaches a manifest."""
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return _empty_envelope(request)
+
+    with httpx.Client(
+        base_url=LIVE_BASE_URL, transport=httpx.MockTransport(handler)
+    ) as http_client:
+        with pytest.raises(TeamAConfigError) as raised:
+            TeamAClient(LIVE_BASE_URL, client=http_client, api_prefix=api_prefix)
+
+    assert seen == []
+    # The rejected value may be the secret itself, so it is never quoted back.
+    assert api_prefix not in str(raised.value)
+
+
+@pytest.mark.integration_api
+def test_the_reviewed_prefixes_are_the_two_team_a_serves():
+    """Widening this list is a deliberate edit, visible in the diff."""
+    assert ALLOWED_API_PREFIXES == ("", "/api/v1")
+
+
+# --- the base URL is an origin, and that is checked first too ---
+
+
+@pytest.mark.core_dq
+@pytest.mark.integration_api
+@pytest.mark.parametrize(
+    ("label", "base_url"),
+    [
+        ("carries the route", "https://edp-main.example/api/v1"),
+        ("carries a deeper path", "https://edp-main.example/edp/api"),
+        ("carries a query", "https://edp-main.example?page=1"),
+        ("carries a fragment", "https://edp-main.example#top"),
+        ("carries userinfo", "https://admin:hunter2@edp-main.example"),
+        ("no scheme", "edp-main.example"),
+        ("not http", "ftp://edp-main.example"),
+        ("empty", "   "),
+    ],
+)
+def test_a_base_url_that_is_not_a_bare_origin_is_refused_before_any_request(label, base_url):
+    """Checked before the HTTP client exists, so nothing is sent and nothing is recorded."""
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return _empty_envelope(request)
+
+    with httpx.Client(
+        base_url=LIVE_BASE_URL, transport=httpx.MockTransport(handler)
+    ) as http_client:
+        with pytest.raises(TeamAConfigError):
+            TeamAClient(base_url, client=http_client)
+
+    assert seen == []
+
+
+@pytest.mark.core_dq
+@pytest.mark.integration_api
+def test_an_injected_client_carrying_a_path_is_refused_too():
+    """`TeamAClient.base_url` reports the injected client's URL, so it is checked as well."""
+    with httpx.Client(
+        base_url="https://edp-main.example/api/v1", transport=httpx.MockTransport(_empty_envelope)
+    ) as http_client:
+        with pytest.raises(TeamAConfigError):
+            TeamAClient(LIVE_BASE_URL, client=http_client, api_prefix="/api/v1")
+
+
+@pytest.mark.core_dq
+def test_a_rejected_base_url_never_echoes_its_credentials():
+    """A base URL can carry userinfo, and errors reach consoles and logs."""
+    with pytest.raises(TeamAConfigError) as raised:
+        TeamAClient("https://admin:sentinel-secret-value@edp-main.example")
+
+    assert "sentinel-secret-value" not in str(raised.value)
+    assert "admin" not in str(raised.value)
+
+
+@pytest.mark.integration_api
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("https://edp-main.example", "https://edp-main.example"),
+        ("https://edp-main.example/", "https://edp-main.example"),
+        ("http://127.0.0.1:8001", "http://127.0.0.1:8001"),
+        ("  https://edp-main.example  ", "https://edp-main.example"),
+        ("https://edp-main.example/api/v1", None),
+        ("https://user:pass@edp-main.example", None),
+        ("https://edp-main.example?a=1", None),
+        ("https://edp-main.example#f", None),
+        ("ftp://edp-main.example", None),
+        ("edp-main.example", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_origin_or_none(raw, expected):
+    assert origin_or_none(raw) == expected

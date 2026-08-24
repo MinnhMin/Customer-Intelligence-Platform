@@ -35,8 +35,8 @@ def fixture_transport(request: httpx.Request) -> httpx.Response:
 @pytest.fixture
 def snapshot(tmp_path):
     transport = httpx.MockTransport(fixture_transport)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             sprint1 = run_sprint1(
                 client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23),
             )

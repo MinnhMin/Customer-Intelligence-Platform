@@ -88,8 +88,8 @@ những biến cần cho v1.0:
 
 | Biến | Ý nghĩa |
 |---|---|
-| `TEAM_A_BASE_URL` | Base URL API Team A, **chỉ gồm scheme và host**, không chứa version hay path. **Chỉ dùng cho ingestion Sprint 1**, không dùng khi phục vụ API/Dashboard |
-| `TEAM_A_API_PREFIX` | Route prefix ghép trước `/customers`, `/bookings`, `/hotels`, `/transactions`. Team A live hiện phục vụ dưới `/api/v1`, nên **phải đặt `TEAM_A_API_PREFIX=/api/v1`**. Mặc định trong code vẫn là chuỗi rỗng, không đặt thì mọi request rơi vào `404` |
+| `TEAM_A_BASE_URL` | Base URL API Team A, **chỉ gồm scheme và host**, không chứa version, path, query hay credential — giá trị khác làm lệnh dừng ngay trước khi gọi Team A. **Chỉ dùng cho ingestion Sprint 1**, không dùng khi phục vụ API/Dashboard |
+| `TEAM_A_API_PREFIX` | Route prefix ghép trước `/customers`, `/bookings`, `/hotels`, `/transactions`. Team A live hiện phục vụ dưới `/api/v1`, nên **phải đặt `TEAM_A_API_PREFIX=/api/v1`**. Mặc định trong code vẫn là chuỗi rỗng, không đặt thì mọi request rơi vào `404`. Chỉ nhận hai giá trị: rỗng hoặc `/api/v1`; giá trị khác làm lệnh dừng ngay trước khi gọi Team A |
 | `TEAM_A_API_KEY` | Team A đã bật authentication, nên **bắt buộc cho mọi lần chạy `live`**: có giá trị thì mỗi request mang header `X-API-Key`, để trống thì không gửi header nào và Team A trả `401`. Vẫn tùy chọn với mode `fixture`/`backtest` |
 | `TEAM_A_TIMEOUT_SECONDS` | Timeout mỗi request tới Team A (mặc định `10`) |
 | `SPRINT1_SOURCE_MODE` | Sprint 1 đọc dữ liệu từ đâu: `live`, `fixture` hoặc `backtest`. Mặc định `live` |

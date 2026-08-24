@@ -142,6 +142,7 @@ def run_sprint1(
         counts=counts,
         endpoints=["/customers", "/hotels", "/bookings", "/transactions"],
         base_url=client.base_url,
+        api_prefix=client.api_prefix,
         fetched_at=dict(client.fetched_at),
         checksums=checksums,
         ingestion_counts=ingestion_counts,

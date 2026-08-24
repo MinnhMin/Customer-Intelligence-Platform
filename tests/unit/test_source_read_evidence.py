@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from customer_intelligence.storage.source_read_evidence import (
+    ALLOWED_API_PREFIXES,
     EvidenceError,
     EvidenceRequest,
     SourceReadReceipt,
@@ -68,12 +69,20 @@ def _request(number: int, rows: int, kind: str = "initial", pagination=None) -> 
     }
 
 
-def _manifest(rows: int = 4, telemetry=None, counts=None, checksums=None) -> dict:
-    return {
+def _manifest(
+    rows: int = 4,
+    telemetry=None,
+    counts=None,
+    checksums=None,
+    api_prefix="/api/v1",
+    base_url="https://edp-main.example",
+) -> dict:
+    manifest = {
         "run_id": RUN_ID,
         "as_of_date": "2026-08-21",
         "started_at": "2026-08-22T02:59:00+00:00",
-        "base_url": "https://edp-main.example",
+        "base_url": base_url,
+        "api_prefix": api_prefix,
         "endpoints": list(ENDPOINTS),
         "fetched_at": {endpoint: "2026-08-22T03:00:00+00:00" for endpoint in ENDPOINTS},
         "counts": {endpoint.lstrip("/"): rows for endpoint in ENDPOINTS},
@@ -84,6 +93,10 @@ def _manifest(rows: int = 4, telemetry=None, counts=None, checksums=None) -> dic
         "snapshot_checksums": checksums
         or {endpoint.lstrip("/"): f"checksum-{endpoint.lstrip('/')}" for endpoint in ENDPOINTS},
     }
+    # `None` means "leave the key out", which is how a manifest from an older build looks.
+    if api_prefix is None:
+        del manifest["api_prefix"]
+    return manifest
 
 
 def _dq_report() -> dict:
@@ -265,7 +278,7 @@ def test_the_receipt_schema_refuses_an_unknown_field():
             as_of_date="2026-08-21",
             generated_at_utc=NOW.isoformat(),
             git_commit=COMMIT,
-            source={"base_url": "x", "endpoints": {}},
+            source={"base_url": "x", "api_prefix": "/api/v1", "endpoints": {}},
             dq_summary={"status": "COMPLETE", "counts": {}, "issue_counts": {}},
             operator_note="added later by someone in a hurry",
         )
@@ -525,3 +538,181 @@ def test_a_single_request_endpoint_is_still_accepted(tmp_path):
     receipt = json.loads(written.read_text(encoding="utf-8"))
     for entry in receipt["source"]["endpoints"].values():
         assert [request["request_kind"] for request in entry["requests"]] == ["initial"]
+
+
+# --- route provenance ------------------------------------------------------
+
+
+def test_the_receipt_records_the_versioned_route_the_run_called(tmp_path):
+    """base_url + api_prefix + endpoint key is the request path that was issued."""
+    receipt = json.loads(_write(tmp_path).read_text(encoding="utf-8"))
+    source = receipt["source"]
+
+    assert source["base_url"] == "https://edp-main.example"
+    assert source["api_prefix"] == "/api/v1"
+    # Endpoint keys stay logical, so the prefix is the only thing that says "versioned".
+    assert sorted(source["endpoints"]) == sorted(ENDPOINTS)
+    assert (
+        source["base_url"] + source["api_prefix"] + "/customers"
+        == "https://edp-main.example/api/v1/customers"
+    )
+
+
+def test_a_root_mounted_read_records_the_empty_prefix_explicitly(tmp_path):
+    """The fixtures and the local mock serve at the root; that is a value, not a gap."""
+    receipt = build_receipt(
+        run_id=RUN_ID,
+        manifest=_manifest(api_prefix=""),
+        dq_report=_dq_report(),
+        git_commit=COMMIT,
+        now=NOW,
+    ).model_dump()
+
+    assert "api_prefix" in receipt["source"]
+    assert receipt["source"]["api_prefix"] == ""
+
+
+def test_a_manifest_without_a_prefix_cannot_produce_a_receipt():
+    """A run published before the manifest recorded the route cannot claim one now."""
+    with pytest.raises(EvidenceError, match="no api_prefix"):
+        build_receipt(
+            run_id=RUN_ID,
+            manifest=_manifest(api_prefix=None),
+            dq_report=_dq_report(),
+            git_commit=COMMIT,
+            now=NOW,
+        )
+
+
+@pytest.mark.parametrize(
+    ("label", "prefix"),
+    [
+        ("not a string", 1),
+        ("not a string, boolean", True),
+        ("relative path", "api/v1"),
+        ("trailing slash", "/api/v1/"),
+        ("empty segment", "//api/v1"),
+        ("query string", "/api/v1?page=1"),
+        ("fragment", "/api/v1#top"),
+        ("query pair", "/api/v1&key=abc"),
+        ("assignment", "/api/v1=1"),
+        ("inner whitespace", "/api/ v1"),
+        ("surrounding whitespace", " /api/v1"),
+        ("api key header", "/api/v1/X-API-Key"),
+        ("authorization header", "/api/v1?Authorization=Bearer+abc"),
+        ("credential field", "/api/v1/api_key/abc"),
+        ("secret value", "/api/v1/secret-abc"),
+        # A pasted key is path-shaped and contains no telling word; only an allowlist
+        # keeps it out of a permanent artifact.
+        ("pasted key, no telling word", "/9f2c41ab7d6e40f8b1c35a07e2d94c18"),
+        ("plausible but unlisted version", "/api/v2"),
+        ("plausible but unlisted route", "/edp/api/v1"),
+    ],
+)
+def test_a_malformed_or_unsafe_prefix_stops_the_receipt(label, prefix):
+    with pytest.raises(EvidenceError):
+        build_receipt(
+            run_id=RUN_ID,
+            manifest=_manifest(api_prefix=prefix),
+            dq_report=_dq_report(),
+            git_commit=COMMIT,
+            now=NOW,
+        )
+
+
+def test_a_prefix_carrying_the_api_key_sentinel_never_reaches_a_receipt(tmp_path):
+    """The redaction rule holds for the new field too: no credential, in any field."""
+    with pytest.raises(EvidenceError):
+        build_receipt(
+            run_id=RUN_ID,
+            manifest=_manifest(api_prefix=f"/api/v1?X-API-Key={SENTINELS['api_key']}"),
+            dq_report=_dq_report(),
+            git_commit=COMMIT,
+            now=NOW,
+        )
+
+
+def test_only_reviewed_route_prefixes_may_reach_a_receipt():
+    """The allowlist is the rule. Changing it is a visible, deliberate edit."""
+    assert ALLOWED_API_PREFIXES == ("", "/api/v1")
+
+
+def test_a_rejected_prefix_is_never_echoed_back(tmp_path):
+    """The rejected value may be the secret itself, and errors reach consoles and logs."""
+    pasted_key = SENTINELS["api_key"]
+
+    with pytest.raises(EvidenceError) as raised:
+        build_receipt(
+            run_id=RUN_ID,
+            manifest=_manifest(api_prefix=f"/{pasted_key}"),
+            dq_report=_dq_report(),
+            git_commit=COMMIT,
+            now=NOW,
+        )
+
+    assert pasted_key not in str(raised.value)
+    # And nothing was written: the refusal happens before any receipt exists.
+    assert not list(tmp_path.glob("**/team_a_source_read.json"))
+
+
+# --- the origin half of the route -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("label", "base_url"),
+    [
+        ("missing", None),
+        ("empty", ""),
+        ("blank", "   "),
+        ("not a string", 1),
+        ("no scheme", "edp-main.example"),
+        ("not http", "ftp://edp-main.example"),
+        ("carries a path", "https://edp-main.example/api/v1"),
+        ("carries a query", "https://edp-main.example?page=1"),
+        ("carries a fragment", "https://edp-main.example#top"),
+        ("carries userinfo", "https://user:pass@edp-main.example"),
+    ],
+)
+def test_a_base_url_that_is_not_a_bare_origin_stops_the_receipt(label, base_url):
+    """base_url + api_prefix + endpoint is only unambiguous when base_url is an origin."""
+    manifest = _manifest(base_url=base_url)
+    if base_url is None:
+        del manifest["base_url"]
+
+    with pytest.raises(EvidenceError):
+        build_receipt(
+            run_id=RUN_ID, manifest=manifest, dq_report=_dq_report(), git_commit=COMMIT, now=NOW
+        )
+
+
+def test_a_base_url_with_a_trailing_slash_is_recorded_as_a_clean_origin():
+    """So the documented sum never produces a doubled slash."""
+    receipt = build_receipt(
+        run_id=RUN_ID,
+        manifest=_manifest(base_url="https://edp-main.example/"),
+        dq_report=_dq_report(),
+        git_commit=COMMIT,
+        now=NOW,
+    ).model_dump()
+
+    source = receipt["source"]
+    assert source["base_url"] == "https://edp-main.example"
+    assert (
+        source["base_url"] + source["api_prefix"] + "/customers"
+        == "https://edp-main.example/api/v1/customers"
+    )
+
+
+def test_a_rejected_base_url_never_echoes_its_credentials():
+    """The userinfo in a base URL is exactly what must not reach a console or a log."""
+    with pytest.raises(EvidenceError) as raised:
+        build_receipt(
+            run_id=RUN_ID,
+            manifest=_manifest(base_url=f"https://admin:{SENTINELS['api_key']}@edp-main.example"),
+            dq_report=_dq_report(),
+            git_commit=COMMIT,
+            now=NOW,
+        )
+
+    assert SENTINELS["api_key"] not in str(raised.value)
+    assert "admin" not in str(raised.value)
