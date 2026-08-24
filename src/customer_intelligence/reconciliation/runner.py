@@ -107,6 +107,7 @@ def run_for_snapshot(
         report_dir=report_dir,
         source_run_id=source_run_id,
         score_dataset_run_id=score_dataset_run_id,
+        artifact_bucket="",
     )
     repository = DashboardRepository(output_dir, report_dir, score_dataset_run_id)
     api = _TestClientApiProbe(TestClient(create_app(settings)))

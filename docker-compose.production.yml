@@ -1,0 +1,63 @@
+services:
+  api:
+    image: customer-intelligence:local
+    build: .
+    command: ["uvicorn", "customer_intelligence.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    env_file:
+      - ${API_ENV_FILE:-.env.api}
+    environment:
+      CANONICAL_CONTRACT_PATH: /app/team-c-api-contract/openapi.yaml
+      ARTIFACT_CACHE_DIR: /data/artifact-cache
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - api-cache:/data
+    restart: unless-stopped
+
+  dashboard:
+    image: customer-intelligence:local
+    build: .
+    command: ["streamlit", "run", "src/customer_intelligence/dashboard/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
+    env_file:
+      - ${DASHBOARD_ENV_FILE:-.env.dashboard}
+    environment:
+      CANONICAL_CONTRACT_PATH: /app/team-c-api-contract/openapi.yaml
+      ARTIFACT_CACHE_DIR: /data/artifact-cache
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - dashboard-cache:/data
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+  pipeline:
+    image: customer-intelligence:local
+    build: .
+    command: ["python", "-m", "customer_intelligence.pipelines.production"]
+    profiles: ["pipeline"]
+    env_file:
+      - ${PIPELINE_ENV_FILE:-.env.pipeline}
+    environment:
+      CANONICAL_CONTRACT_PATH: /app/team-c-api-contract/openapi.yaml
+      RAW_SNAPSHOT_DIR: /data/raw
+      OUTPUT_DIR: /data/output
+      REPORT_DIR: /data/reports
+    volumes:
+      - pipeline-workspace:/data
+
+volumes:
+  api-cache:
+  dashboard-cache:
+  pipeline-workspace:
+  caddy-data:
+  caddy-config:
