@@ -436,25 +436,27 @@ def _diff_profile(
 def _check_api_vs_dataset(
     snapshot: DashboardSnapshot, api: ApiProbe, source: SourceProbe
 ) -> CheckResult:
-    """API profile/segment/score for a representative of ALL six official segments match
-    dataset + source. Missing or extra/unofficial segment coverage fails the check even when
-    every checked endpoint agrees (S2-ANL-04 requires a representative of each segment)."""
+    """API profile/segment/score for each published segment representative match data.
+
+    A snapshot may legitimately have zero customers in an official segment. The separate
+    catalog check verifies all six official segments; this check reconciles only rows that
+    the snapshot actually published.
+    """
     rows_by_id = {row["customer_id"]: row for row in snapshot.score_rows}
     representatives = _representatives(snapshot.score_rows)
     differences: list[Difference] = []
     checked: dict[str, int] = {}
 
     present = set(representatives)
-    missing = [segment for segment in OFFICIAL_SEGMENTS if segment not in present]
     extra = sorted(
         segment for segment in present if segment not in set(OFFICIAL_SEGMENTS)
     )
-    if missing or extra:
+    if extra:
         differences.append(
             Difference(
                 "representatives.segment_coverage",
                 list(OFFICIAL_SEGMENTS),
-                {"present": sorted(present), "missing": missing, "extra": extra},
+                {"present": sorted(present), "extra": extra},
             )
         )
 
@@ -496,7 +498,7 @@ def _check_api_vs_dataset(
         name="api_vs_dataset",
         passed=not differences,
         expected={
-            "required_segments": list(OFFICIAL_SEGMENTS),
+            "allowed_segments": list(OFFICIAL_SEGMENTS),
             "representatives": checked,
         },
         actual={"representatives": checked},

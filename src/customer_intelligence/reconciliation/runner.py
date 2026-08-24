@@ -93,6 +93,35 @@ def _load_manifest(workspace_dir: Path) -> dict:
     return manifest
 
 
+def run_for_snapshot(
+    output_dir: Path,
+    report_dir: Path,
+    source_run_id: str,
+    score_dataset_run_id: str,
+) -> tuple[ReconciliationReport, Path]:
+    """Reconcile one published source/score pair without a fixture manifest."""
+    output_dir = Path(output_dir)
+    report_dir = Path(report_dir)
+    settings = Settings(
+        output_dir=output_dir,
+        report_dir=report_dir,
+        source_run_id=source_run_id,
+        score_dataset_run_id=score_dataset_run_id,
+    )
+    repository = DashboardRepository(output_dir, report_dir, score_dataset_run_id)
+    api = _TestClientApiProbe(TestClient(create_app(settings)))
+    try:
+        source = FileSourceProbe(output_dir, source_run_id)
+    except (OSError, ValueError) as exc:
+        raise RunnerError(
+            f"Source snapshot for run '{source_run_id}' is unreadable: {exc}"
+        ) from exc
+
+    report = reconcile(repository, api, source)
+    report_path = write_reconciliation_report(report, report_dir, score_dataset_run_id)
+    return report, report_path
+
+
 def run(workspace_dir: Path) -> tuple[ReconciliationReport, Path]:
     """Run reconciliation for the fixture in ``workspace_dir`` and write the evidence report.
 
@@ -107,45 +136,42 @@ def run(workspace_dir: Path) -> tuple[ReconciliationReport, Path]:
     source_run_id = manifest["source_run_id"]
     score_run_id = manifest["score_dataset_run_id"]
 
-    settings = Settings(
-        output_dir=output_dir,
-        report_dir=report_dir,
-        source_run_id=source_run_id,
-        score_dataset_run_id=score_run_id,
-    )
-    repository = DashboardRepository(output_dir, report_dir, score_run_id)
-    api = _TestClientApiProbe(TestClient(create_app(settings)))
-    # FileSourceProbe reads/parses the Sprint 1 source artifacts and runs pre-validation; a
-    # corrupt customer_dataset/customer_feature_dataset raises ValueError/JSONDecodeError.
-    # Convert to a RunnerError with context so the CLI reports it and exits 2 -- and no
-    # evidence report is written because reconciliation never ran.
-    try:
-        source = FileSourceProbe(output_dir, source_run_id)
-    except (OSError, ValueError) as exc:
-        raise RunnerError(
-            f"Source snapshot for run '{source_run_id}' is unreadable: {exc}"
-        ) from exc
-
-    report = reconcile(repository, api, source)
-    report_path = write_reconciliation_report(report, report_dir, score_run_id)
-    return report, report_path
+    return run_for_snapshot(output_dir, report_dir, source_run_id, score_run_id)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m customer_intelligence.reconciliation.runner",
-        description="Run S2-ANL-04 reconciliation over a generated fixture workspace.",
+        description="Run S2-ANL-04 reconciliation over a fixture or published snapshot.",
     )
     parser.add_argument(
         "--workspace-dir",
         default=str(DEFAULT_WORKSPACE_DIR),
         help="Fixture workspace (default: data/reconciliation_fixture).",
     )
+    parser.add_argument("--output-dir", help="published dataset directory for an explicit snapshot run")
+    parser.add_argument("--report-dir", help="published report directory for an explicit snapshot run")
+    parser.add_argument("--source-run-id", help="Sprint 1 source run ID for an explicit snapshot run")
+    parser.add_argument("--score-dataset-run-id", help="Sprint 2 score dataset run ID for an explicit snapshot run")
     args = parser.parse_args(argv)
 
-    workspace_dir = Path(args.workspace_dir)
     try:
-        report, report_path = run(workspace_dir)
+        explicit_run = args.source_run_id or args.score_dataset_run_id
+        if explicit_run:
+            if not (args.source_run_id and args.score_dataset_run_id):
+                parser.error("--source-run-id and --score-dataset-run-id must be given together.")
+            if not (args.output_dir and args.report_dir):
+                parser.error("--output-dir and --report-dir are required for an explicit snapshot run.")
+            report, report_path = run_for_snapshot(
+                Path(args.output_dir),
+                Path(args.report_dir),
+                args.source_run_id,
+                args.score_dataset_run_id,
+            )
+        else:
+            if args.output_dir or args.report_dir:
+                parser.error("--output-dir and --report-dir require explicit run IDs.")
+            report, report_path = run(Path(args.workspace_dir))
     except (RunnerError, ScoreNotReady, ScoreCorrupt, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

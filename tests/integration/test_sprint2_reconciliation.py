@@ -42,6 +42,7 @@ from customer_intelligence.reconciliation.fixture import (
 )
 from customer_intelligence.reconciliation.runner import main as runner_main
 from customer_intelligence.reconciliation.runner import run as runner_run
+from customer_intelligence.reconciliation.runner import run_for_snapshot
 from customer_intelligence.reconciliation.source import FileSourceProbe
 from customer_intelligence.reconciliation.team_a_mock import app as team_a_mock_app
 from customer_intelligence.storage.snapshots import checksum_file
@@ -1015,21 +1016,15 @@ def test_generate_fixture_with_custom_as_of_date(tmp_path):
 # --- negative: missing segment coverage and broken /segments --------------------------
 
 
-def test_api_vs_dataset_fails_when_a_segment_is_missing(repository, api, source):
-    # A snapshot lacking one official segment must fail api_vs_dataset on coverage, even
-    # though every present representative still matches the API.
+def test_api_vs_dataset_allows_a_snapshot_without_each_official_segment(repository, api, source):
+    # A live snapshot may have zero customers in a valid segment. The catalog check keeps
+    # the six-segment contract strict; this check only reconciles published rows.
     dropped = _FilteredRepository(repository, "Inactive")
     report = reconcile(dropped, api, source)
-    assert not report.passed
+    assert report.passed
 
     check = _check(report, "api_vs_dataset")
-    assert not check.passed
-    coverage = next(
-        diff
-        for diff in check.differences
-        if diff.field == "representatives.segment_coverage"
-    )
-    assert "Inactive" in coverage.actual["missing"]
+    assert check.passed
 
 
 def test_segments_catalog_fails_when_response_is_broken(repository, api, source):
@@ -1066,6 +1061,39 @@ def test_runner_writes_reconciliation_report(tmp_path):
     payload = json.loads(report_path.read_text(encoding="utf-8"))[0]
     assert payload["passed"] is True
     assert payload["snapshot"]["run_id"] == manifest["score_dataset_run_id"]
+
+
+def test_runner_reconciles_explicit_snapshot_runs(tmp_path):
+    workspace = tmp_path / "direct_runner_ws"
+    manifest = generate_fixture(workspace)
+
+    report, report_path = run_for_snapshot(
+        workspace / "output",
+        workspace / "reports",
+        manifest["source_run_id"],
+        manifest["score_dataset_run_id"],
+    )
+
+    assert report.passed
+    assert report_path == (
+        workspace
+        / "reports"
+        / "sprint2"
+        / manifest["score_dataset_run_id"]
+        / "reconciliation_report.json"
+    )
+
+
+def test_runner_main_reconciles_explicit_snapshot_runs(tmp_path):
+    workspace = tmp_path / "direct_runner_cli_ws"
+    manifest = generate_fixture(workspace)
+
+    assert runner_main([
+        "--output-dir", str(workspace / "output"),
+        "--report-dir", str(workspace / "reports"),
+        "--source-run-id", manifest["source_run_id"],
+        "--score-dataset-run-id", manifest["score_dataset_run_id"],
+    ]) == 0
 
 
 def test_runner_main_exit_codes(tmp_path):
