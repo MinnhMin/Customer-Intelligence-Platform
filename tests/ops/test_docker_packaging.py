@@ -105,6 +105,9 @@ def test_release_workflow_publishes_ghcr_and_deploys_through_ssm():
     assert "docker/build-push-action@v6" in workflow
     assert "ghcr.io/vuong020304/customer-intelligence:${{ github.sha }}" in workflow
     assert "ghcr.io/vuong020304/customer-intelligence:main" in workflow
+    assert "name: Inspect OIDC claims" in workflow
+    assert "ACTIONS_ID_TOKEN_REQUEST_TOKEN" in workflow
+    assert '"environment"' in workflow
     assert "aws-actions/configure-aws-credentials@v4" in workflow
     assert "aws ssm send-command" in workflow
     assert "AWS-RunShellScript" in workflow
