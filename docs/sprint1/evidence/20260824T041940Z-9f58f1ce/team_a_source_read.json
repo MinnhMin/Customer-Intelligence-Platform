@@ -1,0 +1,251 @@
+{
+  "as_of_date": "2026-08-24",
+  "claim": "source_read_complete_not_point_in_time_snapshot",
+  "dq_summary": {
+    "counts": {
+      "affected_customer_count": 0,
+      "audit_event_count": 54,
+      "quarantined_booking_count": 0,
+      "quarantined_customer_count": 0,
+      "quarantined_transaction_count": 0
+    },
+    "issue_counts": {
+      "null_birthday": 25,
+      "null_gender": 17,
+      "null_nationality": 12
+    },
+    "status": "COMPLETE"
+  },
+  "evidence_schema_version": "1.0",
+  "evidence_type": "team_a_source_read",
+  "generated_at_utc": "2026-08-24T04:19:45.290698+00:00",
+  "git_commit": "b330e89accf5a85e0037a1ea8b6add1346281df3",
+  "owner_role": "Team B pipeline owner",
+  "redaction": {
+    "contains_pii_or_secret": false,
+    "contains_raw_payload": false
+  },
+  "source": {
+    "api_prefix": "/api/v1",
+    "base_url": "https://edp-main-lz6pa4z6iq-as.a.run.app",
+    "endpoints": {
+      "/bookings": {
+        "ingestion_counts": {
+          "failed": 0,
+          "parsed": 117,
+          "received": 117
+        },
+        "requests": [
+          {
+            "completed_at_utc": "2026-08-24T04:19:43.660178+00:00",
+            "duration_ms": 483,
+            "http_status": 200,
+            "pagination": {
+              "page": 1,
+              "page_size": 20,
+              "total": 117
+            },
+            "received_rows": 20,
+            "request_kind": "initial",
+            "request_number": 1,
+            "started_at_utc": "2026-08-24T04:19:43.177129+00:00",
+            "team_a_request_id": "9494a8f9-49c6-4d2e-bcbb-5d00b8701cd0"
+          },
+          {
+            "completed_at_utc": "2026-08-24T04:19:43.951194+00:00",
+            "duration_ms": 291,
+            "http_status": 200,
+            "pagination": {
+              "page": 2,
+              "page_size": 20,
+              "total": 117
+            },
+            "received_rows": 20,
+            "request_kind": "pagination",
+            "request_number": 2,
+            "started_at_utc": "2026-08-24T04:19:43.660178+00:00",
+            "team_a_request_id": "d7443542-2dd9-445b-9885-fb24986cf02f"
+          },
+          {
+            "completed_at_utc": "2026-08-24T04:19:44.243070+00:00",
+            "duration_ms": 292,
+            "http_status": 200,
+            "pagination": {
+              "page": 3,
+              "page_size": 20,
+              "total": 117
+            },
+            "received_rows": 20,
+            "request_kind": "pagination",
+            "request_number": 3,
+            "started_at_utc": "2026-08-24T04:19:43.951194+00:00",
+            "team_a_request_id": "fd5e5c09-e767-4bef-b085-c4dd6e5408c2"
+          },
+          {
+            "completed_at_utc": "2026-08-24T04:19:44.431067+00:00",
+            "duration_ms": 188,
+            "http_status": 200,
+            "pagination": {
+              "page": 4,
+              "page_size": 20,
+              "total": 117
+            },
+            "received_rows": 20,
+            "request_kind": "pagination",
+            "request_number": 4,
+            "started_at_utc": "2026-08-24T04:19:44.243070+00:00",
+            "team_a_request_id": "70541cde-02c9-4081-95bb-eba041f37eab"
+          },
+          {
+            "completed_at_utc": "2026-08-24T04:19:44.587066+00:00",
+            "duration_ms": 156,
+            "http_status": 200,
+            "pagination": {
+              "page": 5,
+              "page_size": 20,
+              "total": 117
+            },
+            "received_rows": 20,
+            "request_kind": "pagination",
+            "request_number": 5,
+            "started_at_utc": "2026-08-24T04:19:44.431067+00:00",
+            "team_a_request_id": "27dd7daa-5372-4df2-9347-8174e169e5bb"
+          },
+          {
+            "completed_at_utc": "2026-08-24T04:19:44.730584+00:00",
+            "duration_ms": 143,
+            "http_status": 200,
+            "pagination": {
+              "page": 6,
+              "page_size": 20,
+              "total": 117
+            },
+            "received_rows": 17,
+            "request_kind": "pagination",
+            "request_number": 6,
+            "started_at_utc": "2026-08-24T04:19:44.587066+00:00",
+            "team_a_request_id": "6cae408a-09e4-4362-83ca-57dca6dc8352"
+          }
+        ],
+        "snapshot_checksum": "535ec0ba5949c51aaa6d25757ae8878337e4fc30a74ddf88fb231194a6f57b9f"
+      },
+      "/customers": {
+        "ingestion_counts": {
+          "failed": 0,
+          "parsed": 74,
+          "received": 74
+        },
+        "requests": [
+          {
+            "completed_at_utc": "2026-08-24T04:19:41.857365+00:00",
+            "duration_ms": 1217,
+            "http_status": 200,
+            "pagination": {
+              "page": 1,
+              "page_size": 20,
+              "total": 74
+            },
+            "received_rows": 20,
+            "request_kind": "initial",
+            "request_number": 1,
+            "started_at_utc": "2026-08-24T04:19:40.640529+00:00",
+            "team_a_request_id": "e60244ce-24b5-4c68-bf22-3b97906fd317"
+          },
+          {
+            "completed_at_utc": "2026-08-24T04:19:42.112674+00:00",
+            "duration_ms": 255,
+            "http_status": 200,
+            "pagination": {
+              "page": 2,
+              "page_size": 20,
+              "total": 74
+            },
+            "received_rows": 20,
+            "request_kind": "pagination",
+            "request_number": 2,
+            "started_at_utc": "2026-08-24T04:19:41.858364+00:00",
+            "team_a_request_id": "f02f9824-9f09-43fb-ab44-40c83010fa59"
+          },
+          {
+            "completed_at_utc": "2026-08-24T04:19:42.636216+00:00",
+            "duration_ms": 523,
+            "http_status": 200,
+            "pagination": {
+              "page": 3,
+              "page_size": 20,
+              "total": 74
+            },
+            "received_rows": 20,
+            "request_kind": "pagination",
+            "request_number": 3,
+            "started_at_utc": "2026-08-24T04:19:42.113676+00:00",
+            "team_a_request_id": "d387d7bb-8e63-4041-903a-a3c815801a43"
+          },
+          {
+            "completed_at_utc": "2026-08-24T04:19:42.880506+00:00",
+            "duration_ms": 245,
+            "http_status": 200,
+            "pagination": {
+              "page": 4,
+              "page_size": 20,
+              "total": 74
+            },
+            "received_rows": 14,
+            "request_kind": "pagination",
+            "request_number": 4,
+            "started_at_utc": "2026-08-24T04:19:42.636216+00:00",
+            "team_a_request_id": "9372fb0a-d7c6-46dd-8694-cca5b98f66c9"
+          }
+        ],
+        "snapshot_checksum": "2c654fc13f1ef8aabcf7b737bf697393a51fd038b67892c017f0aa2baf6fb2e7"
+      },
+      "/hotels": {
+        "ingestion_counts": {
+          "failed": 0,
+          "parsed": 7,
+          "received": 7
+        },
+        "requests": [
+          {
+            "completed_at_utc": "2026-08-24T04:19:43.174123+00:00",
+            "duration_ms": 283,
+            "http_status": 200,
+            "pagination": {
+              "page": 1,
+              "page_size": 20,
+              "total": 7
+            },
+            "received_rows": 7,
+            "request_kind": "initial",
+            "request_number": 1,
+            "started_at_utc": "2026-08-24T04:19:42.890574+00:00",
+            "team_a_request_id": "00468e5d-ae5b-4a9f-8808-afed48fea860"
+          }
+        ],
+        "snapshot_checksum": "0cce384b25f5600fdb0dbc03be3800c73a001f2562a61267629f96ce93fd68a9"
+      },
+      "/transactions": {
+        "ingestion_counts": {
+          "failed": 0,
+          "parsed": 94,
+          "received": 94
+        },
+        "requests": [
+          {
+            "completed_at_utc": "2026-08-24T04:19:45.089698+00:00",
+            "duration_ms": 355,
+            "http_status": 200,
+            "pagination": null,
+            "received_rows": 94,
+            "request_kind": "initial",
+            "request_number": 1,
+            "started_at_utc": "2026-08-24T04:19:44.734584+00:00",
+            "team_a_request_id": "baf056d6-aba6-40ef-9df3-45212e29dc71"
+          }
+        ],
+        "snapshot_checksum": "e8433b6f950d29ef25e43c3f3ab00cc3c3306b5d8e92fd96f923040588881e7f"
+      }
+    }
+  },
+  "source_run_id": "20260824T041940Z-9f58f1ce"
+}
