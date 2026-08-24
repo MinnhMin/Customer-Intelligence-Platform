@@ -6,7 +6,7 @@ sao**. Mọi gợi ý đều kèm quy tắc đã áp dụng cùng bằng chứng
 
 README này là **cổng vào**. Nó đủ để một người ngoài Team B cài đặt, chạy được luồng demo
 và biết đọc tiếp tài liệu nào. Chi tiết schema, công thức và từng rule nằm trong các tài
-liệu được liên kết ở [mục 10](#10-danh-mục-tài-liệu).
+liệu được liên kết ở [mục 11](#11-danh-mục-tài-liệu).
 
 ## 1. Kiến trúc
 
@@ -124,10 +124,23 @@ thay đổi, và không có biến cấu hình nào để bật nó. `updated_at
 ghi, không phải mốc để giới hạn phạm vi đọc — chi tiết và lý do nằm trong
 [Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md).
 
-Client đọc được **cả response chưa phân trang lẫn đã phân trang**: response nào không có
-khối `pagination` thì đọc một lần như hiện nay, response nào có thì client lặp cho tới khi
-nhận đủ `pagination.total` row. Không cần cấu hình gì để chuyển giữa hai dạng. Việc kiểm
-chứng trên môi trường Team A thật chỉ làm **sau khi Team A thông báo pagination đã deploy**.
+**Nguồn Team A hiện là hybrid, và client tự thích ứng theo từng response.** Chính response
+quyết định cách đọc, không phải một biến cấu hình:
+
+| Endpoint | Contract hiện tại | Client làm gì |
+|---|---|---|
+| `/customers`, `/bookings`, `/hotels` | Response có khối `pagination {page, page_size, total}` | Lặp cho tới khi số row thô nhận được bằng `pagination.total` |
+| `/transactions` | Contract hiện tại không có query pagination, response không có khối `pagination` | Đọc một response dữ liệu đầy đủ |
+
+Không cần cấu hình gì để chuyển giữa hai dạng, và không phải đặt trước endpoint nào thuộc
+dạng nào: nếu Team A thêm `pagination` cho `/transactions`, client chuyển sang lặp mà không
+cần sửa code hay biến môi trường.
+
+**Số row của mỗi lần chạy là dữ liệu của lần chạy đó, không phải hằng số.** Tài liệu này
+không ghim con số nào làm giá trị kỳ vọng; số row thực tế nằm trong `ingestion_counts` của
+manifest và trong receipt của lần chạy tương ứng. Đã có một lần đọc nguồn live được ghi
+nhận:
+[receipt 20260824T041940Z-9f58f1ce](docs/sprint1/evidence/20260824T041940Z-9f58f1ce/team_a_source_read.json).
 
 Client bắt được các lỗi phân trang mà nó thấy được từ response, nhưng **không** tự bảo
 đảm được rằng nhiều trang cùng thuộc một thời điểm — điều đó phụ thuộc cam kết của phía
@@ -302,56 +315,171 @@ README này **không** hướng dẫn sửa ruleset production. Làm theo các t
 
 ## 7. Production CI/CD
 
-Production dùng GitHub Actions, Render và một bucket S3-compatible riêng tư. API và
-Dashboard không đọc `data/` được commit: chúng đọc pointer
+Production dùng GitHub Actions, GHCR, AWS OIDC/SSM và một bucket S3-compatible riêng tư.
+API và Dashboard không đọc `data/` được commit: chúng đọc pointer
 `<ARTIFACT_PREFIX>/published/current.json`, tải đúng artifact theo ba `run_id` vào cache
-cục bộ, rồi dùng các repository hiện có. Cron chỉ cập nhật pointer sau khi toàn bộ Sprint
-1 -> Sprint 3, reconciliation và validation hoàn thành; run cũ vẫn được phục vụ nếu job
-thất bại.
+cục bộ, rồi dùng các repository hiện có. Pipeline chỉ cập nhật pointer sau khi toàn bộ
+Sprint 1 -> Sprint 3, reconciliation và validation hoàn thành; run cũ vẫn được phục vụ
+nếu job thất bại.
 
 Luồng Git:
 
 ```text
 vuong020304 -> dev   (merge như hiện tại, CI chạy)
 dev -> main          (Pull Request, check CI bắt buộc pass)
-main                 (release workflow kiểm thử lại rồi trigger Render)
+main                 (release workflow test, publish GHCR rồi deploy qua SSM)
 ```
 
 Hai workflow là `.github/workflows/ci.yml` và `.github/workflows/release.yml`. Bật branch
 protection cho `main`: yêu cầu Pull Request và check `CI / test`; không cho direct push.
-Render auto-deploy được tắt, nên chỉ release workflow sau test mới deploy.
+Release chỉ chạy sau test, đẩy image bất biến theo commit SHA và tag `main`, sau đó gọi
+SSM `AWS-RunShellScript`; SSH port `22` vẫn đóng.
 
-GitHub Environment `production` cần ba secrets: `RENDER_API_DEPLOY_HOOK`,
-`RENDER_DASHBOARD_DEPLOY_HOOK`, `RENDER_PIPELINE_DEPLOY_HOOK`. Lấy từng hook từ Render,
-không ghi chúng vào repository.
+GitHub Environment `production` cần các biến:
 
-Render Blueprint tạo ba service: API, Dashboard và Cron `customer-intelligence-pipeline`.
-Cron chạy `02:00` mỗi ngày theo giờ Việt Nam (`0 19 * * *` UTC), gọi API Team A thật qua
-`TEAM_A_BASE_URL`, `TEAM_A_API_PREFIX=/api/v1` và `TEAM_A_API_KEY`.
+- `AWS_REGION=us-east-1`;
+- `EC2_INSTANCE_ID=i-08e9a870e2574926d`;
+- `AWS_ROLE_TO_ASSUME=arn:aws:iam::816344831543:role/customer-intelligence-github-deploy`.
 
-Trên Render, khai báo `ARTIFACT_BUCKET`, `ARTIFACT_ENDPOINT_URL`,
-`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION=auto` và
-`TEAM_A_API_KEY` bằng secret/environment group. Cấp credential read/write cho Cron; API và
-Dashboard chỉ cần read-only. Bucket phải private; không public raw snapshots hay report.
+Role chỉ được gọi `AWS-RunShellScript` trên instance trên. Trust policy và inline policy
+được lưu trong `docs/ops/`; tạo OIDC provider `token.actions.githubusercontent.com` với
+client ID `sts.amazonaws.com`, rồi dùng IAM Policy Simulator để kiểm tra role không gọi
+được S3, IAM, EC2 termination hoặc SSM trên instance khác.
 
-Lần deploy đầu tiên:
+GHCR package phải public sau lần publish thành công đầu tiên để EC2 pull image không cần
+registry credential. Không ghi `TEAM_A_API_KEY`, DuckDNS token hay bất kỳ file `.env.*`
+nào vào Git, image hoặc log Actions.
 
-1. Tạo bucket S3-compatible private và ba cặp credential tối thiểu theo vai trò.
-2. Tạo Blueprint từ `render.yaml`, điền các biến `sync: false`, rồi tạo deploy hook cho ba service.
-3. Thêm ba hook vào GitHub Environment `production`, bật branch protection cho `main`.
-4. Merge Pull Request `dev -> main`; sau deploy, chạy Cron một lần từ Render để publish snapshot đầu tiên.
+### 7.1. Bootstrap EC2 qua Session Manager
+
+Chạy một lần trên EC2 bằng Session Manager. Các lệnh này không xóa file ignored runtime:
+
+```bash
+sudo mkdir -p /opt/customer-intelligence
+cd /opt/customer-intelligence
+sudo git init
+sudo git remote remove origin 2>/dev/null || true
+sudo git remote add origin https://github.com/vuong020304/Customer-Intelligence.git
+sudo git fetch origin main
+sudo git checkout -B main --force origin/main
+sudo chmod 755 /opt/customer-intelligence/scripts/deploy-production.sh
+```
+
+Không chạy `git clean`: `.env.api`, `.env.dashboard`, `.env.pipeline`,
+`.env.deployment` và credential DuckDNS phải tồn tại ngoài Git.
+
+Container Caddy cũ được chuyển sang Compose một lần, chỉ đụng đúng container đã tạo thủ công:
+
+```bash
+sudo docker stop customer-intelligence-caddy 2>/dev/null || true
+sudo docker rm customer-intelligence-caddy 2>/dev/null || true
+sudo docker compose --file /opt/customer-intelligence/docker-compose.production.yml up --detach caddy
+```
+
+Deploy thủ công trước khi bật Actions:
+
+```bash
+printf 'IMAGE_REF=ghcr.io/vuong020304/customer-intelligence:<40-char-commit-sha>\n' \
+  | sudo tee /opt/customer-intelligence/.env.deployment >/dev/null
+sudo chmod 600 /opt/customer-intelligence/.env.deployment
+sudo /opt/customer-intelligence/scripts/deploy-production.sh
+```
+
+Kiểm tra sau deploy:
+
+```bash
+sudo docker compose --file /opt/customer-intelligence/docker-compose.production.yml ps
+curl -fsS https://customer-intelligence.duckdns.org/api/health
+curl -fsS https://customer-intelligence.duckdns.org/v1/customer/1/summary
+curl -fsS https://customer-intelligence.duckdns.org/
+curl -fsS https://customer-intelligence.duckdns.org/api/docs
+curl -fsS https://customer-intelligence.duckdns.org/api/openapi.json
+curl -fsS https://customer-intelligence.duckdns.org/v1/docs
+```
 
 ## 8. Docker
 
-**Docker packaging và lệnh build/run đang chờ `S3-DOC-05`. Không dùng README hiện tại như
-hướng dẫn Docker production.**
+`Dockerfile` đóng gói API, Dashboard và Pipeline trong một image Python 3.11. Image luôn
+copy `team-c-api-contract/openapi.yaml`, nên API phải đặt
+`CANONICAL_CONTRACT_PATH=/app/team-c-api-contract/openapi.yaml` như file Compose đã làm.
 
-Repo có sẵn [docker-compose.yml](docker-compose.yml), nhưng file đó **chỉ khởi động một
-PostgreSQL cho môi trường phát triển**. Nó không đóng gói API, không đóng gói Dashboard và
-không phải Docker packaging của Platform. API và Dashboard hiện đọc artifact từ đĩa, không
-đọc PostgreSQL.
+Trên host có Docker, tạo ba file ignored từ `.env.example`: `.env.api`, `.env.dashboard`
+và `.env.pipeline`. Hai file serving chỉ có credential S3 read-only; `.env.pipeline` có
+thêm `TEAM_A_API_KEY` và credential S3 được phép ghi. Sau đó chạy API và Dashboard:
 
-Khi `S3-DOC-05` hoàn thành, mục này sẽ được thay bằng lệnh build/run và version image thật.
+Compose chỉ bind API và Dashboard trên `127.0.0.1`, không public trực tiếp ra Internet.
+Nếu cần truy cập từ bên ngoài EC2, đặt reverse proxy/TLS phía trước và giới hạn nguồn
+truy cập bằng Security Group.
+
+```bash
+docker build --tag customer-intelligence:local .
+IMAGE_REF=customer-intelligence:local docker compose -f docker-compose.production.yml up -d api dashboard caddy
+
+wait_for_health() {
+  local url="$1"
+  for attempt in $(seq 1 30); do
+    if curl -fsS "$url"; then
+      return 0
+    fi
+    sleep 2
+  done
+  echo "Health check failed: $url" >&2
+  return 1
+}
+
+wait_for_health http://localhost:8000/health
+wait_for_health http://localhost:8501/_stcore/health
+```
+
+Pipeline không chạy liên tục. Sau khi kiểm tra secret, chạy một lần bằng:
+
+```bash
+docker compose -f docker-compose.production.yml --profile pipeline run --rm pipeline
+```
+
+Trên EC2, systemd gọi đúng lệnh trên theo lịch `19:00 UTC` mỗi ngày. Cài unit qua Session
+Manager:
+
+```bash
+sudo install -o root -g root -m 644 deploy/systemd/customer-intelligence-pipeline.service /etc/systemd/system/
+sudo install -o root -g root -m 644 deploy/systemd/customer-intelligence-pipeline.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now customer-intelligence-pipeline.timer
+sudo systemctl list-timers customer-intelligence-pipeline.timer
+sudo systemctl start customer-intelligence-pipeline.service
+sudo journalctl -u customer-intelligence-pipeline.service --no-pager
+```
+
+Một lần chạy thành công phải tạo pointer mới ở `customer-intelligence/published/current.json`;
+kiểm tra thêm dữ liệu `/segments` sau khi cache API được làm mới. Chỉ Pipeline nhận
+`TEAM_A_API_KEY` và credential S3 ghi artifact; API và Dashboard dùng credential đọc.
+
+### 8.1. Đồng bộ DuckDNS
+
+Tạo credential file root-only trên EC2, không đặt token trong GitHub hay repository:
+
+```bash
+sudo install -d -o root -g root -m 700 /etc/customer-intelligence
+sudoedit /etc/customer-intelligence/duckdns.env
+sudo chmod 600 /etc/customer-intelligence/duckdns.env
+```
+
+File chỉ có hai biến `DUCKDNS_TOKEN` và `DUCKDNS_DOMAIN=customer-intelligence`. Cài timer:
+
+```bash
+sudo install -o root -g root -m 644 deploy/systemd/customer-intelligence-duckdns.service /etc/systemd/system/
+sudo install -o root -g root -m 644 deploy/systemd/customer-intelligence-duckdns.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now customer-intelligence-duckdns.timer
+sudo systemctl start customer-intelligence-duckdns.service
+sudo systemctl status customer-intelligence-duckdns.service --no-pager
+```
+
+Timer chạy sau boot hai phút và lặp mỗi năm phút. Chỉ restart EC2 trong maintenance window;
+sau đó kiểm tra `getent ahostsv4 customer-intelligence.duckdns.org` trỏ tới public IPv4 mới
+và hai endpoint HTTPS ở trên vẫn healthy.
+
+Không commit `.env`, artifact, Docker registry credential, AWS credential hoặc DuckDNS token.
 
 ## 9. Xử lý lỗi thường gặp
 
@@ -408,7 +536,7 @@ không có `request_id`. Khi báo lỗi, gửi `request_id` cùng các `run_id` 
 - [Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md) — bốn endpoint nguồn và quan hệ dữ liệu.
 - [Data Quality Report](docs/sprint1/toan/data_quality_report.md) — cách ghi nhận vấn đề chất lượng dữ liệu.
 
-## 11. Kiểm thử
+## 12. Kiểm thử
 
 Toàn bộ test tự động chạy offline: không có test nào gọi API thật của Team A hay Team C.
 Các suite là những cách chọn khác nhau trên cùng một bộ test.
@@ -443,7 +571,7 @@ marker nào vẫn luôn chạy trong đó. Đừng cộng ba suite kia lại đ�
 trên API đang chạy. Kiểm chứng với dữ liệu Team A thật nằm ngoài pytest và phải được chạy
 theo quy trình integration/evidence riêng.
 
-### 11.1. Quality gate trên CI
+### 12.1. Quality gate trên CI
 
 Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy đúng bộ test offline ở
 trên, không thêm bộ nào khác.

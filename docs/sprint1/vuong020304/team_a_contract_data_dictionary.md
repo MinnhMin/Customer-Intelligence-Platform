@@ -34,7 +34,24 @@ Contract công bố 12 path và 17 operation. Bảng dưới liệt kê đầy �
 | POST | `/payment-methods` | `PaymentMethodRead` | Có | Không dùng, chỉ đọc |
 | GET | `/payment-methods/{payment_method_id}` | `PaymentMethodRead` | Có | Không dùng |
 
-Tham số path (`customer_id`, `hotel_id`, `booking_id`, `transaction_id`, `payment_method_id`) đều là `integer` bắt buộc. Các list endpoint hiện không có filter hoặc phân trang. Team B lấy toàn bộ danh sách rồi xử lý nội bộ.
+Tham số path (`customer_id`, `hotel_id`, `booking_id`, `transaction_id`, `payment_method_id`) đều là `integer` bắt buộc. Các list endpoint không có filter; Team B lấy toàn bộ danh sách rồi xử lý nội bộ.
+
+**Phân trang: hiện trạng hybrid.** Bốn nguồn Sprint 1 không còn cùng một dạng response, nên
+tách rõ:
+
+| Endpoint nguồn | Query pagination trong contract | Khối `pagination` trong response | Team B đọc thế nào |
+|---|---|---|---|
+| `/customers` | Có | Có `{page, page_size, total}` | Lặp cho tới khi số row thô bằng `total` |
+| `/bookings` | Có | Có `{page, page_size, total}` | Lặp cho tới khi số row thô bằng `total` |
+| `/hotels` | Có | Có `{page, page_size, total}` | Lặp cho tới khi số row thô bằng `total` |
+| `/transactions` | **Không** theo Swagger hiện tại | **Không** | Một response dữ liệu đầy đủ |
+
+`/transactions` **không khai** `page`/`page_size` trong contract hiện tại, nên Team B không
+gửi hai tham số đó tới endpoint này. Đây là mô tả contract, không phải mô tả hành vi server:
+việc một môi trường có bỏ qua query lạ hay không là chi tiết triển khai không được ghi trong
+Swagger, và Team B **không** dựa vào nó. Nếu sau này `/transactions` khai pagination, client
+chuyển sang lặp theo `pagination.total` mà không cần sửa code — dạng response quyết định, xem
+mục phân trang bên dưới.
 
 Response dùng chung envelope:
 
@@ -183,21 +200,23 @@ Client hiện hỗ trợ **cả hai dạng response**, và chính response quy�
 
 | Response Team A | Client làm gì |
 |---|---|
-| Không có khối `pagination` ở top level | Đúng một GET **không query**, `data` là toàn bộ nguồn. Đây là contract đang chạy |
-| Có khối `pagination` ở top level | Đọc trang đầu **vẫn không query**, rồi lặp tới khi số row thô nhận được bằng `pagination.total` |
+| Không có khối `pagination` ở top level | Đúng một GET **không query**, `data` là toàn bộ nguồn. Hiện là dạng của `/transactions` |
+| Có khối `pagination` ở top level | Đọc trang đầu **vẫn không query**, rồi lặp tới khi số row thô nhận được bằng `pagination.total`. Hiện là dạng của `/customers`, `/bookings`, `/hotels` |
 
 Khối `pagination` là **sibling của `data`**, không lồng bên trong:
 
 ```json
-{"success": true, "message": "OK", "data": [], "pagination": {"page": 1, "page_size": 20, "total": 117}}
+{"success": true, "message": "OK", "data": [], "pagination": {"page": 1, "page_size": 20, "total": 42}}
 ```
 
 Vài điểm dễ làm sai, nên nói rõ:
 
-- **Request đầu tiên không mang `page` hay `page_size`.** Môi trường live hiện bỏ qua mọi
-  query, nên giữ request đầu y như cũ là cách duy nhất bảo đảm không đổi hành vi hiện tại.
-  Từ trang thứ hai, client dùng đúng `page_size` mà **server công bố**, không phải một con
-  số Team B tự chọn.
+- **Request đầu tiên không mang `page` hay `page_size`.** Đây là quy tắc của Team B, không
+  phải suy ra từ hành vi của một môi trường: request đầu luôn hỏi nguồn "toàn bộ những gì
+  có", và chính response cho biết nguồn đó có phân trang hay không. Nhờ vậy client không
+  phải biết trước endpoint nào phân trang, và không phụ thuộc vào việc server xử lý ra sao
+  với query mà contract không khai. Từ trang thứ hai, client dùng đúng `page_size` mà
+  **server công bố**, không phải một con số Team B tự chọn.
 - **Đếm trên row thô, không phải row parse thành công.** Một record hỏng vẫn là một record
   Team A đã gửi và vẫn tính vào `total`; nó được quarantine như thường lệ.
 - **Từng trang phải lấp đúng ô của nó.** Trang thứ `n` phải mang đúng
@@ -235,8 +254,14 @@ Vài điểm dễ làm sai, nên nói rõ:
   giá trị hợp lệ của chúng không chặn hạng mục này. Chúng cũng không bị chính sách full
   snapshot chặn nếu sau này cần tới.
 
-Kiểm chứng trên môi trường thật chỉ thực hiện **sau khi Team A thông báo đã deploy**
-pagination. Tới lúc đó, toàn bộ phần trên được kiểm bằng mock offline.
+**Đã kiểm chứng trên môi trường Team A thật.** Một lần đọc nguồn live đã đi qua cả hai dạng
+response trong cùng một lần chạy: ba endpoint phân trang được lặp tới khi đủ `total`, còn
+`/transactions` đọc một response đầy đủ. Bằng chứng của lần chạy đó nằm ở
+[receipt 20260824T041940Z-9f58f1ce](../evidence/20260824T041940Z-9f58f1ce/team_a_source_read.json)
+— xem mục [Bằng chứng đọc nguồn](#bằng-chứng-đọc-nguồn) về phạm vi receipt chứng minh được.
+Các nhánh **lỗi** của phân trang (metadata sai kiểu, trang thiếu row, `total` đổi giữa chừng,
+id trùng giữa hai trang) vẫn được kiểm bằng mock offline: chúng không thể dựng lên trên nguồn
+thật theo yêu cầu.
 
 ### Đếm row ở tầng ingestion: received / parsed / failed
 
@@ -244,7 +269,7 @@ Mỗi lần chạy ghi vào `manifest.json` một khối `ingestion_counts`, tá
 endpoint nguồn:
 
 ```json
-{"ingestion_counts": {"/customers": {"received": 74, "parsed": 74, "failed": 0}}}
+{"ingestion_counts": {"/customers": {"received": 42, "parsed": 42, "failed": 0}}}
 ```
 
 | Count | Nghĩa |
@@ -287,12 +312,12 @@ bản ghi, gom theo endpoint logic. Một endpoint có phân trang thì có nhi�
 trang một bản.
 
 ```json
-{"source_request_telemetry": {"/customers": [{
+{"source_request_telemetry": {"/transactions": [{
   "request_number": 1, "request_kind": "initial",
   "started_at_utc": "2026-08-22T03:43:47.486911+00:00",
   "completed_at_utc": "2026-08-22T03:43:47.499245+00:00",
   "duration_ms": 12, "http_status": 200,
-  "team_a_request_id": "...", "pagination": null, "received_rows": 74
+  "team_a_request_id": "...", "pagination": null, "received_rows": 42
 }]}}
 ```
 
@@ -573,13 +598,13 @@ Contract không bảo đảm tham chiếu luôn hợp lệ. Kiểm tra và cách
 
 - Base URL và version path của môi trường tích hợp.
 - Timezone áp dụng cho các field datetime.
-- Kế hoạch filter/phân trang khi dữ liệu production tăng.
+- Kế hoạch filter khi dữ liệu production tăng. Phân trang đã có trên `/customers`, `/bookings` và `/hotels`; `/transactions` có nằm trong kế hoạch phân trang không, và khi nào?
 - `Booking.promotion_id` trỏ tới thực thể nào? Contract không có endpoint hay schema Promotion, nên Team B hiện không giải mã được giá trị này và không dùng được cho phân tích khuyến mãi.
 - `Transaction.payment_method` là string tự do trong khi tồn tại resource `/payment-methods`. Giá trị của field này có bắt buộc khớp `PaymentMethod.name` không, và có bảng giá trị hợp lệ cố định không?
 - Pattern decimal string của `Booking.total_amount` và `Transaction.amount` cho phép dấu âm. Giá trị âm có phải trạng thái hợp lệ (ví dụ điều chỉnh, hoàn tiền) hay là dữ liệu lỗi?
 - Contract không khai báo unique cho `Customer.id`, `email`, `phone`. Team A có bảo đảm ba field này duy nhất ở tầng database không?
 - `BookingRead.total_amount` không nằm trong `required` của OpenAPI. Field này có luôn xuất hiện trong response không, và có thể `null` không? Model Team B đang khai bắt buộc và chưa đổi cho tới khi có câu trả lời.
-- Khi pagination deploy, Team A có bảo đảm tính nhất quán point-in-time giữa các trang không (snapshot isolation, cursor ổn định, hoặc cơ chế tương đương)? Nếu không, một lần đọc nhiều trang có thể ghép dữ liệu từ hai trạng thái khác nhau của nguồn mà phía client không phát hiện được.
+- **(Vẫn mở, quan trọng nhất.)** Pagination đã chạy trên ba endpoint, nhưng Team A có bảo đảm tính nhất quán point-in-time giữa các trang không (snapshot isolation, cursor ổn định, hoặc cơ chế tương đương)? Nếu không, một lần đọc nhiều trang có thể ghép dữ liệu từ hai trạng thái khác nhau của nguồn mà phía client không phát hiện được. Câu hỏi này không được đóng bởi việc đã có receipt: receipt chứng minh **đọc đủ**, không chứng minh **nhất quán**.
 
 ## Bằng chứng đọc nguồn
 
@@ -595,6 +620,15 @@ Quy ước:
 
 Chi tiết schema, các kiểm tra tự động và danh sách cấm lưu nằm trong
 [README của thư mục evidence](../evidence/README.md).
+
+**Receipt đã có.** Lần đọc nguồn live đầu tiên được ghi nhận tại
+[docs/sprint1/evidence/20260824T041940Z-9f58f1ce/team_a_source_read.json](../evidence/20260824T041940Z-9f58f1ce/team_a_source_read.json).
+Nó ghi lại một lần chạy: route đã gọi (origin + `/api/v1` + endpoint logic), timing và HTTP
+status của từng request, ingestion counts, checksum của raw snapshot, cùng phần tổng hợp
+Data Quality — `status = COMPLETE` cho lần chạy đó — và tự khai không chứa PII, raw payload
+hay secret. Các con số trong receipt là **dữ liệu của lần chạy đó**, không phải giá trị kỳ
+vọng cho những lần sau; tài liệu này cố ý không sao chép count, checksum hay request id ra
+ngoài. Đọc số cụ thể thì mở receipt.
 
 **Route được ghi thành ba phần, cả trong manifest lẫn receipt.** `base_url` **chỉ** là
 origin (scheme + host, không version, không path, không query); `api_prefix` là route prefix
