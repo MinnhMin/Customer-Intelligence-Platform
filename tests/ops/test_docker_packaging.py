@@ -1,4 +1,5 @@
 from pathlib import Path
+import subprocess
 
 import yaml
 
@@ -129,6 +130,18 @@ def test_production_deploy_script_resets_tracked_files_without_cleaning_runtime_
     assert "--retry-connrefused" in script
     assert "--retry-delay 5" in script
     assert "git clean" not in script
+
+
+def test_production_deploy_script_is_tracked_as_executable():
+    result = subprocess.run(
+        ["git", "ls-files", "--stage", "scripts/deploy-production.sh"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.stdout.startswith("100755 ")
 
 
 def test_duckdns_service_requires_an_exact_ok_response():
