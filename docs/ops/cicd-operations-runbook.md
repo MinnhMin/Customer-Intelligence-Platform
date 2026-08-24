@@ -1,0 +1,260 @@
+# CI/CD Operations Runbook
+
+Last updated: 2026-08-24
+
+Use this file as the operational checkpoint for the first GHCR and AWS SSM release.
+It records only public identifiers and configuration. Never add API keys, DuckDNS tokens,
+AWS credentials, or `.env` contents here.
+
+## Architecture
+
+```text
+push to main
+  -> GitHub Actions: pytest
+  -> build and publish ghcr.io/vuong020304/customer-intelligence:<commit SHA>
+  -> GitHub OIDC assumes customer-intelligence-github-deploy
+  -> AWS SSM AWS-RunShellScript on i-08e9a870e2574926d
+  -> /opt/customer-intelligence/scripts/deploy-production.sh
+  -> Docker Compose recreates API, Dashboard, and Caddy
+```
+
+- Public URL: `https://customer-intelligence.duckdns.org`
+- AWS account: `816344831543`
+- Region: `us-east-1`
+- EC2 instance: `i-08e9a870e2574926d`
+- GitHub repository: `vuong020304/Customer-Intelligence`
+- Deploy role: `customer-intelligence-github-deploy`
+- Image format: `ghcr.io/vuong020304/customer-intelligence:<40-character commit SHA>`
+- GitHub Environment: `production`
+
+## Current Checkpoint
+
+| Item | State |
+| --- | --- |
+| CI/CD implementation committed and merged to `dev` | Complete |
+| CI test run for the PR | Passed |
+| AWS OIDC provider | Complete: `token.actions.githubusercontent.com` with audience `sts.amazonaws.com` |
+| IAM deploy role and inline policy | Complete: `customer-intelligence-github-deploy` created with the restricted SSM policy |
+| IAM trust policy for GitHub `production` | Complete: OIDC audience and exact `production` subject applied |
+| GitHub `production` environment variables | Complete: `AWS_REGION`, `EC2_INSTANCE_ID`, and `AWS_ROLE_TO_ASSUME` configured |
+| GitHub `production` deployment branch restriction | Complete: only `main` is allowed |
+| EC2 Git/Compose bootstrap | In progress: root SSH authentication, `origin/dev` fetch, and candidate checkout complete; verify Git state and migrate Caddy next |
+| EC2 GitHub deploy key | Complete: registered read-only as `customer-intelligence-ec2` |
+| EC2 preflight on 2026-08-24 | Git `2.53.0`, Docker `29.1.3`, and Compose v2 `2.40.3` are installed; use Docker through `sudo` because `ssm-user` cannot read its own Docker config |
+| EC2 serving containers on 2026-08-24 | Manual `customer-intelligence-caddy` and local-image API/Dashboard are running; `/opt/customer-intelligence` has runtime `.env.*`, legacy `docker-compose.yml`, and no Git repository |
+| First merge from `dev` to `main` | Not yet performed |
+| First GHCR publication and SSM deployment | Not yet performed |
+| systemd pipeline and DuckDNS timers | Not yet confirmed |
+| Deploy-script executable-bit fix | Implemented and tested locally; must be committed and merged into `dev` before the first `main` release |
+
+## Completed Repository Work
+
+- `.github/workflows/release.yml` tests on pushes to `main`, publishes an immutable GHCR image, assumes AWS through OIDC, sends an SSM command, and polls its result.
+- `docker-compose.production.yml` runs API, Dashboard, and Pipeline from `IMAGE_REF`; only Caddy exposes ports `80` and `443`.
+- `scripts/deploy-production.sh` fetches `origin/main`, resets only tracked files, pulls the immutable image, recreates serving containers, and checks `/api/health`.
+- `scripts/deploy-production.sh` is tracked as executable (`100755`), so SSM can execute it after every `git reset --hard origin/main`.
+- `Caddyfile` routes `/api/*`, `/v1/*`, `/openapi.json`, and `/docs/oauth2-redirect` to API. Dashboard owns the remaining paths.
+- `src/customer_intelligence/pipelines/production.py` chooses the snapshot date in `Asia/Ho_Chi_Minh`.
+- `deploy/systemd/` contains daily pipeline and DuckDNS units. DuckDNS treats only response body `OK` as success.
+- Regression coverage includes the proxy routes, snapshot timezone, SSM `InvocationDoesNotExist` retry, and DuckDNS response requirement.
+
+## EC2 Deploy Key Record
+
+- GitHub deploy-key title: `customer-intelligence-ec2`
+- Public-key fingerprint: `SHA256:wBXSNvQv6LfWLj8SpPefc8wo0BHClOUYWV3cbZOa7aU`
+- Public key:
+
+```text
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJoirohy19FIocS0F2jq8emW3F3H56wUNYsbrXWI3Lst customer-intelligence-ec2
+```
+
+- Private key location: `/root/.ssh/customer-intelligence-deploy`
+- The private key must stay root-owned, mode `600`, and outside Git, chat, backups of the repository, and GitHub secrets.
+
+## First Release Checklist
+
+Run these sections in order. Do not merge `dev` into `main` until sections 1 through 4 are complete.
+
+Before the first `main` merge, commit the executable-bit fix and its regression test, then merge that commit into `dev`. Otherwise the first release may work from the host-local `chmod`, but a later deployment can reset the script to non-executable mode and fail before deployment starts.
+
+### 1. Create the AWS OIDC Provider
+
+AWS Console: **IAM -> Identity providers -> Add provider**.
+
+- Provider type: `OpenID Connect`
+- Provider URL: `https://token.actions.githubusercontent.com`
+- Audience: `sts.amazonaws.com`
+- Tags: leave empty
+
+Click **Add provider**. The provider ARN must be:
+
+```text
+arn:aws:iam::816344831543:oidc-provider/token.actions.githubusercontent.com
+```
+
+### 2. Create the GitHub Deployment Role
+
+AWS Console: **IAM -> Roles -> Create role -> Web identity**.
+
+- Identity provider: `token.actions.githubusercontent.com`
+- Audience: `sts.amazonaws.com`
+- Role name: `customer-intelligence-github-deploy`
+
+After creating it:
+
+1. Open **Trust relationships -> Edit trust policy** and replace the policy with `docs/ops/github-oidc-trust-policy.json`.
+2. Open **Permissions -> Add permissions -> Create inline policy -> JSON** and paste `docs/ops/github-oidc-ssm-policy.json`.
+3. Save the inline policy as `customer-intelligence-ssm-deploy`.
+
+The trust policy intentionally permits only the GitHub `production` environment of this repository. The permissions policy intentionally permits SSM Run Command only for the production instance and document.
+
+### 3. Configure GitHub Environment Variables
+
+GitHub repository: **Settings -> Environments -> production**. Create the environment if it does not exist.
+
+Add these **Environment variables** (not secrets):
+
+| Name | Value |
+| --- | --- |
+| `AWS_REGION` | `us-east-1` |
+| `EC2_INSTANCE_ID` | `i-08e9a870e2574926d` |
+| `AWS_ROLE_TO_ASSUME` | `arn:aws:iam::816344831543:role/customer-intelligence-github-deploy` |
+
+Do not add `TEAM_A_API_KEY`, DuckDNS token, AWS access keys, or contents of `.env.*` to GitHub.
+
+### 4. Bootstrap EC2 Through Session Manager
+
+AWS Console: **EC2 -> Instances -> i-08e9a870e2574926d -> Connect -> Session Manager**.
+
+The repository is private. Configure a read-only deploy key before adding its SSH remote. Do not enter a GitHub password or personal access token into the EC2 terminal.
+
+Generate the root-owned key on EC2:
+
+```bash
+sudo install -d -m 700 /root/.ssh
+sudo ssh-keygen -t ed25519 -f /root/.ssh/customer-intelligence-deploy -N '' -C customer-intelligence-ec2
+sudo cat /root/.ssh/customer-intelligence-deploy.pub
+```
+
+GitHub repository: **Settings -> Deploy keys -> Add deploy key**.
+
+- Title: `customer-intelligence-ec2`
+- Key: paste the public key printed by the final command
+- Leave **Allow write access** unchecked
+
+Back on EC2, trust GitHub and configure root to use this key for every deployment fetch:
+
+```bash
+sudo ssh-keyscan github.com | sudo tee -a /root/.ssh/known_hosts >/dev/null
+sudo tee /root/.ssh/config >/dev/null <<'EOF'
+Host github.com
+    HostName github.com
+    User git
+    IdentityFile /root/.ssh/customer-intelligence-deploy
+    IdentitiesOnly yes
+EOF
+sudo chmod 600 /root/.ssh/config
+```
+
+The first deployment needs the deployment script on the host before `main` triggers the release workflow. Check out the candidate already in `dev`; the deploy script will switch tracked files to `origin/main` when the release runs.
+
+```bash
+sudo mkdir -p /opt/customer-intelligence
+cd /opt/customer-intelligence
+sudo git init
+sudo git remote remove origin 2>/dev/null || true
+sudo git remote add origin git@github.com:vuong020304/Customer-Intelligence.git
+sudo git fetch origin dev
+sudo git checkout -B main --force origin/dev
+sudo chmod 755 scripts/deploy-production.sh
+```
+
+Do not run `git clean`. These ignored runtime files must remain on the host:
+
+```text
+.env.api
+.env.dashboard
+.env.pipeline
+.env.deployment
+```
+
+Move the manually created Caddy container under Compose control. This briefly interrupts public traffic.
+
+```bash
+sudo docker stop customer-intelligence-caddy 2>/dev/null || true
+sudo docker rm customer-intelligence-caddy 2>/dev/null || true
+sudo docker compose --file /opt/customer-intelligence/docker-compose.production.yml up --detach caddy
+sudo docker compose --file /opt/customer-intelligence/docker-compose.production.yml ps
+```
+
+Before continuing, confirm `.env.api` and `.env.dashboard` still contain the required runtime S3 configuration. Do not display their contents in a terminal, chat, Git, or screenshot.
+
+### 5. Merge `dev` Into `main`
+
+1. Open the `dev -> main` pull request.
+2. Confirm CI passes.
+3. Merge the pull request.
+4. Open **GitHub -> Actions -> Release Production** and wait for `Success`.
+
+The first release builds the image, makes the GHCR package public, and runs the SSM deploy script. It writes the exact immutable image reference to `/opt/customer-intelligence/.env.deployment` with mode `600`.
+
+### 6. Verify the First Deployment
+
+Run through Session Manager or a local terminal:
+
+```bash
+sudo docker compose --file /opt/customer-intelligence/docker-compose.production.yml ps
+curl -fsS https://customer-intelligence.duckdns.org/api/health
+curl -fsS https://customer-intelligence.duckdns.org/api/docs
+curl -fsS https://customer-intelligence.duckdns.org/api/openapi.json
+curl -fsS https://customer-intelligence.duckdns.org/v1/docs
+curl -fsS https://customer-intelligence.duckdns.org/
+```
+
+For a failed workflow, open its SSM command output in GitHub Actions first. Do not rerun a workflow until the cause is understood.
+
+### 7. Enable the Scheduled Services
+
+Only enable the pipeline timer after `.env.pipeline` has the Team A credential and S3 write access. Install and inspect the pipeline units:
+
+```bash
+sudo install -o root -g root -m 644 deploy/systemd/customer-intelligence-pipeline.service /etc/systemd/system/
+sudo install -o root -g root -m 644 deploy/systemd/customer-intelligence-pipeline.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now customer-intelligence-pipeline.timer
+sudo systemctl list-timers customer-intelligence-pipeline.timer
+```
+
+Create the DuckDNS credential without putting the token in Git or GitHub:
+
+```bash
+sudo install -d -o root -g root -m 700 /etc/customer-intelligence
+sudoedit /etc/customer-intelligence/duckdns.env
+sudo chmod 600 /etc/customer-intelligence/duckdns.env
+```
+
+The file contains exactly these two variables:
+
+```dotenv
+DUCKDNS_TOKEN=<secret token>
+DUCKDNS_DOMAIN=customer-intelligence
+```
+
+Install and start its timer:
+
+```bash
+sudo install -o root -g root -m 644 deploy/systemd/customer-intelligence-duckdns.service /etc/systemd/system/
+sudo install -o root -g root -m 644 deploy/systemd/customer-intelligence-duckdns.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now customer-intelligence-duckdns.timer
+sudo systemctl start customer-intelligence-duckdns.service
+sudo systemctl status customer-intelligence-duckdns.service --no-pager
+```
+
+## Recovery Notes
+
+- The deploy script uses `git reset --hard origin/main`, but never `git clean`; tracked deployment files are restored while ignored runtime credentials persist.
+- The running application image is pinned by the commit SHA in `.env.deployment`. Do not replace it with `latest`.
+- SSH port `22` stays closed. Use Session Manager for host administration.
+- A failed pipeline does not publish a new S3 `current.json` pointer; serving applications continue using the previous published run.
+- If an EC2 restart changes the public IPv4, DuckDNS updates it on boot and every five minutes. Verify DNS and HTTPS after a maintenance-window restart.
