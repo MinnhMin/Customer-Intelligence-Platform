@@ -43,11 +43,6 @@ jobs:
             ghcr.io/vuong020304/customer-intelligence:main
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Make GHCR package public
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api --method PATCH /user/packages/container/customer-intelligence -f visibility=public
       - name: Configure AWS credentials through GitHub OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:

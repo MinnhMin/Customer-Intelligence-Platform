@@ -115,7 +115,7 @@ def test_release_workflow_publishes_ghcr_and_deploys_through_ssm():
     assert "continue" in workflow
     assert "Status" in workflow
     assert "Success" in workflow
-    assert "gh api --method PATCH" in workflow
+    assert "gh api --method PATCH" not in workflow
     assert "RENDER_" not in workflow
 
 
