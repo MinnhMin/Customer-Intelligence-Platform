@@ -1,0 +1,96 @@
+# Draft configuration for S2-C360-02.
+# This file externalizes thresholds for review; S2-C360-03 applies the approved rule logic.
+# S2-C360-06 delivered an isolated JSON-only experiment; generic YAML/JSON loading remains Sprint 3 scope.
+version: s2-segmentation-draft-v1
+status: approved_draft
+as_of_date_field: as_of_date
+data_version_field: data_version
+
+precedence:
+  - SEG_CHURN_RISK
+  - SEG_VIP
+  - SEG_HIGH_VALUE
+  - SEG_NEW_CUSTOMER
+  - SEG_INACTIVE
+  - SEG_POTENTIAL_FALLBACK
+
+rules:
+  SEG_CHURN_RISK:
+    segment: Churn Risk
+    status: approved_draft
+    requires_valid_booking: true
+    recency_days:
+      min: 181
+      max: 365
+    explanation_template: >-
+      Customer có booking hợp lệ gần nhất cách as_of_date {recency_days} ngày,
+      thuộc khoảng Churn Risk [181..365].
+
+  SEG_VIP:
+    segment: VIP
+    status: approved_draft
+    conditions:
+      rfm_sum_min: 10
+      m_score_min: 3
+      frequency_cnt_min: 5
+      recency_days_max: 180
+    explanation_template: >-
+      Customer đạt RFM sum {rfm_sum}, M score {m_score}, frequency
+      {frequency_cnt} và recency {recency_days} ngày; đủ điều kiện VIP.
+
+  SEG_HIGH_VALUE:
+    segment: High Value
+    status: approved_draft
+    conditions:
+      rfm_sum:
+        min: 7
+        max: 9
+      m_score_min: 3
+      recency_days_max: 180
+    explanation_template: >-
+      Customer đạt RFM sum {rfm_sum}, M score {m_score} và recency
+      {recency_days} ngày; chưa đạt điều kiện VIP nên thuộc High Value.
+
+  SEG_NEW_CUSTOMER:
+    segment: New Customer
+    status: approved_draft
+    conditions:
+      profile_age_days:
+        min: 0
+        max: 30
+      booking_count: 0
+      no_valid_paid_transaction: true # derived from avg_spending IS NULL
+    explanation_template: >-
+      Profile được tạo {profile_age_days} ngày trước as_of_date, chưa có booking
+      trong Booking Count Scope và chưa có paid transaction hợp lệ.
+
+  SEG_INACTIVE:
+    segment: Inactive
+    status: approved_draft
+    requires_valid_booking: true
+    recency_days:
+      min_exclusive: 365
+    explanation_template: >-
+      Customer có booking hợp lệ gần nhất cách as_of_date {recency_days} ngày,
+      vượt ngưỡng Inactive >365 ngày.
+
+  SEG_POTENTIAL_FALLBACK:
+    segment: Potential
+    status: fallback
+    fallback: true
+    explanation_template: >-
+      Customer hợp lệ không khớp rule chuyên biệt nào; áp dụng Potential fallback.
+
+# Secondary flags are evaluated independently from primary segment precedence.
+# If SEG_VIP matches but a higher-priority rule selects Churn Risk, output:
+# segment: Churn Risk
+# secondary_flags: [VIP]
+secondary_flags:
+  VIP:
+    source_rule_id: SEG_VIP
+    conditions:
+      rfm_sum_min: 10
+      m_score_min: 3
+      frequency_cnt_min: 5
+    emit_when_primary_segment_is_not: VIP
+    output_value: VIP

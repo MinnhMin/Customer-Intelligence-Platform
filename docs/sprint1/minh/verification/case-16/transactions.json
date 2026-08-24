@@ -1,0 +1,127 @@
+{
+  "success": true,
+  "message": "ok",
+  "data": [
+    {
+      "id": 901,
+      "booking_id": 801,
+      "payment_method": "credit_card",
+      "amount": "40.00",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-05-02T10:00:00+07:00",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 902,
+      "booking_id": 802,
+      "payment_method": "credit_card",
+      "amount": "30.00",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-05-02T10:00:00+07:00",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 903,
+      "booking_id": 803,
+      "payment_method": "credit_card",
+      "amount": "30.00",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-05-02T10:00:00+07:00",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 921,
+      "booking_id": 821,
+      "payment_method": "credit_card",
+      "amount": "1.00",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-05-02T10:00:00+07:00",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 922,
+      "booking_id": 822,
+      "payment_method": "credit_card",
+      "amount": "1.00",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-05-02T10:00:00+07:00",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 923,
+      "booking_id": 823,
+      "payment_method": "credit_card",
+      "amount": "1.00",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-05-02T10:00:00+07:00",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 924,
+      "booking_id": 824,
+      "payment_method": "credit_card",
+      "amount": "1.00",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-05-02T10:00:00+07:00",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 925,
+      "booking_id": 825,
+      "payment_method": "credit_card",
+      "amount": "0.25",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-05-02T10:00:00+07:00",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 926,
+      "booking_id": 826,
+      "payment_method": "credit_card",
+      "amount": "0.25",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-05-02T10:00:00+07:00",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 927,
+      "booking_id": 827,
+      "payment_method": "credit_card",
+      "amount": "0.25",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-05-02T10:00:00+07:00",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 928,
+      "booking_id": 828,
+      "payment_method": "credit_card",
+      "amount": "0.25",
+      "currency": "USD",
+      "status": "paid",
+      "provider_ref": null,
+      "created_at": "2026-05-02T10:00:00+07:00",
+      "updated_at": "2026-07-23T00:00:00Z"
+    }
+  ]
+}

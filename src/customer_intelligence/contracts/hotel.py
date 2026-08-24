@@ -6,11 +6,11 @@ from .common import ApiEnvelope, ContractModel
 class Hotel(ContractModel):
     id: int
     name: str
-    address: str
-    city: str
-    country: str
-    star_rating: int
-    description: str
+    address: str | None
+    city: str | None
+    country: str | None
+    star_rating: int | None
+    description: str | None
     created_at: datetime
     updated_at: datetime
 

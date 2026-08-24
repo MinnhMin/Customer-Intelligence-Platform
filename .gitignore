@@ -2,6 +2,15 @@
 docs/superpowers/
 docs/Customer_Intelligence_Task_Tracker.xlsx
 
+# Local personal planning docs (không đưa lên GitHub)
+sprint1.md
+sprint2.md
+sprint3.md
+gitflow_commit.md
+CONTRIBUTING.md
+TOAN_SPRINT_TASKS.md
+MY_SPRINT_TASKS.md
+
 # Python
 __pycache__/
 *.py[cod]
@@ -17,6 +26,13 @@ data/reports/*
 !data/raw/.gitkeep
 !data/output/.gitkeep
 !data/reports/.gitkeep
+
+# S2-ANL-04 reconciliation fixture (mock runtime data; generated on demand, never committed)
+data/reconciliation_fixture/
+data/sprint2_int01_demo/
+
+# Generated synthetic artifacts for Render demo services.
+deploy/render/demo_artifacts/
 
 # Codegraph
 .codegraph/

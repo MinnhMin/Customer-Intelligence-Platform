@@ -1,0 +1,180 @@
+"""FastAPI application for the Customer Insight API (S2-ANL-02).
+
+Unversioned Sprint 2 paths per the contract; versioned /v1 consolidation is Sprint 3
+and lives in team-c-api-contract, which this service does not touch.
+"""
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from customer_intelligence.api import responses
+from customer_intelligence.api.errors import ApiError
+from customer_intelligence.api.repository import SnapshotRepository
+from customer_intelligence.api.service import InsightService
+from customer_intelligence.api.v1 import responses as v1_responses
+from customer_intelligence.api.v1.repository import V1SnapshotRepository
+from customer_intelligence.api.v1.routes import V1_PREFIX, create_v1_router
+from customer_intelligence.api.v1.service import IntelligenceServiceV1
+from customer_intelligence.config import Settings
+from customer_intelligence.storage.published import hydrate_published_settings
+
+_API_DESCRIPTION = (
+    "Sprint 2 Customer Insight API. Read-only endpoints over the Sprint 1 Customer "
+    "Profile / Feature Dataset (SOURCE_RUN_ID) and the published Customer Score "
+    "Dataset (SCORE_DATASET_RUN_ID). Contract: "
+    "docs/sprint2/minh/customer_insight_api_spec.md."
+)
+
+
+def _parse_customer_id(raw: str) -> int:
+    """Path {id} must be a positive integer; anything else is 400."""
+    if isinstance(raw, str) and raw.isascii() and raw.isdigit():
+        value = int(raw)
+        if value >= 1:
+            return value
+    raise ApiError("INVALID_CUSTOMER_ID", "Customer id must be a positive integer.", customer_id=None)
+
+
+def _v1_unexpected_response(request: Request) -> JSONResponse:
+    """Render an unexpected v1 failure in the v1 envelope."""
+    request_id = getattr(request.state, "v1_request_id", None) or v1_responses.new_request_id()
+    try:
+        best_effort = request.app.state.v1_repository.meta_best_effort()
+    except Exception:  # noqa: BLE001 - the error path must never raise
+        best_effort = {"as_of_date": None, "data_version": None, "rule_version": None}
+    meta = v1_responses.meta(
+        request_id,
+        as_of_date=best_effort["as_of_date"],
+        data_version=best_effort["data_version"],
+        rule_version=best_effort["rule_version"],
+    )
+    return JSONResponse(
+        status_code=500,
+        content=v1_responses.error(meta, "INTERNAL_ERROR", "An internal error occurred.", None),
+    )
+
+
+def _error_meta(request: Request) -> dict:
+    """Best-effort meta for error envelopes, shaped by endpoint. Never raises."""
+    repository: SnapshotRepository = request.app.state.repository
+    if request.url.path.rstrip("/") == "/segments":
+        return responses.segments_error_meta(repository.segments_meta_best_effort())
+    return responses.customer_error_meta(repository.customer_meta_best_effort())
+
+
+def _configure_services(app: FastAPI, settings: Settings) -> None:
+    repository = SnapshotRepository(
+        output_dir=settings.output_dir,
+        report_dir=settings.report_dir,
+        source_run_id=settings.source_run_id,
+        score_dataset_run_id=settings.score_dataset_run_id,
+    )
+    service = InsightService(repository)
+    # S3-ANL-02 keeps its own repository/service: the v1 contract needs a
+    # not-ready/corrupt split and a three-snapshot lineage gate that the Sprint 2
+    # boundary does not provide, and must not inherit its error enum.
+    v1_repository = V1SnapshotRepository(
+        output_dir=settings.output_dir,
+        report_dir=settings.report_dir,
+        source_run_id=settings.source_run_id,
+        score_dataset_run_id=settings.score_dataset_run_id,
+        recommendation_dataset_run_id=settings.recommendation_dataset_run_id,
+    )
+    v1_service = IntelligenceServiceV1(v1_repository)
+
+    app.state.repository = repository
+    app.state.service = service
+    app.state.v1_repository = v1_repository
+    app.state.v1_service = v1_service
+    app.state.canonical_contract_path = settings.canonical_contract_path
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    base_settings = settings or Settings()
+    app = FastAPI(
+        title="Customer Insight API",
+        version="sprint2-insight-api-v1",
+        description=_API_DESCRIPTION,
+    )
+    app.state.base_settings = base_settings
+    app.state.serving_settings = hydrate_published_settings(base_settings)
+    _configure_services(app, app.state.serving_settings)
+
+    @app.middleware("http")
+    async def _refresh_published_artifacts(request: Request, call_next):
+        # Health must remain a pure liveness probe when object storage is unavailable.
+        if request.url.path != "/health" and request.app.state.base_settings.artifact_bucket:
+            refreshed = hydrate_published_settings(request.app.state.base_settings)
+            current = request.app.state.serving_settings
+            if (
+                refreshed.source_run_id,
+                refreshed.score_dataset_run_id,
+                refreshed.recommendation_dataset_run_id,
+            ) != (
+                current.source_run_id,
+                current.score_dataset_run_id,
+                current.recommendation_dataset_run_id,
+            ):
+                request.app.state.serving_settings = refreshed
+                _configure_services(request.app, refreshed)
+        return await call_next(request)
+
+    @app.exception_handler(ApiError)
+    async def _handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
+        meta = _error_meta(request)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=responses.error(meta, exc.code, exc.message, exc.customer_id),
+        )
+
+    @app.exception_handler(Exception)
+    async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
+        # Backstop only. v1 routes convert their own failures inside the handler
+        # so they never reach here; if one ever does, it must still leave in the
+        # v1 envelope rather than the Sprint 2 one.
+        if request.url.path.startswith(f"{V1_PREFIX}/"):
+            return _v1_unexpected_response(request)
+        meta = _error_meta(request)
+        return JSONResponse(
+            status_code=500,
+            content=responses.error(meta, "INTERNAL_ERROR", "An internal error occurred.", None),
+        )
+
+    @app.get("/health", tags=["ops"], summary="Liveness probe")
+    async def health() -> dict:
+        return {"status": "ok"}
+
+    @app.get("/customers", tags=["insight"], summary="List canonical customer IDs")
+    async def get_customers(request: Request) -> JSONResponse:
+        data, source = request.app.state.service.list_customer_ids()
+        return JSONResponse(status_code=200, content=responses.success(data, responses.profile_meta(source)))
+
+    @app.get("/segments", tags=["insight"], summary="List the six official segments")
+    async def get_segments(request: Request) -> JSONResponse:
+        data, source = request.app.state.service.list_segments()
+        return JSONResponse(status_code=200, content=responses.success(data, responses.segments_meta(source)))
+
+    @app.get("/customer/{id}/profile", tags=["insight"], summary="Customer profile + features")
+    async def get_profile(request: Request, id: str) -> JSONResponse:
+        customer_id = _parse_customer_id(id)
+        data, source = request.app.state.service.get_profile(customer_id)
+        return JSONResponse(status_code=200, content=responses.success(data, responses.profile_meta(source)))
+
+    @app.get("/customer/{id}/segment", tags=["insight"], summary="Customer segment")
+    async def get_segment(request: Request, id: str) -> JSONResponse:
+        customer_id = _parse_customer_id(id)
+        data, score = request.app.state.service.get_segment(customer_id)
+        return JSONResponse(status_code=200, content=responses.success(data, responses.score_meta(score)))
+
+    @app.get("/customer/{id}/score", tags=["insight"], summary="Customer RFM score")
+    async def get_score(request: Request, id: str) -> JSONResponse:
+        customer_id = _parse_customer_id(id)
+        data, score = request.app.state.service.get_score(customer_id)
+        return JSONResponse(status_code=200, content=responses.success(data, responses.score_meta(score)))
+
+    app.include_router(create_v1_router())
+    return app
+
+
+# Module-level ASGI app for `uvicorn customer_intelligence.api.app:app`.
+app = create_app()

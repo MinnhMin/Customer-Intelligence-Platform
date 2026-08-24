@@ -1,14 +1,75 @@
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from customer_intelligence.pipelines.admission import SourceMode
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="", extra="ignore")
 
-    team_a_base_url: str = "http://localhost:8000/api/v1"
+    # TEAM_A_BASE_URL is the scheme and host only: it must not carry an API
+    # version or any other route path. TEAM_A_API_PREFIX carries the route prefix
+    # instead, so moving Team A from the host root to a versioned path is a
+    # configuration change rather than a client change. TeamAClient refuses a base URL
+    # that is not a bare origin (no path, query, fragment or credentials), so the two
+    # settings cannot both carry the version.
+    team_a_base_url: str = "http://localhost:8000"
+    # TEAM_A_API_PREFIX is prepended to every Team A endpoint path. The empty default
+    # is the local one: the mocks and fixtures serve the four endpoints at the host
+    # root. Team A's live deployment serves them under /api/v1, so a live run has to
+    # configure that prefix or every request lands on a 404. Leading and trailing
+    # slashes are normalised, so "/api/v1", "api/v1/" and "/api/v1/" behave identically.
+    team_a_api_prefix: str = ""
+    # TEAM_A_API_KEY is unset by default, which suits fixture and backtest runs: they
+    # never call Team A. A live run needs a real key, because Team A has authentication
+    # enabled and rejects an unauthenticated request; while this is empty the client
+    # sends no X-API-Key header at all. It is a SecretStr so that a Settings repr, a log
+    # line or model_dump() shows a placeholder instead of the key; the value is unwrapped
+    # only where the request header is built.
+    team_a_api_key: SecretStr | None = None
     team_a_timeout_seconds: float = 10.0
+    # SPRINT1_SOURCE_MODE declares where a Sprint 1 run reads from, and only a
+    # live run is refused a future as_of_date. "live" is the default because it
+    # is the strict one: forgetting to set this can never loosen the check.
+    # Fixture generation and backtests pass their mode in code, not here.
+    sprint1_source_mode: SourceMode = SourceMode.live
     raw_snapshot_dir: Path = Path("data/raw")
     output_dir: Path = Path("data/output")
     report_dir: Path = Path("data/reports")
+    # Optional S3-compatible publication store. When unset, applications keep reading
+    # local artifacts exactly as they do in development and the Render demo.
+    artifact_bucket: str | None = None
+    artifact_prefix: str = "customer-intelligence"
+    artifact_endpoint_url: str | None = None
+    artifact_cache_dir: Path = Path("data/artifact-cache")
     database_url: str = "postgresql://customer_intelligence:customer_intelligence@localhost:5432/customer_intelligence"
+
+    # S2-ANL-02 Customer Insight API.
+    # SOURCE_RUN_ID selects the Sprint 1 snapshot (Customer Profile + Feature
+    # Dataset) that /profile, /segment and /segments resolve customers and
+    # snapshot metadata from; it is independent of the Score Dataset so /profile
+    # works before any score run exists.
+    source_run_id: str | None = None
+    # SCORE_DATASET_RUN_ID selects the published Customer Score Dataset
+    # (S2-DATA-03) that /segment and /score read rows from. When unset or its
+    # artifact is missing, a valid non-quarantined customer answers
+    # 409 SCORE_NOT_READY.
+    score_dataset_run_id: str | None = None
+    # S3-ANL-02 Customer Intelligence API v1.
+    # RECOMMENDATION_DATASET_RUN_ID selects the published Recommendation Dataset
+    # (S3-DATA-02) that the three /v1 routes read. It must descend from the same
+    # SOURCE_RUN_ID and SCORE_DATASET_RUN_ID configured above; the v1 repository
+    # refuses to serve a response joined across different snapshots. While unset
+    # or its artifact is missing, /v1 answers 409 DATA_NOT_READY.
+    recommendation_dataset_run_id: str | None = None
+    # S3-ANL-03 Swagger v1.
+    # CANONICAL_CONTRACT_PATH points at the canonical OpenAPI document that
+    # /v1/openapi.json serves. It exists because the canonical file lives outside
+    # `src/` and therefore is not package data: a packaged image must mount or
+    # copy it to a fixed location and name it here. When unset the loader falls
+    # back to searching the repository tree, which covers local work and the
+    # editable install the Render build uses. A configured path that does not
+    # exist is an error, never a silent fall back to the search.
+    canonical_contract_path: Path | None = None

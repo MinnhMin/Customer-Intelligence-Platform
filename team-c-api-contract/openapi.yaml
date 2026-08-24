@@ -1,0 +1,767 @@
+openapi: 3.0.3
+info:
+  title: Customer Intelligence API v1
+  version: "1.0.0"
+  description: |
+    Contract canonical của Customer Intelligence API v1.0 (Team B) cho consumer
+    Team C. Đây là nguồn schema v1 duy nhất: runtime phục vụ nguyên văn tài liệu
+    này tại /v1/openapi.json, và Prism mock cùng đọc chính file này.
+
+    Demo hiện **không yêu cầu authentication**. Security scheme cho production do
+    Lead/Platform Owner của Customer Intelligence Platform quyết định; nó là
+    boundary riêng của API Team B phục vụ Team C, không kế thừa cơ chế xác thực
+    mà Team A áp cho API dữ liệu inbound.
+servers:
+  - url: /
+    description: Origin đang phục vụ tài liệu này (hosted demo, local runtime hoặc Prism mock)
+tags:
+  - name: Customer Intelligence
+    description: Customer summary, insight và recommendation
+paths:
+  /v1/customer/{id}/summary:
+    get:
+      tags: [Customer Intelligence]
+      summary: Lấy tóm tắt customer
+      operationId: getCustomerSummary
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+      responses:
+        '200':
+          description: Customer summary retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SummaryResponse'
+              examples:
+                matched:
+                  $ref: '#/components/examples/MatchedSummary'
+                churn_risk:
+                  $ref: '#/components/examples/ChurnRiskSummary'
+                fallback:
+                  $ref: '#/components/examples/FallbackSummary'
+        '400':
+          $ref: '#/components/responses/InvalidCustomerId'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+        '409':
+          $ref: '#/components/responses/DataNotReady'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/customer/{id}/insight:
+    get:
+      tags: [Customer Intelligence]
+      summary: Lấy insight đầy đủ của customer
+      operationId: getCustomerInsight
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+      responses:
+        '200':
+          description: Customer insight retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsightResponse'
+              examples:
+                matched:
+                  $ref: '#/components/examples/MatchedInsight'
+                fallback:
+                  $ref: '#/components/examples/FallbackInsight'
+        '400':
+          $ref: '#/components/responses/InvalidCustomerId'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+        '409':
+          $ref: '#/components/responses/DataNotReady'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/customer/{id}/recommendation:
+    get:
+      tags: [Customer Intelligence]
+      summary: Lấy recommendation của customer
+      operationId: getCustomerRecommendations
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+      responses:
+        '200':
+          description: Customer recommendations retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationResponse'
+              examples:
+                matched:
+                  $ref: '#/components/examples/MatchedRecommendations'
+                churn_risk:
+                  $ref: '#/components/examples/ChurnRiskRecommendations'
+                fallback:
+                  $ref: '#/components/examples/FallbackRecommendations'
+        '400':
+          $ref: '#/components/responses/InvalidCustomerId'
+        '404':
+          $ref: '#/components/responses/CustomerNotFound'
+        '409':
+          $ref: '#/components/responses/DataNotReady'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  parameters:
+    CustomerId:
+      name: id
+      in: path
+      required: true
+      description: Positive canonical customer ID.
+      schema:
+        type: string
+        pattern: '^[1-9][0-9]*$'
+      example: '1001'
+  responses:
+    InvalidCustomerId:
+      description: Customer ID is invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            invalid_customer_id:
+              $ref: '#/components/examples/InvalidCustomerId'
+    CustomerNotFound:
+      description: Customer does not exist in the active snapshot.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            customer_not_found:
+              $ref: '#/components/examples/CustomerNotFound'
+    DataNotReady:
+      description: Snapshot, score dataset or active ruleset is not ready.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            data_not_ready:
+              $ref: '#/components/examples/DataNotReady'
+    InternalError:
+      description: Unexpected service error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            internal_error:
+              $ref: '#/components/examples/InternalError'
+  schemas:
+    SummaryResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta, error]
+      properties:
+        data:
+          $ref: '#/components/schemas/SummaryData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+        error:
+          $ref: '#/components/schemas/NullableApiError'
+    InsightResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta, error]
+      properties:
+        data:
+          $ref: '#/components/schemas/InsightData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+        error:
+          $ref: '#/components/schemas/NullableApiError'
+    RecommendationResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta, error]
+      properties:
+        data:
+          $ref: '#/components/schemas/RecommendationData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+        error:
+          $ref: '#/components/schemas/NullableApiError'
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta, error]
+      properties:
+        data:
+          $ref: '#/components/schemas/NullOnly'
+        meta:
+          $ref: '#/components/schemas/Meta'
+        error:
+          $ref: '#/components/schemas/ApiError'
+    Meta:
+      type: object
+      additionalProperties: false
+      required: [as_of_date, data_version, rule_version, request_id]
+      properties:
+        as_of_date:
+          type: string
+          format: date
+          nullable: true
+        data_version:
+          type: string
+          nullable: true
+        rule_version:
+          type: string
+          nullable: true
+        request_id:
+          type: string
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          enum: [INVALID_CUSTOMER_ID, CUSTOMER_NOT_FOUND, DATA_NOT_READY, INTERNAL_ERROR]
+        message:
+          type: string
+        request_id:
+          type: string
+        customer_id:
+          type: integer
+          minimum: 1
+          nullable: true
+    NullOnly:
+      type: object
+      nullable: true
+      not:
+        type: object
+    NullableApiError:
+      oneOf:
+        - $ref: '#/components/schemas/ApiError'
+        - $ref: '#/components/schemas/NullOnly'
+    SummaryData:
+      type: object
+      additionalProperties: false
+      required: [customer_id, display_name, segment, score, favorite_hotel, last_booking_date, primary_recommendation]
+      properties:
+        customer_id:
+          type: integer
+          minimum: 1
+        display_name:
+          type: string
+          description: Non-sensitive display name; email and phone are not exposed.
+        segment:
+          $ref: '#/components/schemas/SegmentSummary'
+        score:
+          $ref: '#/components/schemas/ScoreSummary'
+        favorite_hotel:
+          $ref: '#/components/schemas/FavoriteHotel'
+        last_booking_date:
+          type: string
+          format: date
+          nullable: true
+        primary_recommendation:
+          $ref: '#/components/schemas/PrimaryRecommendation'
+    InsightData:
+      type: object
+      additionalProperties: false
+      required: [customer_id, profile, features, segment, score, as_of_date, data_version, rule_version]
+      properties:
+        customer_id:
+          type: integer
+          minimum: 1
+        profile:
+          $ref: '#/components/schemas/Profile'
+        features:
+          $ref: '#/components/schemas/Features'
+        segment:
+          $ref: '#/components/schemas/SegmentSummary'
+        score:
+          $ref: '#/components/schemas/ScoreSummary'
+        as_of_date:
+          type: string
+          format: date
+        data_version:
+          type: string
+        rule_version:
+          type: string
+    RecommendationData:
+      type: object
+      additionalProperties: false
+      required: [customer_id, recommendations, as_of_date, data_version, rule_version]
+      properties:
+        customer_id:
+          type: integer
+          minimum: 1
+        recommendations:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/Recommendation'
+        as_of_date:
+          type: string
+          format: date
+        data_version:
+          type: string
+        rule_version:
+          type: string
+    Profile:
+      type: object
+      required: [customer_id]
+      properties:
+        customer_id:
+          type: integer
+          minimum: 1
+        display_name:
+          type: string
+          description: Optional non-sensitive display name; email and phone are never exposed.
+          nullable: true
+    Features:
+      type: object
+      required: [booking_count, total_revenue, avg_spending, last_booking_date, days_since_last_booking]
+      properties:
+        booking_count:
+          type: integer
+          minimum: 0
+        total_revenue:
+          type: string
+        avg_spending:
+          type: string
+          nullable: true
+        last_booking_date:
+          type: string
+          format: date
+          nullable: true
+        days_since_last_booking:
+          type: integer
+          minimum: 0
+          nullable: true
+    SegmentSummary:
+      type: object
+      required: [value, rule_id, rule_version, explanation]
+      properties:
+        value:
+          type: string
+          enum: [VIP, High Value, Potential, 'New Customer', Inactive, 'Churn Risk']
+        rule_id:
+          type: string
+        rule_version:
+          type: string
+        explanation:
+          type: string
+    ScoreSummary:
+      type: object
+      required: [customer_score, recency_score, frequency_score, monetary_score, engagement_score, score_basis, formula_version]
+      properties:
+        customer_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        recency_score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        frequency_score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        monetary_score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        engagement_score:
+          type: integer
+          nullable: true
+        score_basis:
+          type: string
+          enum: [RFM_ONLY]
+        formula_version:
+          type: string
+    FavoriteHotel:
+      type: object
+      required: [hotel_id, location]
+      properties:
+        hotel_id:
+          type: integer
+          nullable: true
+        location:
+          type: string
+          nullable: true
+    PrimaryRecommendation:
+      type: object
+      required: [code, title, rule_id, rule_version, explanation]
+      properties:
+        code:
+          type: string
+        title:
+          type: string
+        rule_id:
+          type: string
+        rule_version:
+          type: string
+        explanation:
+          type: string
+    Recommendation:
+      type: object
+      required: [rank, code, title, rule_id, rule_version, evidence, explanation]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          enum: [1]
+        code:
+          type: string
+        title:
+          type: string
+        rule_id:
+          type: string
+        rule_version:
+          type: string
+        evidence:
+          $ref: '#/components/schemas/RecommendationEvidence'
+        explanation:
+          type: string
+    RecommendationEvidence:
+      type: object
+      required: [outcome, segment, detail, matched_conditions, missing_features]
+      properties:
+        outcome:
+          type: string
+          enum: [MATCHED, NO_ELIGIBLE_RULE_MATCHED]
+        segment:
+          type: string
+          nullable: true
+        detail:
+          type: string
+        matched_conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchedCondition'
+        missing_features:
+          type: array
+          items:
+            type: string
+    MatchedCondition:
+      type: object
+      required: [field, operator, expected, actual]
+      properties:
+        field:
+          type: string
+        operator:
+          type: string
+          enum: [eq]
+        expected:
+          type: string
+        actual:
+          type: string
+  examples:
+    InvalidCustomerId:
+      value:
+        data: null
+        meta:
+          as_of_date: null
+          data_version: null
+          rule_version: null
+          request_id: req-invalid-id
+        error:
+          code: INVALID_CUSTOMER_ID
+          message: Customer ID must be a positive integer.
+          request_id: req-invalid-id
+          customer_id: null
+    CustomerNotFound:
+      value:
+        data: null
+        meta:
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+          request_id: req-not-found
+        error:
+          code: CUSTOMER_NOT_FOUND
+          message: Customer was not found in the active snapshot.
+          request_id: req-not-found
+          customer_id: 9999
+    DataNotReady:
+      value:
+        data: null
+        meta:
+          as_of_date: null
+          data_version: null
+          rule_version: null
+          request_id: req-not-ready
+        error:
+          code: DATA_NOT_READY
+          message: Customer Intelligence snapshot is not ready.
+          request_id: req-not-ready
+          customer_id: 1001
+    InternalError:
+      value:
+        data: null
+        meta:
+          as_of_date: null
+          data_version: null
+          rule_version: null
+          request_id: req-internal
+        error:
+          code: INTERNAL_ERROR
+          message: Customer Intelligence service is temporarily unavailable.
+          request_id: req-internal
+          customer_id: null
+    MatchedSummary:
+      value:
+        data:
+          customer_id: 1001
+          display_name: Mock VIP Customer
+          segment:
+            value: VIP
+            rule_id: SEG_VIP
+            rule_version: s2-segmentation-draft-v1
+            explanation: Customer thuộc VIP theo segmentation snapshot.
+          score:
+            customer_score: 83
+            recency_score: 5
+            frequency_score: 4
+            monetary_score: 4
+            engagement_score: null
+            score_basis: RFM_ONLY
+            formula_version: sprint2-score-rfm-v1
+          favorite_hotel:
+            hotel_id: 10
+            location: Da Nang
+          last_booking_date: '2026-07-20'
+          primary_recommendation:
+            code: LUXURY_PACKAGE
+            title: Luxury Resort Package
+            rule_id: REC-VIP-001
+            rule_version: '1.0'
+            explanation: Gợi ý Luxury Resort Package vì customer thuộc VIP, có customer_score = 83.
+        meta:
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+          request_id: req-summary-1001
+        error: null
+    ChurnRiskSummary:
+      value:
+        data:
+          customer_id: 1004
+          display_name: Mock Churn Risk Customer
+          segment:
+            value: Churn Risk
+            rule_id: SEG_CHURN_RISK
+            rule_version: s2-segmentation-draft-v1
+            explanation: Customer có nguy cơ rời bỏ theo recency.
+          score:
+            customer_score: 58
+            recency_score: 2
+            frequency_score: 4
+            monetary_score: 4
+            engagement_score: null
+            score_basis: RFM_ONLY
+            formula_version: sprint2-score-rfm-v1
+          favorite_hotel:
+            hotel_id: 5
+            location: Ha Noi
+          last_booking_date: '2026-01-04'
+          primary_recommendation:
+            code: WIN_BACK_OFFER
+            title: Win-back Offer
+            rule_id: REC-CHURN-001
+            rule_version: '1.0'
+            explanation: Gợi ý Win-back Offer vì customer thuộc Churn Risk.
+        meta:
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+          request_id: req-summary-1004
+        error: null
+    FallbackSummary:
+      value:
+        data:
+          customer_id: 1002
+          display_name: Mock New Customer
+          segment:
+            value: New Customer
+            rule_id: SEG_NEW_CUSTOMER
+            rule_version: s2-segmentation-draft-v1
+            explanation: Customer thuộc New Customer theo lifecycle snapshot.
+          score:
+            customer_score: 0
+            recency_score: 1
+            frequency_score: 1
+            monetary_score: 1
+            engagement_score: null
+            score_basis: RFM_ONLY
+            formula_version: sprint2-score-rfm-v1
+          favorite_hotel:
+            hotel_id: null
+            location: null
+          last_booking_date: null
+          primary_recommendation:
+            code: GENERAL_OFFER
+            title: Ưu đãi phổ thông
+            rule_id: SYSTEM_FALLBACK
+            rule_version: '1.0'
+            explanation: Áp dụng Ưu đãi phổ thông vì không có rule đủ điều kiện nào khớp customer.
+        meta:
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+          request_id: req-summary-1002
+        error: null
+    MatchedInsight:
+      value:
+        data:
+          customer_id: 1001
+          profile:
+            customer_id: 1001
+            display_name: Mock VIP Customer
+          features:
+            booking_count: 5
+            total_revenue: '350.00'
+            avg_spending: '70.00'
+            last_booking_date: '2026-07-20'
+            days_since_last_booking: 3
+          segment:
+            value: VIP
+            rule_id: SEG_VIP
+            rule_version: s2-segmentation-draft-v1
+            explanation: Customer thuộc VIP theo segmentation snapshot.
+          score:
+            customer_score: 83
+            recency_score: 5
+            frequency_score: 4
+            monetary_score: 4
+            engagement_score: null
+            score_basis: RFM_ONLY
+            formula_version: sprint2-score-rfm-v1
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+        meta:
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+          request_id: req-insight-1001
+        error: null
+    FallbackInsight:
+      value:
+        data:
+          customer_id: 1002
+          profile:
+            customer_id: 1002
+            display_name: Mock New Customer
+          features:
+            booking_count: 0
+            total_revenue: '0'
+            avg_spending: null
+            last_booking_date: null
+            days_since_last_booking: null
+          segment:
+            value: New Customer
+            rule_id: SEG_NEW_CUSTOMER
+            rule_version: s2-segmentation-draft-v1
+            explanation: Customer thuộc New Customer theo lifecycle snapshot.
+          score:
+            customer_score: 0
+            recency_score: 1
+            frequency_score: 1
+            monetary_score: 1
+            engagement_score: null
+            score_basis: RFM_ONLY
+            formula_version: sprint2-score-rfm-v1
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+        meta:
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+          request_id: req-insight-1002
+        error: null
+    MatchedRecommendations:
+      value:
+        data:
+          customer_id: 1001
+          recommendations:
+            - rank: 1
+              code: LUXURY_PACKAGE
+              title: Luxury Resort Package
+              rule_id: REC-VIP-001
+              rule_version: '1.0'
+              evidence:
+                outcome: MATCHED
+                segment: VIP
+                detail: Rule REC-VIP-001 matched segment VIP.
+                matched_conditions:
+                  - field: segment
+                    operator: eq
+                    expected: VIP
+                    actual: VIP
+                missing_features: []
+              explanation: Gợi ý Luxury Resort Package vì customer thuộc VIP, có customer_score = 83.
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+        meta:
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+          request_id: req-recommendation-1001
+        error: null
+    ChurnRiskRecommendations:
+      value:
+        data:
+          customer_id: 1004
+          recommendations:
+            - rank: 1
+              code: WIN_BACK_OFFER
+              title: Win-back Offer
+              rule_id: REC-CHURN-001
+              rule_version: '1.0'
+              evidence:
+                outcome: MATCHED
+                segment: Churn Risk
+                detail: Rule REC-CHURN-001 matched segment Churn Risk.
+                matched_conditions:
+                  - field: segment
+                    operator: eq
+                    expected: Churn Risk
+                    actual: Churn Risk
+                missing_features: []
+              explanation: Gợi ý Win-back Offer vì customer thuộc Churn Risk.
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+        meta:
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+          request_id: req-recommendation-1004
+        error: null
+    FallbackRecommendations:
+      value:
+        data:
+          customer_id: 1002
+          recommendations:
+            - rank: 1
+              code: GENERAL_OFFER
+              title: Ưu đãi phổ thông
+              rule_id: SYSTEM_FALLBACK
+              rule_version: '1.0'
+              evidence:
+                outcome: NO_ELIGIBLE_RULE_MATCHED
+                segment: New Customer
+                detail: Không có rule đủ điều kiện nào khớp customer.
+                matched_conditions: []
+                missing_features: []
+              explanation: Áp dụng Ưu đãi phổ thông vì không có rule đủ điều kiện nào khớp customer.
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+        meta:
+          as_of_date: '2026-07-23'
+          data_version: sprint1
+          rule_version: '1.0'
+          request_id: req-recommendation-1002
+        error: null

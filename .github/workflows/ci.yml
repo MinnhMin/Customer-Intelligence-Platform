@@ -1,0 +1,95 @@
+name: CI
+
+# Quality gates for the offline test suite. Every step here runs without network access to
+# Team A, without Docker, without a deploy target and without any secret: the tests build
+# their own synthetic fixtures in temporary directories.
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gates:
+    name: Offline quality gates
+    runs-on: ubuntu-latest
+    # The full suite takes under a minute locally; this is a hang guard, not a target.
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          # The whitespace gate below diffs the whole pushed or proposed range, which needs
+          # real history: the default depth of 1 has neither the base commit nor the
+          # intermediate commits of a multi-commit push.
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          # pyproject.toml only sets a floor (requires-python ">=3.11"), so the version
+          # actually pinned for this repo is .python-version. Reading the pin instead of
+          # repeating it here keeps CI on the interpreter the repo toolchain and the
+          # deployment target use, and a bump to that file moves CI with it. A version
+          # matrix is a separate decision.
+          python-version-file: .python-version
+          cache: pip
+          # There is no requirements.txt in this repo, so the cache key follows the
+          # dependency declaration that does exist.
+          cache-dependency-path: pyproject.toml
+
+      - name: Install project and test dependencies
+        # The dev extra is what the suite actually imports: pytest plus the FastAPI,
+        # Streamlit, Altair and numpy runtimes used by the API, Dashboard and bonus
+        # experiment tests.
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Quality gate - whitespace and conflict markers
+        # The base is taken from the event, not from HEAD^: a push of several commits must
+        # be checked as a range, or whitespace added in any commit but the last one slips
+        # through. pull_request gives the base branch tip; push gives the SHA the branch
+        # was on before. The base arrives through the environment rather than inline, so
+        # its value is never pasted into the shell command.
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2> /dev/null; then
+            echo "Checking $BASE_SHA..HEAD"
+            git diff --check "$BASE_SHA" HEAD
+          elif git rev-parse --verify --quiet HEAD^ > /dev/null; then
+            # New branch, or a base commit that is not in this clone (force push, or the
+            # all-zero SHA a first push reports). Fall back to the last commit rather than
+            # failing on a range that cannot be resolved.
+            echo "No usable base commit for this event; checking the last commit only."
+            git diff --check HEAD^ HEAD
+          else
+            # Root commit: there is no parent to diff against, so check the commit itself.
+            echo "HEAD is a root commit; checking it on its own."
+            git show --check --format= HEAD
+          fi
+
+      - name: Quality gate - test collection
+        # Catches import errors, syntax errors and undeclared markers before any test runs.
+        run: python -m pytest --collect-only -q
+
+      - name: Quality gate - smoke suite
+        run: python -m pytest -m smoke -q
+
+      - name: Quality gate - core data quality suite
+        run: python -m pytest -m core_dq -q
+
+      - name: Quality gate - integration and API suite
+        run: python -m pytest -m integration_api -q
+
+      - name: Quality gate - full offline regression
+        # The three marker suites are selections over this same suite, not a partition of
+        # it: unmarked tests only run here.
+        run: python -m pytest -q

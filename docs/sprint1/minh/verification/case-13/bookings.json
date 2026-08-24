@@ -1,0 +1,48 @@
+{
+  "success": true,
+  "message": "ok",
+  "data": [
+    {
+      "id": 801,
+      "customer_id": 1,
+      "hotel_id": 10,
+      "promotion_id": null,
+      "booking_date": "2026-05-01",
+      "check_in": "2026-05-01",
+      "check_out": "2026-05-01",
+      "status": "completed",
+      "currency": "USD",
+      "total_amount": "100.00",
+      "created_at": "2026-07-23T00:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 811,
+      "customer_id": 2,
+      "hotel_id": 7,
+      "promotion_id": null,
+      "booking_date": "2026-05-01",
+      "check_in": "2026-05-01",
+      "check_out": "2026-05-01",
+      "status": "completed",
+      "currency": "USD",
+      "total_amount": "100.00",
+      "created_at": "2026-07-23T00:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    },
+    {
+      "id": 821,
+      "customer_id": 3,
+      "hotel_id": 5,
+      "promotion_id": null,
+      "booking_date": "2026-05-01",
+      "check_in": "2026-05-01",
+      "check_out": "2026-05-01",
+      "status": "completed",
+      "currency": "USD",
+      "total_amount": "100.00",
+      "created_at": "2026-07-23T00:00:00Z",
+      "updated_at": "2026-07-23T00:00:00Z"
+    }
+  ]
+}

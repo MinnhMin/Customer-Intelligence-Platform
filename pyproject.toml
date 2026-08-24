@@ -11,10 +11,35 @@ dependencies = [
     "httpx>=0.27,<1",
     "pydantic[email]>=2.7,<3",
     "pydantic-settings>=2.2,<3",
+    "PyYAML>=6,<7",
+    "boto3>=1.34,<2",
+    # zoneinfo has no IANA database of its own on Windows, and slim Linux images
+    # often ship without one either. The Sprint 1 admission guard resolves
+    # "Asia/Ho_Chi_Minh" by name, so the data has to be a declared dependency
+    # rather than something that happens to be installed transitively.
+    "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<9"]
+# S2-ANL-02 Customer Insight API runtime (FastAPI + ASGI server).
+api = ["fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1"]
+# S2-ANL-03 Dashboard runtime (Streamlit + Altair). app.py imports altair directly for the
+# charts, so it is declared explicitly rather than relied on transitively through Streamlit.
+# The dashboard integration tests use the same runtime dependencies as the app.
+# 1.61 adds selectbox filter_mode="contains", needed for exact-order customer lookup
+# (for example, query 43 must not match customer id 34).
+dashboard = ["streamlit>=1.61,<2", "altair>=5,<6"]
+# S2-ANL-05 bonus: K-Means clustering experiment (numpy only; scikit-learn is not required
+# because the experiment implements standardisation, K-Means and silhouette on numpy).
+experiment = ["numpy>=1.26,<3"]
+dev = [
+    "pytest>=8,<9",
+    "fastapi>=0.110,<1",
+    "uvicorn[standard]>=0.29,<1",
+    "numpy>=1.26,<3",
+    "streamlit>=1.61,<2",
+    "altair>=5,<6",
+]
 
 [project.scripts]
 customer-intelligence = "customer_intelligence.cli:main"
@@ -22,6 +47,20 @@ customer-intelligence = "customer_intelligence.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+customer_intelligence = ["recommendations/*.yaml"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+# --strict-markers rejects a marker applied in a test file that is not declared
+# below. It does NOT validate the `-m` selector: `pytest -m core_dqq` deselects
+# every test and exits 5 rather than failing, so read the deselected count.
+addopts = ["--strict-markers"]
+# Suites are selections over the one offline test suite, not separate test trees:
+# `pytest -q` stays the full regression run and every test remains part of it.
+markers = [
+    "smoke: one representative test per stage (Sprint 1, Sprint 2, Sprint 3, API, Dashboard) plus one continuous run across all of them, on small offline fixtures",
+    "core_dq: data quality and core business logic - validation, quarantine, revenue/RFM, segment, recommendation rules, checksum and lineage",
+    "integration_api: component wiring - pipelines over fixtures, repositories, API TestClient, Dashboard wiring and contract/OpenAPI documents",
+]

@@ -1,37 +1,482 @@
-# Customer Intelligence - Sprint 1
+# Customer Intelligence Platform v1.0
 
-Khung source cho Sprint 1: Customer 360 Foundation.
+Nền tảng biến dữ liệu khách hàng thô của Team A thành các câu trả lời mà Marketing, CRM và
+AI Agent dùng được ngay: khách này thuộc nhóm nào, điểm bao nhiêu, nên gợi ý gì, **và vì
+sao**. Mọi gợi ý đều kèm quy tắc đã áp dụng cùng bằng chứng, không phải hộp đen.
 
-## Cài đặt
+README này là **cổng vào**. Nó đủ để một người ngoài Team B cài đặt, chạy được luồng demo
+và biết đọc tiếp tài liệu nào. Chi tiết schema, công thức và từng rule nằm trong các tài
+liệu được liên kết ở [mục 10](#10-danh-mục-tài-liệu).
+
+## 1. Kiến trúc
+
+```text
+Team A Enterprise Data Platform
+  GET /customers   GET /hotels   GET /bookings   GET /transactions
+         │
+         ▼  (ingestion theo lô, có snapshot và kiểm tra chất lượng)
+Sprint 1 - Customer Profile + Customer Feature Dataset
+         │
+         ▼
+Sprint 2 - Customer Score Dataset (RFM) + Segment
+         │
+         ▼
+Sprint 3 - Recommendation Dataset (rule-based, có evidence)
+         │
+    ┌────┴──────────────────┐
+    ▼                       ▼
+Customer Intelligence   Dashboard
+API v1                  (Streamlit)
+    │
+    ▼
+Team C - AI Concierge
+```
+
+Sprint 1 là bước duy nhất gọi Team A: nó đọc bốn endpoint trên, lưu snapshot thô rồi
+publish artifact. **Từ Sprint 2 trở đi, mỗi bước đọc artifact đã publish của bước trước**,
+không tính lại bước trước, và ghi ra artifact mới kèm `run_id` trỏ ngược về nguồn. Nhờ vậy
+mọi con số đều truy được về đúng lần chạy đã sinh ra nó.
+
+**Điểm quan trọng nhất về ranh giới hệ thống:** API v1 và Dashboard **không gọi Team A**
+khi phục vụ người dùng. Cả hai chỉ đọc file artifact đã publish trên đĩa. Team A chỉ được
+gọi ở bước ingestion Sprint 1, chạy theo lô bằng CLI. Hệ quả thực tế: API và Dashboard
+không bị ảnh hưởng khi Team A chậm hoặc lỗi, nhưng cũng **không tự có dữ liệu mới** cho
+tới khi có người chạy lại pipeline.
+
+## 2. Thành phần bàn giao v1.0
+
+| Thành phần | Là gì | Tài liệu |
+|---|---|---|
+| **Customer Intelligence API v1** | Ba endpoint đọc cho consumer: `summary`, `insight`, `recommendation` | [API Guide v1](docs/sprint3/minh/customer_intelligence_api_usage_v1.md) |
+| **Swagger / OpenAPI v1** | Contract chuẩn, phục vụ tại `/v1/docs` và `/v1/openapi.json` | [openapi.yaml](team-c-api-contract/openapi.yaml) |
+| **Dashboard** | Ba màn hình Streamlit đọc artifact đã publish | [Dashboard Guide](docs/sprint3/minh/customer_intelligence_dashboard_v1_usage.md) |
+| **Recommendation ruleset** | Bộ quy tắc YAML, đổi được mà không sửa source code | [Rule Document](docs/sprint3/vuong020304/recommendation_rule_document_v1.md) |
+| **Recommendation Dataset** | Artifact sinh bởi pipeline Sprint 3, có `rule_version` và evidence | [Rule Document](docs/sprint3/vuong020304/recommendation_rule_document_v1.md) |
+| **Tài liệu tích hợp Team C** | Cách gọi API từ AI Concierge | [Team C Integration Guide](docs/sprint3/vuong020304/team_c_integration_guide_v1.md) |
+| **Business Definition** | Nghĩa nghiệp vụ của từng trường trong response | [Business Definition](docs/sprint3/vuong020304/business_definition_v1.md) |
+
+## 3. Yêu cầu và cài đặt
+
+Cần **Python 3.11 trở lên** (khai báo tại [pyproject.toml](pyproject.toml)).
 
 ```powershell
 python -m pip install -e ".[dev]"
 ```
 
-## Chạy pipeline
-
-Đặt `TEAM_A_BASE_URL` trong `.env`, sau đó chạy:
+Extra `dev` cài cả runtime API (FastAPI, Uvicorn) lẫn Dashboard (Streamlit, Altair) nên
+chạy được toàn bộ demo. Nếu chỉ cần một phần:
 
 ```powershell
-customer-intelligence run-sprint1 --as-of-date 2026-07-23
+python -m pip install -e ".[api]"
+python -m pip install -e ".[dashboard]"
 ```
 
-Pipeline gọi ba API đọc của Team A:
+Tạo file cấu hình từ mẫu:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+**Không commit `.env`.** Không commit token, API key, raw payload của Team A hay bất kỳ
+artifact nào chứa dữ liệu khách hàng thật. `.env` cùng các thư mục artifact dưới `data/`
+đã nằm trong [.gitignore](.gitignore); đừng dùng `git add -f` để vượt qua.
+
+## 4. Cấu hình
+
+Toàn bộ biến đọc qua [config.py](src/customer_intelligence/config.py). Bảng dưới chỉ nêu
+những biến cần cho v1.0:
+
+| Biến | Ý nghĩa |
+|---|---|
+| `TEAM_A_BASE_URL` | Base URL API Team A, **chỉ gồm scheme và host**, không chứa version, path, query hay credential — giá trị khác làm lệnh dừng ngay trước khi gọi Team A. **Chỉ dùng cho ingestion Sprint 1**, không dùng khi phục vụ API/Dashboard |
+| `TEAM_A_API_PREFIX` | Route prefix ghép trước `/customers`, `/bookings`, `/hotels`, `/transactions`. Team A live hiện phục vụ dưới `/api/v1`, nên **phải đặt `TEAM_A_API_PREFIX=/api/v1`**. Mặc định trong code vẫn là chuỗi rỗng, không đặt thì mọi request rơi vào `404`. Chỉ nhận hai giá trị: rỗng hoặc `/api/v1`; giá trị khác làm lệnh dừng ngay trước khi gọi Team A |
+| `TEAM_A_API_KEY` | Team A đã bật authentication, nên **bắt buộc cho mọi lần chạy `live`**: có giá trị thì mỗi request mang header `X-API-Key`, để trống thì không gửi header nào và Team A trả `401`. Vẫn tùy chọn với mode `fixture`/`backtest` |
+| `TEAM_A_TIMEOUT_SECONDS` | Timeout mỗi request tới Team A (mặc định `10`) |
+| `SPRINT1_SOURCE_MODE` | Sprint 1 đọc dữ liệu từ đâu: `live`, `fixture` hoặc `backtest`. Mặc định `live` |
+| `RAW_SNAPSHOT_DIR` | Nơi lưu snapshot thô của mỗi lần ingest (mặc định `data/raw`) |
+| `OUTPUT_DIR` | Nơi ghi dataset đã publish (mặc định `data/output`) |
+| `REPORT_DIR` | Nơi ghi report của mỗi lần chạy (mặc định `data/reports`) |
+| `SOURCE_RUN_ID` | `run_id` snapshot Sprint 1 mà API dùng để tra hồ sơ và feature |
+| `SCORE_DATASET_RUN_ID` | `run_id` Customer Score Dataset Sprint 2. **Bắt buộc** cho Dashboard — thiếu nó Dashboard không mở được màn hình nào |
+| `RECOMMENDATION_DATASET_RUN_ID` | `run_id` Recommendation Dataset Sprint 3. Bắt buộc cho cả ba route `/v1`. Với Dashboard, đây là biến cần để **hiển thị dữ liệu gợi ý** trên màn hình **Kết quả gợi ý** và trong **Chi tiết khách hàng**; thiếu nó cả hai màn hình vẫn mở được và báo trạng thái `NOT_READY`, các màn hình Sprint 2 chạy bình thường |
+| `CANONICAL_CONTRACT_PATH` | Đường dẫn tới OpenAPI chuẩn mà `/v1/openapi.json` phục vụ. **Tùy chọn** — bỏ trống thì hệ thống tự tìm trong cây repo, đủ dùng cho bản cài local |
+
+**Base URL và route prefix tách riêng.** Base URL live của Team A là
+`https://edp-main-lz6pa4z6iq-as.a.run.app` — **chỉ scheme và host**. Bốn endpoint hiện
+nằm dưới `/api/v1`, nên một lần chạy Sprint 1 `live` phải đặt
+`TEAM_A_API_PREFIX=/api/v1`; để rỗng thì mọi request rơi vào `404`. Slash được chuẩn hóa
+một chỗ, nên `/api/v1`, `api/v1/` và `/api/v1/` cho ra cùng một URL, và base URL có hay
+không có slash cuối đều đúng. Ngược lại, **đừng** viết version vào `TEAM_A_BASE_URL`:
+version nằm cả ở hai biến sẽ tạo ra đường dẫn lặp như `/api/v1/api/v1/customers`.
+
+**Team A đã bật authentication.** Một lần chạy `live` cần `TEAM_A_API_KEY` có giá trị:
+client gửi header `X-API-Key` ở mọi request tới Team A. Để trống thì không header nào được
+gửi và Team A từ chối bằng `401`. Mode `fixture` và `backtest` không gọi Team A nên không
+cần key.
+
+Key là **secret**: không commit nó, không dán vào issue hay tài liệu, và không đưa vào
+log, report, manifest hay bất kỳ bằng chứng nào. `.env.example` chỉ chứa tên biến với
+giá trị rỗng. Trong mã nguồn, key được giữ dưới dạng `SecretStr` nên khi in `Settings`
+hoặc `model_dump()` sẽ ra chỗ giữ chỗ chứ không ra giá trị thật.
+
+**Mỗi lần chạy Sprint 1 đọc toàn bộ bốn nguồn Team A.** Không có chế độ chỉ đọc phần
+thay đổi, và không có biến cấu hình nào để bật nó. `updated_at` là metadata của từng bản
+ghi, không phải mốc để giới hạn phạm vi đọc — chi tiết và lý do nằm trong
+[Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md).
+
+Client đọc được **cả response chưa phân trang lẫn đã phân trang**: response nào không có
+khối `pagination` thì đọc một lần như hiện nay, response nào có thì client lặp cho tới khi
+nhận đủ `pagination.total` row. Không cần cấu hình gì để chuyển giữa hai dạng. Việc kiểm
+chứng trên môi trường Team A thật chỉ làm **sau khi Team A thông báo pagination đã deploy**.
+
+Client bắt được các lỗi phân trang mà nó thấy được từ response, nhưng **không** tự bảo
+đảm được rằng nhiều trang cùng thuộc một thời điểm — điều đó phụ thuộc cam kết của phía
+Team A. Xem phần giới hạn trong
+[Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md).
+
+**`SPRINT1_SOURCE_MODE` và ngày chốt ảnh chụp.** `as_of_date` là **ngày chốt ảnh chụp
+dữ liệu** — mốc mà mọi metric được tính tới — chứ không phải ngày chạy lệnh. Hỏi nguồn
+live một ngày chốt ở **tương lai** sẽ cho ra một ảnh chụp trông đầy đủ nhưng thiếu mọi
+booking và thanh toán còn chưa xảy ra, nên Sprint 1 từ chối chạy.
+
+| Mode | Dùng khi nào | Ngày tương lai |
+|---|---|---|
+| `live` | Đọc API Team A thật | **Bị chặn** |
+| `fixture` | Dữ liệu tất định trong repo | Cho phép |
+| `backtest` | Dựng lại lịch sử | Cho phép |
+
+Mốc ngày tính theo múi giờ **`Asia/Ho_Chi_Minh`**, không theo giờ máy chạy lệnh và
+không theo UTC. Ngày **bằng hôm nay** là hợp lệ. Mặc định là `live` vì đó là mode chặt
+nhất: quên khai báo thì bị kiểm tra chặt hơn chứ không lỏng hơn. Đặt sai tên mode sẽ
+báo lỗi ngay khi đọc cấu hình, không âm thầm quay về một mode nào khác.
+
+Đừng nhầm kiểm tra này với mốc cắt transaction khi tính doanh thu: kiểm tra ở đây chỉ
+quyết định **có được bắt đầu lần chạy hay không**, không đụng tới cách tính bất kỳ
+metric nào.
+
+Ba biến `run_id` **không có giá trị mặc định** và cố ý để trống trong `.env.example`: mỗi
+lần chạy pipeline sinh ra một `run_id` mới, nên chúng chỉ có nghĩa sau khi anh đã chạy
+pipeline hoặc sinh fixture.
+
+`.env` là nơi phù hợp để đặt secret runtime; điều tuyệt đối không được làm là **commit
+hoặc ghi log** chúng. `.env.example` thì ngược lại — nó được commit, nên chỉ chứa giá trị
+mẫu, không bao giờ chứa secret thật.
+
+**Hành vi khi thiếu artifact:** cả ba route `/v1` trả **`409 DATA_NOT_READY`** cho một
+khách hàng hợp lệ nếu **bất kỳ** run ID nào trong ba biến trên chưa được cấu hình, hoặc
+được cấu hình nhưng trỏ tới một run chưa publish. Cùng mã lỗi đó còn xuất hiện khi cấu hình
+đã đúng nhưng **riêng khách đó** không có dòng trong Score Dataset hoặc Recommendation
+Dataset của run đang phục vụ.
+
+Cả hai đều là trạng thái đúng, không phải lỗi hệ thống — chúng nói rằng chưa đủ dữ liệu đã
+publish để trả lời. Đọc `error.message` để biết mình đang gặp trường hợp nào; mục 8 nêu
+cách xử lý cho từng loại.
+
+## 5. Chạy demo local
+
+Bản cài mới **chưa có artifact nào**, nên clone xong chưa gọi API được ngay. Cần sinh dữ
+liệu trước. Cách nhanh và an toàn nhất là dùng fixture đối soát: dữ liệu **giả lập, sinh
+hoàn toàn bằng code, không chứa PII và không phải dữ liệu production**.
+
+### 5.1. Sinh fixture
+
+```powershell
+python -m customer_intelligence.reconciliation.fixture --workspace-dir data/reconciliation_fixture
+```
+
+Lệnh in ra `SOURCE_RUN_ID` và `SCORE_DATASET_RUN_ID` — ghi lại hai giá trị này. Fixture tạo
+100 khách trải đủ sáu segment, đi qua đúng pipeline thật của Sprint 1 và Sprint 2.
+
+Thư mục `data/reconciliation_fixture/` đã được gitignore.
+
+**Chạy lại lần sau:** lệnh trên từ chối ghi đè một workspace đã có, và báo
+`reconciliation_fixture_manifest.json already exists`. Có hai cách xử lý: trỏ
+`--workspace-dir` sang thư mục mới, hoặc thêm `--clean`. Lưu ý `--clean` **xóa toàn bộ
+workspace cũ** trước khi sinh lại, nên mọi `run_id` đang cấu hình trong `.env` sẽ không còn
+tồn tại và phải cập nhật lại theo giá trị mới.
+
+Nếu muốn dùng dữ liệu Team A thật thay cho fixture, chạy pipeline Sprint 1 và Sprint 2
+bằng CLI — xem
+[Dashboard Guide](docs/sprint3/minh/customer_intelligence_dashboard_v1_usage.md) và
+[API Guide v1](docs/sprint3/minh/customer_intelligence_api_usage_v1.md).
+
+### 5.2. Sinh Recommendation Dataset
+
+Trỏ `OUTPUT_DIR` và `REPORT_DIR` vào workspace fixture, rồi chạy pipeline Sprint 3:
+
+```powershell
+$env:OUTPUT_DIR = "data/reconciliation_fixture/output"
+$env:REPORT_DIR = "data/reconciliation_fixture/reports"
+python -m customer_intelligence.cli run-sprint3-recommendations --source-run-id "<SOURCE_RUN_ID>" --score-dataset-run-id "<SCORE_DATASET_RUN_ID>" --rules-path docs/sprint3/vuong020304/recommendation_rules_v1.yaml
+```
+
+Kết quả in ra một dict, trong đó `run_id` chính là `RECOMMENDATION_DATASET_RUN_ID`.
+
+### 5.3. Điền cấu hình
+
+Đặt vào `.env` (hoặc biến môi trường) bốn giá trị vừa có:
+
+```dotenv
+OUTPUT_DIR=data/reconciliation_fixture/output
+REPORT_DIR=data/reconciliation_fixture/reports
+SOURCE_RUN_ID=<SOURCE_RUN_ID>
+SCORE_DATASET_RUN_ID=<SCORE_DATASET_RUN_ID>
+RECOMMENDATION_DATASET_RUN_ID=<run_id từ bước 5.2>
+```
+
+### 5.4. Chạy API
+
+```powershell
+uvicorn customer_intelligence.api.app:app --host 127.0.0.1 --port 8000
+```
+
+Lệnh này **chiếm terminal** cho tới khi anh dừng bằng `Ctrl+C`. Các bước 5.5 và 5.6 bên
+dưới cần một **PowerShell terminal thứ hai**, mở tại cùng thư mục repo.
+
+Mở Swagger:
+
+| Đường dẫn | Là gì |
+|---|---|
+| `http://127.0.0.1:8000/v1/docs` | **Swagger v1** — contract bàn giao cho Team C |
+| `http://127.0.0.1:8000/docs` | Swagger **Customer Insight API Sprint 2**, không phải v1 |
+
+Hai trang này là hai contract khác nhau, cùng chạy trên một tiến trình. Consumer của v1
+phải dùng `/v1/docs`.
+
+### 5.5. Smoke test
+
+Dùng `curl.exe` chứ không phải `curl`: trong PowerShell, `curl` là alias của
+`Invoke-WebRequest` và nhận tham số khác hẳn.
+
+```powershell
+curl.exe -i "http://127.0.0.1:8000/v1/customer/1/summary"
+```
+
+```powershell
+curl.exe -i "http://127.0.0.1:8000/v1/customer/1/insight"
+```
+
+```powershell
+curl.exe -i "http://127.0.0.1:8000/v1/customer/1/recommendation"
+```
+
+Trên fixture, khách `1` thuộc segment VIP và nhận gợi ý `LUXURY_PACKAGE`. Mọi response đều
+có `meta` kèm `request_id`, `as_of_date`, `data_version` và `rule_version`.
+
+### 5.6. Chạy Dashboard
+
+Chạy trong terminal thứ hai (Uvicorn vẫn đang giữ terminal đầu):
+
+```powershell
+streamlit run src/customer_intelligence/dashboard/app.py
+```
+
+Mặc định Dashboard phục vụ tại `http://127.0.0.1:8501`. Streamlit in ra dòng `Local URL`
+khi khởi động — nếu cổng 8501 đã bận thì đọc đúng URL trong terminal thay vì giả định 8501.
+
+Dashboard đọc artifact trực tiếp từ đĩa nên **không cần** API đang chạy; hai thứ này độc
+lập với nhau.
+
+Dashboard dùng chung `.env`. Ba màn hình: Tổng quan, Kết quả gợi ý, Chi tiết khách hàng.
+Cách đọc từng màn hình nằm trong
+[Dashboard Guide](docs/sprint3/minh/customer_intelligence_dashboard_v1_usage.md).
+
+## 6. Bộ quy tắc gợi ý
+
+Rule là **cấu hình, không phải code**. Muốn đổi mapping segment sang gợi ý, sửa file YAML
+rồi chạy lại pipeline Sprint 3 — không cần sửa, build hay deploy lại source.
+
+Ruleset đang dùng: [recommendation_rules_v1.yaml](docs/sprint3/vuong020304/recommendation_rules_v1.yaml).
+
+Mỗi lần chạy ghi lại `rule_version` và `ruleset_checksum` của đúng bộ quy tắc đã sinh ra
+nó, nên luôn trả lời được câu "kết quả này ra từ bộ quy tắc nào".
+
+Quy trình đổi rule đúng cách — gồm yêu cầu tăng version, chạy lại pipeline và đối chiếu
+kết quả — nằm ở:
+
+- [Rule Document](docs/sprint3/vuong020304/recommendation_rule_document_v1.md) — schema, operator, precedence, fallback, reload và rollback;
+- [Business Definition](docs/sprint3/vuong020304/business_definition_v1.md) — nghĩa nghiệp vụ của persona, recommendation code, evidence và explanation;
+- [Dashboard Guide, mục 11](docs/sprint3/minh/customer_intelligence_dashboard_v1_usage.md) — runbook đổi ruleset và kiểm chứng trên Dashboard.
+
+README này **không** hướng dẫn sửa ruleset production. Làm theo các tài liệu trên.
+
+## 7. Production CI/CD
+
+Production dùng GitHub Actions, Render và một bucket S3-compatible riêng tư. API và
+Dashboard không đọc `data/` được commit: chúng đọc pointer
+`<ARTIFACT_PREFIX>/published/current.json`, tải đúng artifact theo ba `run_id` vào cache
+cục bộ, rồi dùng các repository hiện có. Cron chỉ cập nhật pointer sau khi toàn bộ Sprint
+1 -> Sprint 3, reconciliation và validation hoàn thành; run cũ vẫn được phục vụ nếu job
+thất bại.
+
+Luồng Git:
 
 ```text
-GET /customers
-GET /hotels
-GET /bookings
+vuong020304 -> dev   (merge như hiện tại, CI chạy)
+dev -> main          (Pull Request, check CI bắt buộc pass)
+main                 (release workflow kiểm thử lại rồi trigger Render)
 ```
 
-Raw response được lưu theo `run_id`; hai dataset Sprint 1 được xuất vào `data/output/<run_id>/`. Báo cáo quality dạng khung nằm tại `data/reports/<run_id>/`.
+Hai workflow là `.github/workflows/ci.yml` và `.github/workflows/release.yml`. Bật branch
+protection cho `main`: yêu cầu Pull Request và check `CI / test`; không cho direct push.
+Render auto-deploy được tắt, nên chỉ release workflow sau test mới deploy.
 
-PostgreSQL trong `docker-compose.yml` và `storage/` mới là boundary chuẩn bị cho team triển khai; pipeline hiện chưa ghi database. Data Quality Report cũng được đánh dấu `TEMPLATE_INCOMPLETE` cho đến khi toàn bộ checklist Sprint 1 được triển khai.
+GitHub Environment `production` cần ba secrets: `RENDER_API_DEPLOY_HOOK`,
+`RENDER_DASHBOARD_DEPLOY_HOOK`, `RENDER_PIPELINE_DEPLOY_HOOK`. Lấy từng hook từ Render,
+không ghi chúng vào repository.
 
-## Kiểm thử
+Render Blueprint tạo ba service: API, Dashboard và Cron `customer-intelligence-pipeline`.
+Cron chạy `02:00` mỗi ngày theo giờ Việt Nam (`0 19 * * *` UTC), gọi API Team A thật qua
+`TEAM_A_BASE_URL`, `TEAM_A_API_PREFIX=/api/v1` và `TEAM_A_API_KEY`.
+
+Trên Render, khai báo `ARTIFACT_BUCKET`, `ARTIFACT_ENDPOINT_URL`,
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION=auto` và
+`TEAM_A_API_KEY` bằng secret/environment group. Cấp credential read/write cho Cron; API và
+Dashboard chỉ cần read-only. Bucket phải private; không public raw snapshots hay report.
+
+Lần deploy đầu tiên:
+
+1. Tạo bucket S3-compatible private và ba cặp credential tối thiểu theo vai trò.
+2. Tạo Blueprint từ `render.yaml`, điền các biến `sync: false`, rồi tạo deploy hook cho ba service.
+3. Thêm ba hook vào GitHub Environment `production`, bật branch protection cho `main`.
+4. Merge Pull Request `dev -> main`; sau deploy, chạy Cron một lần từ Render để publish snapshot đầu tiên.
+
+## 8. Docker
+
+**Docker packaging và lệnh build/run đang chờ `S3-DOC-05`. Không dùng README hiện tại như
+hướng dẫn Docker production.**
+
+Repo có sẵn [docker-compose.yml](docker-compose.yml), nhưng file đó **chỉ khởi động một
+PostgreSQL cho môi trường phát triển**. Nó không đóng gói API, không đóng gói Dashboard và
+không phải Docker packaging của Platform. API và Dashboard hiện đọc artifact từ đĩa, không
+đọc PostgreSQL.
+
+Khi `S3-DOC-05` hoàn thành, mục này sẽ được thay bằng lệnh build/run và version image thật.
+
+## 9. Xử lý lỗi thường gặp
+
+| Hiện tượng | Nghĩa | Cách xử lý |
+|---|---|---|
+| `400 INVALID_CUSTOMER_ID` | `{id}` trên URL không phải số nguyên dương | Sửa lại request. `/v1/customer/abc/summary` là ví dụ sai |
+| `404 CUSTOMER_NOT_FOUND` | Không có khách này trong snapshot đang phục vụ, hoặc khách đã bị quarantine | Kiểm tra `customer_id` có trong snapshot không; đây không phải lỗi hệ thống |
+| `409 DATA_NOT_READY` — **do cấu hình hoặc run** | `error.message` nêu tên một biến hoặc một `run_id`, ví dụ `SOURCE_RUN_ID is not configured` hay `Source run '...' has not been published yet`. **Bất kỳ** biến nào trong ba biến `SOURCE_RUN_ID`, `SCORE_DATASET_RUN_ID`, `RECOMMENDATION_DATASET_RUN_ID` đang trống hoặc trỏ tới run chưa publish đều gây lỗi này | Kiểm đúng biến mà message nêu trong `.env`, và kiểm artifact của run đó có trên đĩa dưới `OUTPUT_DIR`/`REPORT_DIR` không. Thiếu thì làm lại mục 5.1 đến 5.3 |
+| `409 DATA_NOT_READY` — **do riêng khách hàng đó** | `error.message` là `Customer has no published score row...` hoặc `Customer has no published recommendation row...`. Cấu hình **không** sai: run đang phục vụ hợp lệ, nhưng khách này bị loại khỏi đúng run đó | **Đừng sửa `.env`** — sẽ không giải quyết được gì. Mở report của run để xem vì sao khách bị loại. **Thiếu recommendation row:** mảng `quarantined` (có `customer_id`, `issue_types`, `reasons`) trong `REPORT_DIR/sprint3/<RECOMMENDATION_DATASET_RUN_ID>/recommendation_dataset_result.json`. **Thiếu score row:** kiểm theo hai bước — (1) mở `REPORT_DIR/sprint2/<SCORE_DATASET_RUN_ID>/score_dataset_result.json` và tìm khách trong mảng `quarantined` (có `customer_id`, `issue_types`); (2) nếu không thấy, lấy `prevalidation_run_id` ghi sẵn trong chính file đó rồi mở `REPORT_DIR/sprint2/<prevalidation_run_id>/prevalidation_result.json` và tìm trong mảng `excluded`. Muốn đưa khách vào lại thì phải xử lý nguyên nhân dữ liệu rồi publish run mới |
+| `500 CANONICAL_CONTRACT_UNAVAILABLE` tại `/v1/openapi.json` | Không tìm thấy file OpenAPI chuẩn | Kiểm tra [team-c-api-contract/openapi.yaml](team-c-api-contract/openapi.yaml) còn trong repo; nếu chạy ngoài repo thì đặt `CANONICAL_CONTRACT_PATH` trỏ tới file đó |
+| Dashboard báo Recommendation `NOT_READY` | Chưa cấu hình run ID, hoặc artifact chưa publish | Các màn hình Sprint 2 vẫn chạy bình thường. Cấu hình `RECOMMENDATION_DATASET_RUN_ID` rồi bấm "Làm mới dữ liệu đã publish" |
+| Dashboard báo Recommendation `CORRUPT` | Artifact tồn tại nhưng nội dung, checksum hoặc lineage không nhất quán | **Không** sửa file thủ công. Publish lại run mới |
+| Swagger không có ba route v1 | Đang mở `/docs` (Sprint 2) thay vì `/v1/docs` | Mở `/v1/docs`. Xem lại mục 5.4 |
+
+Mỗi response của ba data endpoint `/v1/customer/{id}/...` mang một `request_id` trong
+`meta`. Hai route tài liệu `/v1/docs` và `/v1/openapi.json` không dùng envelope này nên
+không có `request_id`. Khi báo lỗi, gửi `request_id` cùng các `run_id` đang cấu hình.
+
+## 10. Bảo mật và dữ liệu
+
+- Không commit `.env`, token, API key hay credential dưới mọi hình thức.
+- Không commit raw payload của Team A, dataset chứa dữ liệu khách hàng thật hay ảnh chụp
+  màn hình có PII.
+- Response `/v1` chỉ mang `customer_id` và `display_name` cho phần định danh; Dashboard
+  cũng vậy. Không thêm email, số điện thoại hay ngày sinh vào bất kỳ đầu ra nào.
+- Khi cần đối chiếu lỗi giữa các team, dùng `request_id` và `run_id` thay vì gửi kèm dữ
+  liệu khách hàng.
+- Fixture ở mục 5 là dữ liệu giả lập. Đừng dùng bất kỳ con số nào từ đó làm kết luận
+  kinh doanh.
+
+## 11. Danh mục tài liệu
+
+**Sprint 3 - bàn giao v1.0**
+
+- [Customer Intelligence API v1 Usage Guide](docs/sprint3/minh/customer_intelligence_api_usage_v1.md) — endpoint, request/response, error code, smoke test.
+- [OpenAPI v1 (canonical)](team-c-api-contract/openapi.yaml) — contract chuẩn; [README của contract](team-c-api-contract/README.md).
+- [Team C Integration Guide v1.0](docs/sprint3/vuong020304/team_c_integration_guide_v1.md) — hướng dẫn tích hợp cho AI Concierge.
+- [Recommendation Rule Document v1.0](docs/sprint3/vuong020304/recommendation_rule_document_v1.md) — schema rule, precedence, fallback, reload/rollback.
+- [Business Definition v1.0](docs/sprint3/vuong020304/business_definition_v1.md) — nghĩa nghiệp vụ của từng trường trong response.
+- [Dashboard v1.0 Usage Guide](docs/sprint3/minh/customer_intelligence_dashboard_v1_usage.md) — ba màn hình, bằng chứng áp dụng quy tắc, runbook đổi ruleset.
+
+**Sprint 2 - score, segment và insight**
+
+- [Dashboard Guide Sprint 2](docs/sprint2/minh/dashboard_guide.md) — bốn khu vực phân tích trên màn hình Tổng quan.
+- [Score Formula](docs/sprint2/minh/score_formula.md) — công thức RFM và ý nghĩa `customer_score`.
+- [Segmentation Rule Definition](docs/sprint2/vuong020304/segmentation_rule_definition.md) — quy tắc của sáu segment.
+- [Customer Insight API Spec Sprint 2](docs/sprint2/minh/customer_insight_api_spec.md) — contract của các route không có tiền tố `/v1`.
+
+**Sprint 1 - nền tảng dữ liệu**
+
+- [Feature Dataset Contract](docs/sprint1/minh/feature_dataset_contract.md) — định nghĩa từng trường của Customer Feature Dataset.
+- [Business Definition Sprint 1](docs/sprint1/minh/business_definition.md) — Valid Booking, Revenue và Favorite Hotel.
+- [Customer 360 Model](docs/sprint1/vuong020304/customer_360_model.md) — mô hình hợp nhất khách hàng.
+- [Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md) — bốn endpoint nguồn và quan hệ dữ liệu.
+- [Data Quality Report](docs/sprint1/toan/data_quality_report.md) — cách ghi nhận vấn đề chất lượng dữ liệu.
+
+## 11. Kiểm thử
+
+Toàn bộ test tự động chạy offline: không có test nào gọi API thật của Team A hay Team C.
+Các suite là những cách chọn khác nhau trên cùng một bộ test.
+
+| Lệnh | Chạy cái gì | Khi nào |
+|---|---|---|
+| `pytest -m smoke -q` | Một test đại diện cho mỗi chặng Sprint 1 → Sprint 2 → Sprint 3 → API → Dashboard, cộng một lần chạy liên tục qua cả năm chặng | Mỗi commit, và trước khi demo |
+| `pytest -m core_dq -q` | Metric, RFM, segment, rule gợi ý, nullability, quarantine, checksum, lineage | Khi sửa business hoặc data logic |
+| `pytest -m integration_api -q` | Pipeline trên fixture, repository, API `TestClient`, wiring Dashboard, contract/OpenAPI | Trước khi mở PR hoặc merge |
+| `pytest -q` | Regression: toàn bộ test offline | Trước release hoặc commit quan trọng |
 
 ```powershell
-python -m pytest
+pytest -m smoke -q
 ```
 
-Transaction API, segmentation, scoring, recommendation, dashboard và public API chưa thuộc skeleton Sprint 1.
+```powershell
+pytest -m core_dq -q
+```
+
+```powershell
+pytest -m integration_api -q
+```
+
+```powershell
+pytest -q
+```
+
+**Regression không có marker riêng.** `pytest -q` là tập toàn bộ; một test không mang
+marker nào vẫn luôn chạy trong đó. Đừng cộng ba suite kia lại để suy ra độ phủ.
+
+`pytest -m smoke` là smoke tự động trên fixture; mục 5.5 là smoke thủ công bằng `curl.exe`
+trên API đang chạy. Kiểm chứng với dữ liệu Team A thật nằm ngoài pytest và phải được chạy
+theo quy trình integration/evidence riêng.
+
+### 11.1. Quality gate trên CI
+
+Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy đúng bộ test offline ở
+trên, không thêm bộ nào khác.
+
+**Kích hoạt:** `pull_request` vào `dev` hoặc `main`, và `push` lên `dev` hoặc `main`.
+
+**Các gate, theo thứ tự chạy:**
+
+| Gate | Lệnh | Bắt lỗi gì |
+|---|---|---|
+| Whitespace | `git diff --check <base của event> HEAD` | Trailing whitespace, blank line ở EOF, conflict marker trong toàn bộ range được đẩy lên. Base lấy theo event: PR dùng tip của base branch, push dùng commit trước lần push — nên push nhiều commit vẫn được kiểm cả loạt, không chỉ commit cuối |
+| Collection | `python -m pytest --collect-only -q` | Lỗi import, lỗi cú pháp, marker chưa khai báo — trước khi chạy test nào |
+| Smoke | `python -m pytest -m smoke -q` | Một chặng trong Sprint 1 → Dashboard bị gãy |
+| Core DQ | `python -m pytest -m core_dq -q` | Metric, RFM, segment, rule, quarantine, checksum, lineage |
+| Integration/API | `python -m pytest -m integration_api -q` | Pipeline trên fixture, repository, API, Dashboard wiring, contract/OpenAPI |
+| Regression | `python -m pytest -q` | Toàn bộ, gồm cả test không mang marker |
+
+Mỗi gate là một step riêng nên log của Actions chỉ rõ gate nào đỏ.
+
+**Môi trường:** Ubuntu runner, cài `pip install -e ".[dev]"`. Phiên bản Python lấy từ
+`.python-version` (hiện là `3.13.5`) qua `python-version-file`, không viết lại số trong
+workflow: `pyproject.toml` chỉ khai sàn `requires-python = ">=3.11"`, còn bản được pin cho
+repo nằm ở `.python-version`, nên CI đi theo đúng pin đó và tự chuyển khi pin đổi. Chạy ma
+trận nhiều phiên bản là một quyết định riêng.
+
+Một lần CI đỏ **cần được điều tra**, không kết luận trước nguyên nhân: có thể là hồi quy thật,
+cũng có thể là khác biệt Linux hoặc phiên bản Python so với máy đang phát triển.
+
+**Nằm ngoài workflow này:** live probe và source-read receipt với dữ liệu Team A thật, build
+và chạy Docker image, deploy Render, cùng mọi thứ cần Prism/Postman/Newman. Chúng cần daemon,
+network hoặc credential, nên vẫn chạy theo quy trình integration/evidence riêng. CI không đọc
+`.env` và không dùng secret nào.
+
+**Còn phải làm trên GitHub sau khi workflow được merge:** bật branch protection cho `dev` và
+`main` rồi đặt job `Offline quality gates` thành required check. Repo không tự bật được từ
+file workflow.
