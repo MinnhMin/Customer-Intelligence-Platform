@@ -157,7 +157,19 @@ Phần chất lượng dữ liệu trong receipt chỉ là **số tổng hợp**
 lượng theo từng loại vấn đề. Danh sách `examples` của Data Quality Report — nơi chứa audit
 event nguyên vẹn kèm giá trị thô — không bao giờ được sao chép sang.
 
-## Thư mục này hiện đang trống
+## Receipt hiện có
 
-Chưa có receipt nào. Receipt đầu tiên chỉ xuất hiện sau một lần chạy live thật, và lần
-chạy đó là một quyết định vận hành riêng, không phải một phần của việc phát triển.
+| Source run | Receipt |
+|---|---|
+| `20260824T041940Z-9f58f1ce` | [team_a_source_read.json](20260824T041940Z-9f58f1ce/team_a_source_read.json) |
+
+Đây là lần đọc nguồn live đầu tiên được ghi nhận: gọi Team A qua origin live cộng
+`/api/v1`, đủ bốn endpoint nguồn, Data Quality `COMPLETE`, và không chứa PII, raw payload
+hay secret. `claim` của nó vẫn là `source_read_complete_not_point_in_time_snapshot` — đọc
+đủ, **không** phải ảnh chụp nhất quán.
+
+Con số trong receipt thuộc về lần chạy đó. Đừng chép ra tài liệu khác làm giá trị kỳ
+vọng: một lần chạy sau sẽ ra số khác mà không có gì sai cả.
+
+Mỗi lần chạy live tiếp theo là một quyết định vận hành riêng, không phải một phần của việc
+phát triển, và sinh thêm một thư mục `<source_run_id>` cạnh thư mục trên.
