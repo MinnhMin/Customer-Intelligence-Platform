@@ -16,6 +16,7 @@ from customer_intelligence.api.v1.repository import V1SnapshotRepository
 from customer_intelligence.api.v1.routes import V1_PREFIX, create_v1_router
 from customer_intelligence.api.v1.service import IntelligenceServiceV1
 from customer_intelligence.config import Settings
+from customer_intelligence.storage.published import hydrate_published_settings
 
 _API_DESCRIPTION = (
     "Sprint 2 Customer Insight API. Read-only endpoints over the Sprint 1 Customer "
@@ -61,8 +62,7 @@ def _error_meta(request: Request) -> dict:
     return responses.customer_error_meta(repository.customer_meta_best_effort())
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or Settings()
+def _configure_services(app: FastAPI, settings: Settings) -> None:
     repository = SnapshotRepository(
         output_dir=settings.output_dir,
         report_dir=settings.report_dir,
@@ -82,16 +82,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     v1_service = IntelligenceServiceV1(v1_repository)
 
-    app = FastAPI(
-        title="Customer Insight API",
-        version="sprint2-insight-api-v1",
-        description=_API_DESCRIPTION,
-    )
     app.state.repository = repository
     app.state.service = service
     app.state.v1_repository = v1_repository
     app.state.v1_service = v1_service
     app.state.canonical_contract_path = settings.canonical_contract_path
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    base_settings = settings or Settings()
+    app = FastAPI(
+        title="Customer Insight API",
+        version="sprint2-insight-api-v1",
+        description=_API_DESCRIPTION,
+    )
+    app.state.base_settings = base_settings
+    app.state.serving_settings = hydrate_published_settings(base_settings)
+    _configure_services(app, app.state.serving_settings)
+
+    @app.middleware("http")
+    async def _refresh_published_artifacts(request: Request, call_next):
+        # Health must remain a pure liveness probe when object storage is unavailable.
+        if request.url.path != "/health" and request.app.state.base_settings.artifact_bucket:
+            refreshed = hydrate_published_settings(request.app.state.base_settings)
+            current = request.app.state.serving_settings
+            if (
+                refreshed.source_run_id,
+                refreshed.score_dataset_run_id,
+                refreshed.recommendation_dataset_run_id,
+            ) != (
+                current.source_run_id,
+                current.score_dataset_run_id,
+                current.recommendation_dataset_run_id,
+            ):
+                request.app.state.serving_settings = refreshed
+                _configure_services(request.app, refreshed)
+        return await call_next(request)
 
     @app.exception_handler(ApiError)
     async def _handle_api_error(request: Request, exc: ApiError) -> JSONResponse:

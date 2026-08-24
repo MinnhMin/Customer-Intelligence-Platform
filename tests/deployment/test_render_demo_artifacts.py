@@ -93,29 +93,25 @@ def test_render_demo_artifacts_are_sanitized_and_loadable(tmp_path: Path):
     assert DashboardRepository(output_dir, report_dir, SCORE_RUN_ID).load().score_run_id == SCORE_RUN_ID
 
 
-def test_render_blueprint_runs_api_and_dashboard_from_the_same_demo_snapshot():
+def test_render_blueprint_defines_the_production_api_dashboard_and_pipeline():
     blueprint = yaml.safe_load(Path("render.yaml").read_text(encoding="utf-8"))
     services = {service["name"]: service for service in blueprint["services"]}
 
-    api = services["customer-intelligence-api-demo"]
-    dashboard = services["customer-intelligence-dashboard-demo"]
+    api = services["customer-intelligence-api"]
+    dashboard = services["customer-intelligence-dashboard"]
+    pipeline = services["customer-intelligence-pipeline"]
 
     assert api["healthCheckPath"] == "/health"
-    assert "build_render_demo_artifacts.py" in api["buildCommand"]
     assert "uvicorn customer_intelligence.api.app:app" in api["startCommand"]
     assert dashboard["healthCheckPath"] == "/_stcore/health"
-    assert "build_render_demo_artifacts.py" in dashboard["buildCommand"]
     assert "streamlit run src/customer_intelligence/dashboard/app.py" in dashboard["startCommand"]
+    assert pipeline["type"] == "cron"
+    assert pipeline["schedule"] == "0 19 * * *"
+    assert pipeline["startCommand"] == "python -m customer_intelligence.pipelines.production"
 
-    for service in (api, dashboard):
-        env = {entry["key"]: entry["value"] for entry in service["envVars"]}
-        assert env == {
-            "OUTPUT_DIR": "deploy/render/demo_artifacts/output",
-            "REPORT_DIR": "deploy/render/demo_artifacts/reports",
-            "SOURCE_RUN_ID": SOURCE_RUN_ID,
-            "SCORE_DATASET_RUN_ID": SCORE_RUN_ID,
-            "RECOMMENDATION_DATASET_RUN_ID": RECOMMENDATION_RUN_ID,
-        }
+    for service in (api, dashboard, pipeline):
+        assert service["autoDeployTrigger"] == "off"
+        assert "ARTIFACT_BUCKET" in {entry["key"] for entry in service["envVars"]}
 
 
 def test_render_uses_the_supported_local_python_version():

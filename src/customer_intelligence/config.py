@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     raw_snapshot_dir: Path = Path("data/raw")
     output_dir: Path = Path("data/output")
     report_dir: Path = Path("data/reports")
+    # Optional S3-compatible publication store. When unset, applications keep reading
+    # local artifacts exactly as they do in development and the Render demo.
+    artifact_bucket: str | None = None
+    artifact_prefix: str = "customer-intelligence"
+    artifact_endpoint_url: str | None = None
+    artifact_cache_dir: Path = Path("data/artifact-cache")
     database_url: str = "postgresql://customer_intelligence:customer_intelligence@localhost:5432/customer_intelligence"
 
     # S2-ANL-02 Customer Insight API.

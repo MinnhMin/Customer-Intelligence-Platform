@@ -1,38 +1,74 @@
 services:
   - type: web
     runtime: python
-    name: customer-intelligence-api-demo
-    plan: free
-    buildCommand: pip install -e ".[api]" && python scripts/build_render_demo_artifacts.py
+    name: customer-intelligence-api
+    plan: starter
+    autoDeployTrigger: "off"
+    buildCommand: pip install -e ".[api]"
     startCommand: uvicorn customer_intelligence.api.app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
-      - key: OUTPUT_DIR
-        value: deploy/render/demo_artifacts/output
-      - key: REPORT_DIR
-        value: deploy/render/demo_artifacts/reports
-      - key: SOURCE_RUN_ID
-        value: render-demo-source-v1
-      - key: SCORE_DATASET_RUN_ID
-        value: render-demo-score-v1
-      - key: RECOMMENDATION_DATASET_RUN_ID
-        value: render-demo-recommendation-v1
+      - key: ARTIFACT_BUCKET
+        sync: false
+      - key: ARTIFACT_PREFIX
+        value: customer-intelligence
+      - key: ARTIFACT_ENDPOINT_URL
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_DEFAULT_REGION
+        value: auto
 
   - type: web
     runtime: python
-    name: customer-intelligence-dashboard-demo
-    plan: free
-    buildCommand: pip install -e ".[dashboard]" && python scripts/build_render_demo_artifacts.py
+    name: customer-intelligence-dashboard
+    plan: starter
+    autoDeployTrigger: "off"
+    buildCommand: pip install -e ".[dashboard]"
     startCommand: streamlit run src/customer_intelligence/dashboard/app.py --server.address=0.0.0.0 --server.port=$PORT
     healthCheckPath: /_stcore/health
     envVars:
-      - key: OUTPUT_DIR
-        value: deploy/render/demo_artifacts/output
-      - key: REPORT_DIR
-        value: deploy/render/demo_artifacts/reports
-      - key: SOURCE_RUN_ID
-        value: render-demo-source-v1
-      - key: SCORE_DATASET_RUN_ID
-        value: render-demo-score-v1
-      - key: RECOMMENDATION_DATASET_RUN_ID
-        value: render-demo-recommendation-v1
+      - key: ARTIFACT_BUCKET
+        sync: false
+      - key: ARTIFACT_PREFIX
+        value: customer-intelligence
+      - key: ARTIFACT_ENDPOINT_URL
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_DEFAULT_REGION
+        value: auto
+
+  - type: cron
+    runtime: python
+    name: customer-intelligence-pipeline
+    plan: starter
+    autoDeployTrigger: "off"
+    schedule: "0 19 * * *"
+    buildCommand: pip install -e ".[api]"
+    startCommand: python -m customer_intelligence.pipelines.production
+    envVars:
+      - key: TEAM_A_BASE_URL
+        value: https://edp-main-lz6pa4z6iq-as.a.run.app
+      - key: TEAM_A_API_PREFIX
+        value: /api/v1
+      - key: TEAM_A_API_KEY
+        sync: false
+      - key: SPRINT1_SOURCE_MODE
+        value: live
+      - key: ARTIFACT_BUCKET
+        sync: false
+      - key: ARTIFACT_PREFIX
+        value: customer-intelligence
+      - key: ARTIFACT_ENDPOINT_URL
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_DEFAULT_REGION
+        value: auto
