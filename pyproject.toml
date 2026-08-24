@@ -12,6 +12,7 @@ dependencies = [
     "pydantic[email]>=2.7,<3",
     "pydantic-settings>=2.2,<3",
     "PyYAML>=6,<7",
+    "boto3>=1.34,<2",
     # zoneinfo has no IANA database of its own on Windows, and slim Linux images
     # often ship without one either. The Sprint 1 admission guard resolves
     # "Asia/Ho_Chi_Minh" by name, so the data has to be a declared dependency

@@ -301,7 +301,48 @@ kết quả — nằm ở:
 
 README này **không** hướng dẫn sửa ruleset production. Làm theo các tài liệu trên.
 
-## 7. Docker
+## 7. Production CI/CD
+
+Production dùng GitHub Actions, Render và một bucket S3-compatible riêng tư. API và
+Dashboard không đọc `data/` được commit: chúng đọc pointer
+`<ARTIFACT_PREFIX>/published/current.json`, tải đúng artifact theo ba `run_id` vào cache
+cục bộ, rồi dùng các repository hiện có. Cron chỉ cập nhật pointer sau khi toàn bộ Sprint
+1 -> Sprint 3, reconciliation và validation hoàn thành; run cũ vẫn được phục vụ nếu job
+thất bại.
+
+Luồng Git:
+
+```text
+vuong020304 -> dev   (merge như hiện tại, CI chạy)
+dev -> main          (Pull Request, check CI bắt buộc pass)
+main                 (release workflow kiểm thử lại rồi trigger Render)
+```
+
+Hai workflow là `.github/workflows/ci.yml` và `.github/workflows/release.yml`. Bật branch
+protection cho `main`: yêu cầu Pull Request và check `CI / test`; không cho direct push.
+Render auto-deploy được tắt, nên chỉ release workflow sau test mới deploy.
+
+GitHub Environment `production` cần ba secrets: `RENDER_API_DEPLOY_HOOK`,
+`RENDER_DASHBOARD_DEPLOY_HOOK`, `RENDER_PIPELINE_DEPLOY_HOOK`. Lấy từng hook từ Render,
+không ghi chúng vào repository.
+
+Render Blueprint tạo ba service: API, Dashboard và Cron `customer-intelligence-pipeline`.
+Cron chạy `02:00` mỗi ngày theo giờ Việt Nam (`0 19 * * *` UTC), gọi API Team A thật qua
+`TEAM_A_BASE_URL`, `TEAM_A_API_PREFIX=/api/v1` và `TEAM_A_API_KEY`.
+
+Trên Render, khai báo `ARTIFACT_BUCKET`, `ARTIFACT_ENDPOINT_URL`,
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION=auto` và
+`TEAM_A_API_KEY` bằng secret/environment group. Cấp credential read/write cho Cron; API và
+Dashboard chỉ cần read-only. Bucket phải private; không public raw snapshots hay report.
+
+Lần deploy đầu tiên:
+
+1. Tạo bucket S3-compatible private và ba cặp credential tối thiểu theo vai trò.
+2. Tạo Blueprint từ `render.yaml`, điền các biến `sync: false`, rồi tạo deploy hook cho ba service.
+3. Thêm ba hook vào GitHub Environment `production`, bật branch protection cho `main`.
+4. Merge Pull Request `dev -> main`; sau deploy, chạy Cron một lần từ Render để publish snapshot đầu tiên.
+
+## 8. Docker
 
 **Docker packaging và lệnh build/run đang chờ `S3-DOC-05`. Không dùng README hiện tại như
 hướng dẫn Docker production.**
@@ -313,7 +354,7 @@ không phải Docker packaging của Platform. API và Dashboard hiện đọc a
 
 Khi `S3-DOC-05` hoàn thành, mục này sẽ được thay bằng lệnh build/run và version image thật.
 
-## 8. Xử lý lỗi thường gặp
+## 9. Xử lý lỗi thường gặp
 
 | Hiện tượng | Nghĩa | Cách xử lý |
 |---|---|---|
@@ -330,7 +371,7 @@ Mỗi response của ba data endpoint `/v1/customer/{id}/...` mang một `reques
 `meta`. Hai route tài liệu `/v1/docs` và `/v1/openapi.json` không dùng envelope này nên
 không có `request_id`. Khi báo lỗi, gửi `request_id` cùng các `run_id` đang cấu hình.
 
-## 9. Bảo mật và dữ liệu
+## 10. Bảo mật và dữ liệu
 
 - Không commit `.env`, token, API key hay credential dưới mọi hình thức.
 - Không commit raw payload của Team A, dataset chứa dữ liệu khách hàng thật hay ảnh chụp
@@ -342,7 +383,7 @@ không có `request_id`. Khi báo lỗi, gửi `request_id` cùng các `run_id` 
 - Fixture ở mục 5 là dữ liệu giả lập. Đừng dùng bất kỳ con số nào từ đó làm kết luận
   kinh doanh.
 
-## 10. Danh mục tài liệu
+## 11. Danh mục tài liệu
 
 **Sprint 3 - bàn giao v1.0**
 
