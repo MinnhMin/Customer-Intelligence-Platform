@@ -2,6 +2,7 @@ import time
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from typing import Literal
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
@@ -27,6 +28,22 @@ class TeamAPaginationError(TeamAApiError):
     """
 
 
+class TeamAConfigError(RuntimeError):
+    """Raised when the Team A configuration itself is wrong, before any request is made."""
+
+
+# The route prefixes Team A is known to serve: "" is the host root the fixtures and the
+# local mock use, "/api/v1" is the live versioned route. Checked as an allowlist rather
+# than as a shape, and checked here rather than downstream, because an unreviewed value in
+# TEAM_A_API_PREFIX would otherwise be sent to Team A inside the request path and then
+# recorded in the run manifest. A key pasted into that variable is path-shaped and no
+# keyword rule can recognise it, so the list is the rule.
+#
+# A new prefix is a deliberate change: extend this tuple, cover it with a test, and update
+# docs/sprint1/evidence/README.md.
+ALLOWED_API_PREFIXES = ("", "/api/v1")
+
+
 class IngestionCountError(RuntimeError):
     """Raised when the per-endpoint counts of a read do not add up.
 
@@ -45,6 +62,28 @@ def normalize_base_url(base_url: str) -> str:
     a base URL is cleaned up.
     """
     return base_url.strip().rstrip("/")
+
+
+def origin_or_none(url: str) -> str | None:
+    """``scheme://host[:port]`` if ``url`` is a bare origin, otherwise None.
+
+    "Bare" means http or https, a host, and nothing else: no path, no query, no fragment
+    and no userinfo. The base URL and the route prefix are separate settings, so a path in
+    the base URL makes the pair ambiguous -- was the version configured as the origin or as
+    the prefix? -- and userinfo would carry a credential into every recorded URL. Returns a
+    value rather than raising so each caller can phrase its own refusal without ever quoting
+    the rejected string back.
+    """
+    if not isinstance(url, str) or not url.strip():
+        return None
+    parts = urlsplit(url.strip())
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return None
+    if "@" in parts.netloc:
+        return None
+    if parts.path not in ("", "/") or parts.query or parts.fragment:
+        return None
+    return f"{parts.scheme}://{parts.netloc}"
 
 
 def normalize_api_prefix(api_prefix: str) -> str:
@@ -192,19 +231,42 @@ class TeamAClient:
         api_prefix: str = "",
         api_key: str | SecretStr | None = None,
     ):
-        # Team A serves the four list endpoints at the host root today, so the
-        # prefix is empty by default. When Team A deploys versioning, setting
-        # TEAM_A_API_PREFIX to "/api/v1" moves every request without touching the
-        # endpoint methods or any parsing below.
+        # The prefix moves every request without touching the endpoint methods or any
+        # parsing below. It is validated here, before the client exists, so an unreviewed
+        # value can neither reach Team A in a URL nor reach the manifest of a run.
         self._api_prefix = normalize_api_prefix(api_prefix)
-        # Normally None: Team A has authentication switched off, and while this is
-        # unset no header is sent at all. Setting it earlier is harmless because an
-        # unused header is ignored. Held as a SecretStr, so the client itself never
-        # carries the key in the clear; the raw value exists only inside the header
-        # dict built for one request, below. That still is not a licence to log
-        # client internals or a live request object.
+        if self._api_prefix not in ALLOWED_API_PREFIXES:
+            # The rejected value is never quoted back: if a key was pasted into
+            # TEAM_A_API_PREFIX, the message would put it on a console and into a log.
+            allowed = ", ".join(repr(prefix) for prefix in ALLOWED_API_PREFIXES)
+            raise TeamAConfigError(
+                f"TEAM_A_API_PREFIX is not one of the routes Team A serves ({allowed}). "
+                "Adding a route is a deliberate change: extend ALLOWED_API_PREFIXES, cover "
+                "it with a test, and document it."
+            )
+        # Team A requires an API key in production, so a live run needs one here; an
+        # empty or unset key means no X-API-Key header is sent at all, which Team A
+        # answers with 401. Fixture and backtest runs never call Team A and need no key.
+        # Held as a SecretStr, so the client itself never carries the key in the clear;
+        # the raw value exists only inside the header dict built for one request, below.
+        # That still is not a licence to log client internals or a live request object.
         self._api_key = _as_secret(api_key)
-        self._client = client or httpx.Client(base_url=normalize_base_url(base_url), timeout=timeout)
+        # The base URL is checked before any client exists, so a URL carrying a path,
+        # a query or userinfo can neither reach Team A nor be recorded in a run manifest.
+        # An injected client is checked too: it is the URL requests are actually built
+        # from, and `TeamAClient.base_url` reports it.
+        normalized_base_url = normalize_base_url(base_url)
+        effective_base_url = str(client.base_url) if client is not None else normalized_base_url
+        for candidate in (normalized_base_url, effective_base_url):
+            if origin_or_none(candidate) is None:
+                # Never quoted back: a base URL can carry userinfo, and an error message
+                # reaches a console and usually a log.
+                raise TeamAConfigError(
+                    "TEAM_A_BASE_URL must be a bare origin: scheme and host only, with no "
+                    "path, query, fragment or credentials. The route belongs in "
+                    "TEAM_A_API_PREFIX."
+                )
+        self._client = client or httpx.Client(base_url=normalized_base_url, timeout=timeout)
         self._owns_client = client is None
         self.raw_pages: dict[str, list[dict]] = {}
         self.fetched_at: dict[str, str] = {}

@@ -11,6 +11,7 @@ def write_manifest(
     counts: dict,
     endpoints: list[str],
     base_url: str,
+    api_prefix: str,
     fetched_at: dict[str, str],
     checksums: dict[str, str],
     ingestion_counts: dict,
@@ -22,6 +23,13 @@ def write_manifest(
         "as_of_date": as_of_date.isoformat(),
         "started_at": started_at,
         "base_url": base_url,
+        # Route prefix this run actually called, straight from the client. base_url is the
+        # origin and `endpoints` are logical paths, so neither one shows whether the run hit
+        # /customers or /api/v1/customers; this field is what closes that gap. The value can
+        # only be one of TeamAClient.ALLOWED_API_PREFIXES: the client refuses to be built
+        # with anything else, so a key pasted into TEAM_A_API_PREFIX stops there rather than
+        # being sent to Team A and written here.
+        "api_prefix": api_prefix,
         "endpoints": endpoints,
         "fetched_at": fetched_at,
         "counts": counts,

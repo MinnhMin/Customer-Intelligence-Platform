@@ -15,6 +15,7 @@ from customer_intelligence.clients.team_a import (
 )
 from customer_intelligence.pipelines.admission import AsOfDateNotAdmissible, SourceMode
 from customer_intelligence.pipelines.sprint1 import HotelSourceParseError, run_sprint1
+from customer_intelligence.storage.source_read_evidence import write_source_read_evidence
 
 # Sprint 1 pipeline over fixtures plus the Data Quality Report.
 pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
@@ -46,8 +47,8 @@ def _transport_with_transaction_created_at(created_at: str):
 )
 def test_pipeline_uses_vietnam_midnight_for_transaction_cutoff(tmp_path, created_at, expected_revenue):
     transport = httpx.MockTransport(_transport_with_transaction_created_at(created_at))
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     run_id = result["run_id"]
@@ -62,8 +63,8 @@ def test_pipeline_uses_vietnam_midnight_for_transaction_cutoff(tmp_path, created
 def test_sprint1_pipeline_is_reproducible_for_same_input(tmp_path):
     def run_once(name: str) -> dict:
         transport = httpx.MockTransport(fixture_transport)
-        with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-            with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+        with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+            with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
                 result = run_sprint1(client, tmp_path / name / "raw", tmp_path / name / "output", tmp_path / name / "reports", date(2026, 7, 23))
         run_dir = tmp_path / name
         raw_dir = run_dir / "raw" / result["run_id"]
@@ -102,8 +103,8 @@ def _transport_with_structurally_broken_customer(request: httpx.Request) -> http
 
 def test_sprint1_pipeline_ingests_transactions_and_counts_raw_totals(tmp_path):
     transport = httpx.MockTransport(_transport_with_structurally_broken_customer)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     run_id = result["run_id"]
@@ -125,8 +126,8 @@ def test_sprint1_pipeline_ingests_transactions_and_counts_raw_totals(tmp_path):
 
 def test_data_quality_report_is_complete_and_self_contained(tmp_path):
     transport = httpx.MockTransport(fixture_transport)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     report = json.loads((tmp_path / "reports" / result["run_id"] / "data_quality_report.json").read_text(encoding="utf-8"))[0]
@@ -168,12 +169,95 @@ def _transport_with_hotel_orphan_booking(requested_paths: list[str]):
     return transport
 
 
+# Injected instead of reading real Git, so the test never depends on the working tree.
+COMMIT_FOR_RECEIPT = "0123456789abcdef0123456789abcdef01234567"
+
+
+def _recording_transport(requested_paths: list[str]):
+    def transport(request: httpx.Request) -> httpx.Response:
+        requested_paths.append(request.url.path)
+        name = request.url.path.rsplit("/", 1)[-1] + ".json"
+        payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / name).read_text(encoding="utf-8"))
+        return httpx.Response(200, json=payload, request=request)
+
+    return transport
+
+
+@pytest.mark.parametrize(
+    ("api_prefix", "expected_first_path"),
+    [("/api/v1", "/api/v1/customers"), ("", "/customers")],
+)
+def test_manifest_records_the_route_prefix_the_run_actually_called(
+    tmp_path, api_prefix, expected_first_path
+):
+    """base_url is the origin and `endpoints` are logical, so the prefix is what shows the route.
+
+    The empty prefix is a real configuration (the fixtures and the local mock serve at the
+    root), so it is recorded as an empty string rather than left out.
+    """
+    requested_paths: list[str] = []
+    transport = httpx.MockTransport(_recording_transport(requested_paths))
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix=api_prefix, client=http_client) as client:
+            result = run_sprint1(
+                client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23)
+            )
+
+    manifest = json.loads(
+        (tmp_path / "raw" / result["run_id"] / "manifest.json").read_text(encoding="utf-8")
+    )
+
+    assert manifest["api_prefix"] == api_prefix
+    assert manifest["base_url"] == "http://team-a"
+    # Endpoint keys stay logical whichever prefix was used.
+    assert manifest["endpoints"] == ["/customers", "/hotels", "/bookings", "/transactions"]
+    assert requested_paths[0] == expected_first_path
+    assert manifest["base_url"] + manifest["api_prefix"] + "/customers" == (
+        "http://team-a" + expected_first_path
+    )
+
+
+def test_a_receipt_built_from_a_real_run_carries_that_run_route_prefix(tmp_path):
+    """The two halves meet: the pipeline writes the prefix, the receipt reads it back.
+
+    Everything is offline -- the source is a MockTransport and Git is injected -- so no
+    Team A request is made and no receipt is written under docs/.
+    """
+    transport = httpx.MockTransport(_recording_transport([]))
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
+            result = run_sprint1(
+                client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23)
+            )
+
+    def git_runner(args: list[str]) -> str:
+        return COMMIT_FOR_RECEIPT if args[:1] == ["rev-parse"] else ""
+
+    written = write_source_read_evidence(
+        evidence_root=tmp_path / "evidence",
+        run_id=result["run_id"],
+        source_mode=SourceMode.live,
+        raw_dir=tmp_path / "raw",
+        output_dir=tmp_path / "output",
+        report_dir=tmp_path / "reports",
+        git_runner=git_runner,
+    )
+    receipt = json.loads(written.read_text(encoding="utf-8"))
+
+    assert receipt["source"]["api_prefix"] == "/api/v1"
+    assert receipt["source"]["base_url"] == "http://team-a"
+    assert sorted(receipt["source"]["endpoints"]) == [
+        "/bookings", "/customers", "/hotels", "/transactions",
+    ]
+    assert written.is_relative_to(tmp_path)
+
+
 @pytest.mark.smoke
 def test_sprint1_pipeline_acceptance_e2e(tmp_path):
     requested_paths = []
     transport = httpx.MockTransport(_transport_with_hotel_orphan_booking(requested_paths))
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     run_id = result["run_id"]
@@ -281,8 +365,8 @@ def _transport_with_customer_orphan_booking_and_transaction(request: httpx.Reque
 
 def test_customer_orphan_booking_cannot_validate_its_transaction(tmp_path):
     transport = httpx.MockTransport(_transport_with_customer_orphan_booking_and_transaction)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     report = json.loads((tmp_path / "reports" / result["run_id"] / "data_quality_report.json").read_text(encoding="utf-8"))[0]
@@ -304,8 +388,8 @@ def _transport_with_conflicting_duplicate_booking(request: httpx.Request) -> htt
 
 def test_conflicting_duplicate_booking_cannot_contribute_transaction_revenue(tmp_path):
     transport = httpx.MockTransport(_transport_with_conflicting_duplicate_booking)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     run_id = result["run_id"]
@@ -347,8 +431,8 @@ def _transport_with_hotels(rewrite):
 
 def _run_with_hotels(rewrite, tmp_path):
     transport = httpx.MockTransport(_transport_with_hotels(rewrite))
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             return client, run_sprint1(
                 client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23)
             )
@@ -414,8 +498,8 @@ def test_the_stop_message_carries_a_count_and_no_source_data(tmp_path):
 def test_the_hotel_gate_runs_after_all_four_sources_are_materialised(tmp_path):
     """The gate must read a finished parse_errors, not a half-drained generator."""
     transport = httpx.MockTransport(_transport_with_hotels(_drop_city_from_the_second_hotel))
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             with pytest.raises(HotelSourceParseError):
                 run_sprint1(
                     client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23)
@@ -487,8 +571,8 @@ def _client_that_records_requests():
 def test_a_live_run_with_a_future_as_of_date_stops_before_touching_anything(tmp_path):
     requested, transport = _client_that_records_requests()
 
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             with pytest.raises(AsOfDateNotAdmissible) as error:
                 run_sprint1(
                     client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports",
@@ -508,8 +592,8 @@ def test_a_live_run_with_a_future_as_of_date_stops_before_touching_anything(tmp_
 @pytest.mark.parametrize("mode", [SourceMode.fixture, SourceMode.backtest])
 def test_fixture_and_backtest_runs_accept_the_same_future_as_of_date(tmp_path, mode):
     transport = httpx.MockTransport(fixture_transport)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(
                 client, tmp_path / mode / "raw", tmp_path / mode / "output", tmp_path / mode / "reports",
                 FUTURE_AS_OF_DATE, source_mode=mode,
@@ -525,8 +609,8 @@ def test_a_run_that_declares_no_mode_is_treated_as_live(tmp_path):
     """The default is the strict mode, so forgetting to declare one cannot loosen
     the check."""
     transport = httpx.MockTransport(fixture_transport)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             with pytest.raises(AsOfDateNotAdmissible):
                 run_sprint1(
                     client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports",
@@ -555,8 +639,8 @@ def test_a_run_reads_all_four_sources_once_with_no_query_string(tmp_path):
     read once under the current unpaginated contract, and nothing narrows it."""
     requested, transport = _client_that_records_requests()
 
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     assert requested == EXPECTED_SOURCE_URLS
@@ -576,8 +660,8 @@ def test_no_record_is_dropped_for_being_old(tmp_path):
     """The oldest record has to arrive alongside the newest: a run reads the source
     as it stands, not the part of it that changed recently."""
     transport = httpx.MockTransport(_transport_with_spread_customer_timestamps)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     snapshot = json.loads(
@@ -602,8 +686,8 @@ def test_the_manifest_carries_provenance_and_no_resume_marker(tmp_path):
     forbids.
     """
     transport = httpx.MockTransport(fixture_transport)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     manifest = json.loads(
@@ -665,8 +749,8 @@ def _fixture_row_counts() -> dict:
 def test_a_paginated_source_is_read_in_full_across_all_four_endpoints(tmp_path):
     expected = _fixture_row_counts()
 
-    with httpx.Client(base_url="http://team-a/api/v1", transport=_paginated_fixture_transport()) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=_paginated_fixture_transport()) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     # Every endpoint needed more than one page, so this really exercised paging.
@@ -689,12 +773,12 @@ def test_a_paginated_source_is_read_in_full_across_all_four_endpoints(tmp_path):
 def test_a_paginated_run_produces_the_same_output_as_an_unpaginated_one(tmp_path):
     """Paging is a transport detail: the published datasets must not notice it."""
     unpaginated = httpx.MockTransport(fixture_transport)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=unpaginated) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=unpaginated) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             one = run_sprint1(client, tmp_path / "a" / "raw", tmp_path / "a" / "output", tmp_path / "a" / "reports", date(2026, 7, 23))
 
-    with httpx.Client(base_url="http://team-a/api/v1", transport=_paginated_fixture_transport()) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=_paginated_fixture_transport()) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             many = run_sprint1(client, tmp_path / "b" / "raw", tmp_path / "b" / "output", tmp_path / "b" / "reports", date(2026, 7, 23))
 
     def features(root, run_id):
@@ -710,8 +794,8 @@ def test_a_pagination_fault_on_any_endpoint_stops_the_run_before_publishing(tmp_
     broken = {"success": True, "message": "OK", "data": []}
     transport = _paginated_fixture_transport(break_page=(endpoint, 2, broken))
 
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             with pytest.raises(TeamAPaginationError):
                 run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
@@ -733,8 +817,8 @@ def _manifest_of(tmp_path, run_id) -> dict:
 
 def test_the_manifest_records_ingestion_counts_for_all_four_endpoints(tmp_path):
     transport = httpx.MockTransport(fixture_transport)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     counts = _manifest_of(tmp_path, result["run_id"])["ingestion_counts"]
@@ -750,8 +834,8 @@ def test_the_manifest_records_ingestion_counts_for_all_four_endpoints(tmp_path):
 
 def test_an_unparseable_row_shows_up_as_one_failed_row_in_the_manifest(tmp_path):
     transport = httpx.MockTransport(_transport_with_structurally_broken_customer)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     manifest = _manifest_of(tmp_path, result["run_id"])
@@ -769,8 +853,8 @@ def test_an_unparseable_row_shows_up_as_one_failed_row_in_the_manifest(tmp_path)
 def test_counts_cover_every_page_of_a_paginated_source(tmp_path):
     """The fixtures are served in pages of two, so a count taken from the first
     page alone would be short for every endpoint."""
-    with httpx.Client(base_url="http://team-a/api/v1", transport=_paginated_fixture_transport()) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=_paginated_fixture_transport()) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     counts = _manifest_of(tmp_path, result["run_id"])["ingestion_counts"]
@@ -786,8 +870,8 @@ def test_a_hotel_parse_error_still_stops_the_run_and_still_counts_the_rows(tmp_p
     """The fail-fast policy is unchanged; the counts are simply available on the
     client afterwards, because all four sources were read before the gate."""
     transport = httpx.MockTransport(_transport_with_hotels(_drop_city_from_the_second_hotel))
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             with pytest.raises(HotelSourceParseError):
                 run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
@@ -809,8 +893,8 @@ def test_a_hotel_parse_error_still_stops_the_run_and_still_counts_the_rows(tmp_p
 
 def test_the_manifest_carries_one_telemetry_entry_per_request(tmp_path):
     transport = httpx.MockTransport(fixture_transport)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     manifest = _manifest_of(tmp_path, result["run_id"])
@@ -829,8 +913,8 @@ def test_the_manifest_carries_one_telemetry_entry_per_request(tmp_path):
 
 
 def test_a_paginated_run_records_every_page_and_agrees_with_the_counts(tmp_path):
-    with httpx.Client(base_url="http://team-a/api/v1", transport=_paginated_fixture_transport()) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=_paginated_fixture_transport()) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     manifest = _manifest_of(tmp_path, result["run_id"])
@@ -850,8 +934,11 @@ def test_the_published_telemetry_carries_nothing_from_the_payload(tmp_path):
     """The fixtures hold real-looking names, emails and phone numbers; none of it
     may travel with the provenance."""
     transport = httpx.MockTransport(fixture_transport)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client, api_key="sentinel-key-for-a-test") as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient(
+            "http://team-a", api_prefix="/api/v1", client=http_client,
+            api_key="sentinel-key-for-a-test",
+        ) as client:
             result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
     rendered = json.dumps(_manifest_of(tmp_path, result["run_id"])["source_request_telemetry"])
@@ -872,8 +959,8 @@ def test_a_failing_endpoint_leaves_telemetry_on_the_client_and_no_manifest(tmp_p
             return httpx.Response(503, json={"detail": "unavailable"}, request=request)
         return fixture_transport(request)
 
-    with httpx.Client(base_url="http://team-a/api/v1", transport=httpx.MockTransport(transport)) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=httpx.MockTransport(transport)) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             with pytest.raises(TeamAApiError):
                 run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 

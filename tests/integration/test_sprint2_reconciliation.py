@@ -72,7 +72,9 @@ def team_a_mock_url():
         pytest.fail("Team A mock server did not start.")
 
     try:
-        yield f"http://127.0.0.1:{port}/api/v1"
+        # An origin: the /api/v1 the mock mounts is the client's route prefix, not part
+        # of the base URL.
+        yield f"http://127.0.0.1:{port}"
     finally:
         server.should_exit = True
         thread.join(timeout=5)

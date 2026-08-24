@@ -25,8 +25,8 @@ def fixture_transport(request: httpx.Request) -> httpx.Response:
 
 def _run_sprint1(tmp_path) -> dict:
     transport = httpx.MockTransport(fixture_transport)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             return run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
 
 
@@ -101,8 +101,8 @@ def _transport_with_conflicting_duplicate_booking(request: httpx.Request) -> htt
 
 def test_prevalidation_carries_forward_sprint1_conflicting_duplicate_booking(tmp_path):
     transport = httpx.MockTransport(_transport_with_conflicting_duplicate_booking)
-    with httpx.Client(base_url="http://team-a/api/v1", transport=transport) as http_client:
-        with TeamAClient("http://team-a/api/v1", client=http_client) as client:
+    with httpx.Client(base_url="http://team-a", transport=transport) as http_client:
+        with TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             sprint1_result = run_sprint1(client, tmp_path / "raw", tmp_path / "output", tmp_path / "reports", date(2026, 7, 23))
     source_run_id = sprint1_result["run_id"]
 

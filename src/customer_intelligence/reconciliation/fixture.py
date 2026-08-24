@@ -519,14 +519,16 @@ def build_reconciliation_fixture(
         source_mode = "mock_transport"
         transport = _mock_transport(pages)
         with httpx.Client(
-            base_url="http://team-a/api/v1", transport=transport
-        ) as http_client, TeamAClient("http://team-a/api/v1", client=http_client) as client:
+            base_url="http://team-a", transport=transport
+        ) as http_client, TeamAClient("http://team-a", api_prefix="/api/v1", client=http_client) as client:
             sprint1 = run_sprint1(
                 client, raw_dir, output_dir, report_dir, as_of_date, source_mode=SourceMode.fixture,
             )
     else:
         source_mode = "http"
-        with TeamAClient(team_a_base_url) as client:
+        # team_a_mock mounts the four endpoints under /api/v1, and the base URL is an
+        # origin only, so the prefix is passed separately here as it is everywhere else.
+        with TeamAClient(team_a_base_url, api_prefix="/api/v1") as client:
             sprint1 = run_sprint1(
                 client, raw_dir, output_dir, report_dir, as_of_date, source_mode=SourceMode.fixture,
             )
