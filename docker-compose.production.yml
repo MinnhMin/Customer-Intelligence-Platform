@@ -1,7 +1,6 @@
 services:
   api:
-    image: customer-intelligence:local
-    build: .
+    image: ${IMAGE_REF:-customer-intelligence:local}
     command: ["uvicorn", "customer_intelligence.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
     env_file:
       - ${API_ENV_FILE:-.env.api}
@@ -15,8 +14,7 @@ services:
     restart: unless-stopped
 
   dashboard:
-    image: customer-intelligence:local
-    build: .
+    image: ${IMAGE_REF:-customer-intelligence:local}
     command: ["streamlit", "run", "src/customer_intelligence/dashboard/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
     env_file:
       - ${DASHBOARD_ENV_FILE:-.env.dashboard}
@@ -41,8 +39,7 @@ services:
     restart: unless-stopped
 
   pipeline:
-    image: customer-intelligence:local
-    build: .
+    image: ${IMAGE_REF:-customer-intelligence:local}
     command: ["python", "-m", "customer_intelligence.pipelines.production"]
     profiles: ["pipeline"]
     env_file:

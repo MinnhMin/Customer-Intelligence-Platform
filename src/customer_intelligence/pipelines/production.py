@@ -7,6 +7,7 @@ from typing import Any
 
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.config import Settings
+from customer_intelligence.pipelines.admission import today_in_snapshot_timezone
 from customer_intelligence.pipelines.sprint1 import run_sprint1
 from customer_intelligence.pipelines.sprint2 import (
     run_sprint2_prevalidation,
@@ -73,7 +74,7 @@ def run_production_pipeline(
             settings.raw_snapshot_dir,
             settings.output_dir,
             settings.report_dir,
-            as_of_date or date.today(),
+            as_of_date or today_in_snapshot_timezone(),
             source_mode=settings.sprint1_source_mode,
         )
         prevalidation = run_sprint2_prevalidation(source["run_id"], settings.output_dir, settings.report_dir)

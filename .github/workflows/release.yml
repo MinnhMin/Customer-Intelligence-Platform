@@ -6,6 +6,8 @@ on:
 
 permissions:
   contents: read
+  packages: write
+  id-token: write
 
 concurrency:
   group: production-release
@@ -23,25 +25,80 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
       - run: python -B -m pytest -q
-      - name: Verify Render deploy hooks
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build and push production image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/vuong020304/customer-intelligence:${{ github.sha }}
+            ghcr.io/vuong020304/customer-intelligence:main
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Make GHCR package public
         env:
-          RENDER_API_DEPLOY_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
-          RENDER_DASHBOARD_DEPLOY_HOOK: ${{ secrets.RENDER_DASHBOARD_DEPLOY_HOOK }}
-          RENDER_PIPELINE_DEPLOY_HOOK: ${{ secrets.RENDER_PIPELINE_DEPLOY_HOOK }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for name in RENDER_API_DEPLOY_HOOK RENDER_DASHBOARD_DEPLOY_HOOK RENDER_PIPELINE_DEPLOY_HOOK; do
-            value="${!name}"
-            if [[ ! "$value" =~ ^https:// ]]; then
-              echo "::error title=Missing or invalid Render deploy hook::$name must be a non-empty HTTPS URL in the production environment."
+          gh api --method PATCH /user/packages/container/customer-intelligence -f visibility=public
+      - name: Configure AWS credentials through GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: customer-intelligence-production
+      - name: Send SSM deployment command
+        id: deploy
+        env:
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: |
+          COMMAND_ID="$({
+            aws ssm send-command \
+              --document-name AWS-RunShellScript \
+              --instance-ids "$EC2_INSTANCE_ID" \
+              --comment "Customer Intelligence ${GITHUB_SHA}" \
+              --parameters "{\"commands\":[\"echo IMAGE_REF=ghcr.io/vuong020304/customer-intelligence:${GITHUB_SHA} > /opt/customer-intelligence/.env.deployment\",\"chmod 600 /opt/customer-intelligence/.env.deployment\",\"/opt/customer-intelligence/scripts/deploy-production.sh\"]}" \
+              --query 'Command.CommandId' \
+              --output text
+          })"
+          echo "command_id=$COMMAND_ID" >> "$GITHUB_OUTPUT"
+      - name: Wait for SSM deployment
+        env:
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          COMMAND_ID: ${{ steps.deploy.outputs.command_id }}
+        run: |
+          for attempt in $(seq 1 60); do
+            if ! STATUS="$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$EC2_INSTANCE_ID" \
+              --query Status \
+              --output text 2>&1)"; then
+              if [[ "$STATUS" == *InvocationDoesNotExist* ]]; then
+                echo "SSM invocation is not visible yet; retrying" >&2
+                sleep 5
+                continue
+              fi
+              echo "$STATUS" >&2
               exit 1
             fi
+            echo "SSM deployment status: $STATUS"
+            case "$STATUS" in
+              Success)
+                exit 0
+                ;;
+              Failed|Cancelled|Cancelling|TimedOut|Undeliverable|Terminated)
+                echo "SSM deployment failed with status: $STATUS" >&2
+                exit 1
+                ;;
+            esac
+            sleep 5
           done
-      - name: Trigger Render deployments
-        env:
-          RENDER_API_DEPLOY_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
-          RENDER_DASHBOARD_DEPLOY_HOOK: ${{ secrets.RENDER_DASHBOARD_DEPLOY_HOOK }}
-          RENDER_PIPELINE_DEPLOY_HOOK: ${{ secrets.RENDER_PIPELINE_DEPLOY_HOOK }}
-        run: |
-          curl --fail --silent --show-error --request POST "$RENDER_API_DEPLOY_HOOK"
-          curl --fail --silent --show-error --request POST "$RENDER_DASHBOARD_DEPLOY_HOOK"
-          curl --fail --silent --show-error --request POST "$RENDER_PIPELINE_DEPLOY_HOOK"
+          echo "SSM deployment did not finish within five minutes" >&2
+          exit 1

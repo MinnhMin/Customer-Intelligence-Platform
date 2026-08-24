@@ -1,0 +1,12 @@
+[Unit]
+Description=Customer Intelligence daily production pipeline
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/customer-intelligence
+EnvironmentFile=/opt/customer-intelligence/.env.deployment
+ExecStart=/usr/bin/docker compose -f /opt/customer-intelligence/docker-compose.production.yml --profile pipeline run --rm pipeline
+TimeoutStartSec=0

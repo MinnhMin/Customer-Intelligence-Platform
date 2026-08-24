@@ -1,0 +1,9 @@
+[Unit]
+Description=Synchronize the Customer Intelligence DuckDNS record
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/customer-intelligence/duckdns.env
+ExecStart=/bin/sh -c 'response=$(/usr/bin/curl --fail --silent --show-error "https://www.duckdns.org/update?domains=${DUCKDNS_DOMAIN}&token=${DUCKDNS_TOKEN}&ip=") && [ "$response" = OK ]'

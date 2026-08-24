@@ -15,24 +15,6 @@ customer-intelligence.duckdns.org {
         reverse_proxy api:8000
     }
 
-    handle /health {
-        reverse_proxy api:8000
-    }
-
-    handle /customers {
-        reverse_proxy api:8000
-    }
-
-    handle /segments {
-        reverse_proxy api:8000
-    }
-
-    handle /customer/* {
-        reverse_proxy api:8000
-    }
-
-    redir /docs /api/docs 308
-
     handle {
         reverse_proxy dashboard:8501
     }
