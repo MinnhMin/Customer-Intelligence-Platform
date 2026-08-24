@@ -23,6 +23,19 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
       - run: python -B -m pytest -q
+      - name: Verify Render deploy hooks
+        env:
+          RENDER_API_DEPLOY_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
+          RENDER_DASHBOARD_DEPLOY_HOOK: ${{ secrets.RENDER_DASHBOARD_DEPLOY_HOOK }}
+          RENDER_PIPELINE_DEPLOY_HOOK: ${{ secrets.RENDER_PIPELINE_DEPLOY_HOOK }}
+        run: |
+          for name in RENDER_API_DEPLOY_HOOK RENDER_DASHBOARD_DEPLOY_HOOK RENDER_PIPELINE_DEPLOY_HOOK; do
+            value="${!name}"
+            if [[ ! "$value" =~ ^https:// ]]; then
+              echo "::error title=Missing or invalid Render deploy hook::$name must be a non-empty HTTPS URL in the production environment."
+              exit 1
+            fi
+          done
       - name: Trigger Render deployments
         env:
           RENDER_API_DEPLOY_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
