@@ -333,9 +333,10 @@ Role chỉ được gọi `AWS-RunShellScript` trên instance trên. Trust polic
 client ID `sts.amazonaws.com`, rồi dùng IAM Policy Simulator để kiểm tra role không gọi
 được S3, IAM, EC2 termination hoặc SSM trên instance khác.
 
-GHCR package phải public sau lần publish thành công đầu tiên để EC2 pull image không cần
-registry credential. Không ghi `TEAM_A_API_KEY`, DuckDNS token hay bất kỳ file `.env.*`
-nào vào Git, image hoặc log Actions.
+GHCR package phải được chuyển sang public thủ công trong GitHub Package settings ngay sau
+lần publish thành công đầu tiên, trước khi EC2 pull image mà không cần registry credential.
+Không ghi `TEAM_A_API_KEY`, DuckDNS token hay bất kỳ file `.env.*` nào vào Git, image hoặc
+log Actions.
 
 ### 7.1. Bootstrap EC2 qua Session Manager
 

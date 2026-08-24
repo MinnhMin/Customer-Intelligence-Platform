@@ -38,18 +38,21 @@ push to main
 | IAM trust policy for GitHub `production` | Complete: OIDC audience and exact `production` subject applied |
 | GitHub `production` environment variables | Complete: `AWS_REGION`, `EC2_INSTANCE_ID`, and `AWS_ROLE_TO_ASSUME` configured |
 | GitHub `production` deployment branch restriction | Complete: only `main` is allowed |
-| EC2 Git/Compose bootstrap | In progress: root SSH authentication, `origin/dev` fetch, and candidate checkout complete; verify Git state and migrate Caddy next |
+| EC2 Git/Compose bootstrap | Complete: EC2 is checked out at `origin/dev` commit `7e3fb78`; Caddy is Compose-managed and public API, v1 docs, and Dashboard checks were confirmed |
 | EC2 GitHub deploy key | Complete: registered read-only as `customer-intelligence-ec2` |
 | EC2 preflight on 2026-08-24 | Git `2.53.0`, Docker `29.1.3`, and Compose v2 `2.40.3` are installed; use Docker through `sudo` because `ssm-user` cannot read its own Docker config |
 | EC2 serving containers on 2026-08-24 | Manual `customer-intelligence-caddy` and local-image API/Dashboard are running; `/opt/customer-intelligence` has runtime `.env.*`, legacy `docker-compose.yml`, and no Git repository |
 | First merge from `dev` to `main` | Not yet performed |
-| First GHCR publication and SSM deployment | Not yet performed |
+| First GHCR publication | Complete: package `customer-intelligence` was made public manually |
+| First SSM deployment | Pending: the initial release stopped at the removed GHCR visibility API call |
 | systemd pipeline and DuckDNS timers | Not yet confirmed |
-| Deploy-script executable-bit fix | Implemented and tested locally; must be committed and merged into `dev` before the first `main` release |
+| Deploy-script executable-bit fix | Complete: `0419acb` merged into `dev` as part of `7e3fb78`; source mode is `100755` |
+| GHCR visibility workflow hotfix | Implemented and verified locally; commit and merge through `dev` before rerunning release |
 
 ## Completed Repository Work
 
 - `.github/workflows/release.yml` tests on pushes to `main`, publishes an immutable GHCR image, assumes AWS through OIDC, sends an SSM command, and polls its result.
+- GHCR package visibility is configured manually once in GitHub Package settings. The workflow does not call the failing package-visibility REST endpoint.
 - `docker-compose.production.yml` runs API, Dashboard, and Pipeline from `IMAGE_REF`; only Caddy exposes ports `80` and `443`.
 - `scripts/deploy-production.sh` fetches `origin/main`, resets only tracked files, pulls the immutable image, recreates serving containers, and checks `/api/health`.
 - `scripts/deploy-production.sh` is tracked as executable (`100755`), so SSM can execute it after every `git reset --hard origin/main`.
@@ -75,7 +78,7 @@ ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJoirohy19FIocS0F2jq8emW3F3H56wUNYsbrXWI3Lst
 
 Run these sections in order. Do not merge `dev` into `main` until sections 1 through 4 are complete.
 
-Before the first `main` merge, commit the executable-bit fix and its regression test, then merge that commit into `dev`. Otherwise the first release may work from the host-local `chmod`, but a later deployment can reset the script to non-executable mode and fail before deployment starts.
+The executable-bit fix is merged in `dev` as `0419acb`. Refresh the EC2 checkout to `origin/dev` before the first `main` merge; otherwise a later deployment can reset the script to non-executable mode and fail before deployment starts.
 
 ### 1. Create the AWS OIDC Provider
 
@@ -258,3 +261,4 @@ sudo systemctl status customer-intelligence-duckdns.service --no-pager
 - SSH port `22` stays closed. Use Session Manager for host administration.
 - A failed pipeline does not publish a new S3 `current.json` pointer; serving applications continue using the previous published run.
 - If an EC2 restart changes the public IPv4, DuckDNS updates it on boot and every five minutes. Verify DNS and HTTPS after a maintenance-window restart.
+- If a release fails with `gh: Not Found (HTTP 404)` at a `gh api ... visibility=public` command, make the package public in GitHub Package settings and remove that workflow step before rerunning. Do not add a PAT or AWS credential to work around it.
