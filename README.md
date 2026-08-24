@@ -6,7 +6,7 @@ sao**. Mọi gợi ý đều kèm quy tắc đã áp dụng cùng bằng chứng
 
 README này là **cổng vào**. Nó đủ để một người ngoài Team B cài đặt, chạy được luồng demo
 và biết đọc tiếp tài liệu nào. Chi tiết schema, công thức và từng rule nằm trong các tài
-liệu được liên kết ở [mục 10](#10-danh-mục-tài-liệu).
+liệu được liên kết ở [mục 11](#11-danh-mục-tài-liệu).
 
 ## 1. Kiến trúc
 
@@ -124,10 +124,23 @@ thay đổi, và không có biến cấu hình nào để bật nó. `updated_at
 ghi, không phải mốc để giới hạn phạm vi đọc — chi tiết và lý do nằm trong
 [Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md).
 
-Client đọc được **cả response chưa phân trang lẫn đã phân trang**: response nào không có
-khối `pagination` thì đọc một lần như hiện nay, response nào có thì client lặp cho tới khi
-nhận đủ `pagination.total` row. Không cần cấu hình gì để chuyển giữa hai dạng. Việc kiểm
-chứng trên môi trường Team A thật chỉ làm **sau khi Team A thông báo pagination đã deploy**.
+**Nguồn Team A hiện là hybrid, và client tự thích ứng theo từng response.** Chính response
+quyết định cách đọc, không phải một biến cấu hình:
+
+| Endpoint | Contract hiện tại | Client làm gì |
+|---|---|---|
+| `/customers`, `/bookings`, `/hotels` | Response có khối `pagination {page, page_size, total}` | Lặp cho tới khi số row thô nhận được bằng `pagination.total` |
+| `/transactions` | Contract hiện tại không có query pagination, response không có khối `pagination` | Đọc một response dữ liệu đầy đủ |
+
+Không cần cấu hình gì để chuyển giữa hai dạng, và không phải đặt trước endpoint nào thuộc
+dạng nào: nếu Team A thêm `pagination` cho `/transactions`, client chuyển sang lặp mà không
+cần sửa code hay biến môi trường.
+
+**Số row của mỗi lần chạy là dữ liệu của lần chạy đó, không phải hằng số.** Tài liệu này
+không ghim con số nào làm giá trị kỳ vọng; số row thực tế nằm trong `ingestion_counts` của
+manifest và trong receipt của lần chạy tương ứng. Đã có một lần đọc nguồn live được ghi
+nhận:
+[receipt 20260824T041940Z-9f58f1ce](docs/sprint1/evidence/20260824T041940Z-9f58f1ce/team_a_source_read.json).
 
 Client bắt được các lỗi phân trang mà nó thấy được từ response, nhưng **không** tự bảo
 đảm được rằng nhiều trang cùng thuộc một thời điểm — điều đó phụ thuộc cam kết của phía
@@ -408,7 +421,7 @@ không có `request_id`. Khi báo lỗi, gửi `request_id` cùng các `run_id` 
 - [Team A Contract và Data Dictionary](docs/sprint1/vuong020304/team_a_contract_data_dictionary.md) — bốn endpoint nguồn và quan hệ dữ liệu.
 - [Data Quality Report](docs/sprint1/toan/data_quality_report.md) — cách ghi nhận vấn đề chất lượng dữ liệu.
 
-## 11. Kiểm thử
+## 12. Kiểm thử
 
 Toàn bộ test tự động chạy offline: không có test nào gọi API thật của Team A hay Team C.
 Các suite là những cách chọn khác nhau trên cùng một bộ test.
@@ -443,7 +456,7 @@ marker nào vẫn luôn chạy trong đó. Đừng cộng ba suite kia lại đ�
 trên API đang chạy. Kiểm chứng với dữ liệu Team A thật nằm ngoài pytest và phải được chạy
 theo quy trình integration/evidence riêng.
 
-### 11.1. Quality gate trên CI
+### 12.1. Quality gate trên CI
 
 Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy đúng bộ test offline ở
 trên, không thêm bộ nào khác.
