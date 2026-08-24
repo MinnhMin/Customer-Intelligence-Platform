@@ -114,7 +114,7 @@ Các task sau không tính vào Sprint Goal bắt buộc; task chưa triển kha
 
 ### Tích hợp Team C và phát hành
 
-- [ ] `S3-INT-02` Kiểm thử tích hợp API với Team C — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-ANL-02`, `S3-ANL-03`, `S3-INT-01`, `S3-DOC-01`
+- [x] `S3-INT-02` Kiểm thử tích hợp API với Team C — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-ANL-02`, `S3-ANL-03`, `S3-INT-01`, `S3-DOC-01` — **Trạng thái:** `DONE` theo xác nhận Team C ngày `2026-08-21`; artifact: [xác nhận nghiệm thu](../docs/sprint3/vuong020304/s3_int_02_team_c_integration_evidence.md)
 - [ ] `S3-INT-03` Xác minh phát hành v1.0 đầu-cuối — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-INT-02`, `S3-ANL-04`, `S3-DOC-01`, `S3-DOC-02`, `S3-DOC-03`, `S3-DOC-04`, `S3-DOC-05`, `S3-DOC-06`, `S3-DOC-07`
 - [x] `S3-DOC-01` Viết Integration Guide cho Team C — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-INT-01`, `S3-ANL-03` — **Trạng thái:** `DONE` theo chỉ đạo owner; artifact: [Team C Integration Guide v1.0](../docs/sprint3/vuong020304/team_c_integration_guide_v1.md); contract test: [test_sprint3_team_c_integration_guide.py](../tests/contract/test_sprint3_team_c_integration_guide.py) (`15 passed`); Team C vẫn nộp bằng chứng AI Concierge tại `S3-INT-02`
 - [x] `S3-DOC-02` Phát hành Rule Document — **Owner:** Cao Đặng Quốc Vương — **Priority:** P0 — **Phụ thuộc:** `S3-C360-03`, `S3-DATA-04` — **Trạng thái:** `DONE`, artifact: [Rule Document v1.0](../docs/sprint3/vuong020304/recommendation_rule_document_v1.md); contract test: [test_sprint3_rule_document.py](../tests/contract/test_sprint3_rule_document.py) (`8 passed`)
