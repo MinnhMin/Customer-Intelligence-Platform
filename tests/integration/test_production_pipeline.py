@@ -3,12 +3,14 @@ from datetime import date
 from pathlib import Path
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from customer_intelligence.api import app as api_app
 from customer_intelligence.clients.team_a import TeamAClient
 from customer_intelligence.config import Settings
 from customer_intelligence.pipelines.admission import SourceMode
+from customer_intelligence.pipelines import production
 from customer_intelligence.pipelines.production import run_production_pipeline
 from customer_intelligence.storage.artifact_store import ArtifactStoreError
 
@@ -31,6 +33,31 @@ def _transport(request: httpx.Request) -> httpx.Response:
     name = request.url.path.rsplit("/", 1)[-1] + ".json"
     payload = json.loads((ROOT / "team-b-api-contract" / "mock-data" / name).read_text(encoding="utf-8"))
     return httpx.Response(200, json=payload, request=request)
+
+
+def test_production_pipeline_defaults_to_snapshot_timezone_date(tmp_path, monkeypatch):
+    expected = date(2026, 8, 22)
+    captured = {}
+
+    def capture_date(client, raw_snapshot_dir, output_dir, report_dir, as_of_date, *, source_mode):
+        captured["as_of_date"] = as_of_date
+        raise RuntimeError("stop after capturing the date")
+
+    monkeypatch.setattr(production, "today_in_snapshot_timezone", lambda: expected)
+    monkeypatch.setattr(production, "run_sprint1", capture_date)
+
+    settings = Settings(
+        raw_snapshot_dir=tmp_path / "raw",
+        output_dir=tmp_path / "output",
+        report_dir=tmp_path / "reports",
+        sprint1_source_mode=SourceMode.fixture,
+    )
+
+    with TeamAClient("http://team-a") as client:
+        with pytest.raises(RuntimeError, match="stop after capturing the date"):
+            production.run_production_pipeline(settings, client=client, store=RecordingStore())
+
+    assert captured["as_of_date"] == expected
 
 
 def test_production_pipeline_publishes_after_all_dataset_stages_complete(tmp_path):
