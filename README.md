@@ -92,6 +92,7 @@ những biến cần cho v1.0:
 | `TEAM_A_API_PREFIX` | Route prefix ghép trước `/customers`, `/bookings`, `/hotels`, `/transactions`. Team A live hiện phục vụ dưới `/api/v1`, nên **phải đặt `TEAM_A_API_PREFIX=/api/v1`**. Mặc định trong code vẫn là chuỗi rỗng, không đặt thì mọi request rơi vào `404`. Chỉ nhận hai giá trị: rỗng hoặc `/api/v1`; giá trị khác làm lệnh dừng ngay trước khi gọi Team A |
 | `TEAM_A_API_KEY` | Team A đã bật authentication, nên **bắt buộc cho mọi lần chạy `live`**: có giá trị thì mỗi request mang header `X-API-Key`, để trống thì không gửi header nào và Team A trả `401`. Vẫn tùy chọn với mode `fixture`/`backtest` |
 | `CUSTOMER_INTELLIGENCE_API_KEY` | Khóa inbound cho Team C gọi API Team B. **Bắt buộc khi phục vụ mọi data route**; để trống hoặc thiếu thì API fail-closed bằng `503 API_AUTH_NOT_CONFIGURED` |
+| `API_PUBLIC_PREFIX` | Prefix reverse proxy mà Swagger Sprint 2 dùng trong `servers`: rỗng khi Uvicorn chạy trực tiếp; đặt `/api` trong EC2 `.env.api` vì Caddy strip prefix trước khi proxy vào API |
 | `TEAM_A_TIMEOUT_SECONDS` | Timeout mỗi request tới Team A (mặc định `10`) |
 | `SPRINT1_SOURCE_MODE` | Sprint 1 đọc dữ liệu từ đâu: `live`, `fixture` hoặc `backtest`. Mặc định `live` |
 | `RAW_SNAPSHOT_DIR` | Nơi lưu snapshot thô của mỗi lần ingest (mặc định `data/raw`) |
@@ -120,6 +121,10 @@ header `X-API-Key` mang giá trị của `CUSTOMER_INTELLIGENCE_API_KEY`. `/heal
 `/openapi.json`, `/v1/docs`, `/v1/openapi.json` và `/docs/oauth2-redirect` vẫn public.
 `TEAM_A_API_KEY` là credential outbound riêng cho Team B -> Team A; không dùng nó cho
 inbound API của Team B.
+
+Swagger Sprint 2 dùng `API_PUBLIC_PREFIX` làm `servers` URL. Local Uvicorn để trống
+để Try it out gọi trực tiếp `/customers`; production EC2 đặt `API_PUBLIC_PREFIX=/api`
+để Try it out gọi `/api/customers`, là route Caddy chuyển vào API container.
 
 Tạo key local hoặc production mà không ghi nó vào repository:
 
@@ -418,8 +423,9 @@ copy `team-c-api-contract/openapi.yaml`, nên API phải đặt
 `CANONICAL_CONTRACT_PATH=/app/team-c-api-contract/openapi.yaml` như file Compose đã làm.
 
 Trên host có Docker, tạo ba file ignored từ `.env.example`: `.env.api`, `.env.dashboard`
-và `.env.pipeline`. `.env.api` phải chứa `CUSTOMER_INTELLIGENCE_API_KEY` và credential S3
-read-only; giữ file ở mode `600`. `.env.dashboard` không nhận inbound API key. `.env.pipeline`
+và `.env.pipeline`. `.env.api` phải chứa `CUSTOMER_INTELLIGENCE_API_KEY`,
+`API_PUBLIC_PREFIX=/api` và credential S3 read-only; giữ file ở mode `600`.
+`.env.dashboard` không nhận inbound API key. `.env.pipeline`
 chỉ có `TEAM_A_API_KEY` và credential S3 được phép ghi; pipeline tự tạo key tạm cho
 reconciliation in-process và không cần inbound API key. Sau đó chạy API và Dashboard:
 

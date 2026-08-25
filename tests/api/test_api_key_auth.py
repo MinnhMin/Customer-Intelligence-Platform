@@ -16,6 +16,13 @@ DATA_PATHS = (
     "/v1/customer/1/insight",
     "/v1/customer/1/recommendation",
 )
+SPRINT2_OPENAPI_PATHS = (
+    "/customers",
+    "/segments",
+    "/customer/{id}/profile",
+    "/customer/{id}/segment",
+    "/customer/{id}/score",
+)
 
 
 def test_data_routes_reject_missing_key(ready_settings):
@@ -72,3 +79,30 @@ def test_missing_server_key_fails_closed_with_503(ready_settings):
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "API_AUTH_NOT_CONFIGURED"
     assert TEST_API_KEY not in response.text
+
+
+def test_sprint2_openapi_declares_api_key_per_data_route(ready_settings):
+    schema = TestClient(create_app(ready_settings)).get("/openapi.json").json()
+
+    assert schema["components"]["securitySchemes"]["XApiKey"] == {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+    }
+    for path in SPRINT2_OPENAPI_PATHS:
+        assert schema["paths"][path]["get"]["security"] == [{"XApiKey": []}]
+    assert "security" not in schema["paths"]["/health"]["get"]
+    assert not any(path.startswith("/v1/") for path in schema["paths"])
+
+
+def test_sprint2_openapi_uses_configured_public_api_prefix(ready_settings):
+    settings = ready_settings.model_copy(update={"api_public_prefix": "/api"})
+    schema = TestClient(create_app(settings)).get("/openapi.json").json()
+
+    assert schema["servers"] == [{"url": "/api"}]
+
+
+def test_sprint2_openapi_keeps_direct_uvicorn_origin_when_prefix_is_blank(ready_settings):
+    schema = TestClient(create_app(ready_settings)).get("/openapi.json").json()
+
+    assert "servers" not in schema
