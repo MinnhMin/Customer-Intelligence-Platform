@@ -38,7 +38,7 @@ push to main
 | IAM trust policy for GitHub `production` | Complete: OIDC audience and immutable repository/environment subject applied |
 | GitHub `production` environment variables | Complete: `AWS_REGION`, `EC2_INSTANCE_ID`, and `AWS_ROLE_TO_ASSUME` configured |
 | GitHub `production` deployment branch restriction | Complete: only `main` is allowed |
-| EC2 Git/Compose bootstrap | Complete: EC2 is checked out at `origin/dev` commit `7e3fb78`; Caddy is Compose-managed and public API, v1 docs, and Dashboard checks were confirmed |
+| EC2 Git/Compose bootstrap | Complete: the historical bootstrap used `origin/dev` commit `7e3fb78`; Caddy is Compose-managed and public API, v1 docs, and Dashboard checks were confirmed |
 | EC2 GitHub deploy key | Complete: registered read-only as `customer-intelligence-ec2` |
 | EC2 preflight on 2026-08-24 | Git `2.53.0`, Docker `29.1.3`, and Compose v2 `2.40.3` are installed; use Docker through `sudo` because `ssm-user` cannot read its own Docker config |
 | EC2 serving containers on 2026-08-24 | Compose-managed Caddy and local-image API/Dashboard are running; `/opt/customer-intelligence` retains runtime `.env.*` and `customer-intelligence.tar` |
@@ -46,7 +46,8 @@ push to main
 | First GHCR publication | Complete: package `customer-intelligence` was made public manually |
 | First SSM deployment | Complete: `safe.directory` is configured system-wide for `/opt/customer-intelligence` so the SSM user can run the deploy script |
 | First AWS OIDC attempt | Complete: AWS trust policy now matches the public OIDC claims logged by the release |
-| systemd pipeline and DuckDNS timers | Not yet confirmed |
+| systemd pipeline timer | Confirmed 2026-08-25: enabled and active; next run 19:00 UTC; the scheduled execution is not independently verified |
+| DuckDNS timer | Optional; not installed by design. Use only when EC2 has no Elastic IP and automatic DNS refresh is required |
 | Deploy-script executable-bit fix | Complete: `0419acb` merged into `dev` as part of `7e3fb78`; source mode is `100755` |
 | GHCR visibility workflow hotfix | Complete: `e390fd4` merged into `dev` as part of `a2ca8e8` |
 
@@ -59,7 +60,8 @@ push to main
 - `scripts/deploy-production.sh` is tracked as executable (`100755`), so SSM can execute it after every `git reset --hard origin/main`.
 - `Caddyfile` routes `/api/*`, `/v1/*`, `/openapi.json`, and `/docs/oauth2-redirect` to API. Dashboard owns the remaining paths.
 - `src/customer_intelligence/pipelines/production.py` chooses the snapshot date in `Asia/Ho_Chi_Minh`.
-- `deploy/systemd/` contains daily pipeline and DuckDNS units. DuckDNS treats only response body `OK` as success.
+- `publish-existing-artifacts` republishes three existing local runs without rerunning Team A; run it with `--dry-run` before any cloud write.
+- `deploy/systemd/` contains the daily pipeline unit and optional DuckDNS units. DuckDNS treats only response body `OK` as success.
 - Regression coverage includes the proxy routes, snapshot timezone, SSM `InvocationDoesNotExist` retry, and DuckDNS response requirement.
 
 ## OIDC Trust Subject
@@ -261,6 +263,26 @@ sudo systemctl enable --now customer-intelligence-pipeline.timer
 sudo systemctl list-timers customer-intelligence-pipeline.timer
 ```
 
+To publish artifacts from runs that already exist locally, use all three run IDs and rehearse
+the local validation first. `--dry-run` does not contact Team A or the artifact store:
+
+```bash
+docker compose -f docker-compose.production.yml --profile pipeline run --rm pipeline \
+  python -m customer_intelligence.cli publish-existing-artifacts \
+  --source-run-id <source-run-id> \
+  --score-dataset-run-id <score-dataset-run-id> \
+  --recommendation-dataset-run-id <recommendation-dataset-run-id> \
+  --dry-run
+```
+
+Only remove `--dry-run` after the local result lists the expected six artifacts and the
+three run IDs have been checked. A real publish also requires the pipeline credential to have
+S3 write access.
+
+DuckDNS is not required by the API, Dashboard, or pipeline. Install it only when the EC2
+instance has no Elastic IP and the public IP must be synchronized automatically after a
+restart or stop/start. If the instance has an Elastic IP, skip the rest of this subsection.
+
 Create the DuckDNS credential without putting the token in Git or GitHub:
 
 ```bash
@@ -294,5 +316,5 @@ sudo systemctl status customer-intelligence-duckdns.service --no-pager
 - SSH port `22` stays closed. Use Session Manager for host administration.
 - A failed pipeline does not publish a new S3 `current.json` pointer; serving applications continue using the previous published run.
 - If SSM reports `detected dubious ownership in repository at '/opt/customer-intelligence'`, run `sudo git config --system --add safe.directory /opt/customer-intelligence` on EC2, then rerun the release.
-- If an EC2 restart changes the public IPv4, DuckDNS updates it on boot and every five minutes. Verify DNS and HTTPS after a maintenance-window restart.
+- If an EC2 restart changes the public IPv4 and the optional DuckDNS timer is installed, DuckDNS updates it on boot and every five minutes. Verify DNS and HTTPS after a maintenance-window restart.
 - If a release fails with `gh: Not Found (HTTP 404)` at a `gh api ... visibility=public` command, make the package public in GitHub Package settings and remove that workflow step before rerunning. Do not add a PAT or AWS credential to work around it.

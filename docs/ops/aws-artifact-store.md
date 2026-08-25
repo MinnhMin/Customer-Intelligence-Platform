@@ -1,7 +1,7 @@
-# AWS artifact store
+# S3-compatible artifact store
 
-Tài liệu này dành cho người ngoài nhóm. Nó trả lời ba câu: **cái gì được đưa lên S3, cái gì
-tuyệt đối không, và điều gì xảy ra khi bucket chưa sẵn sàng.**
+Tài liệu này dành cho người ngoài nhóm. Nó trả lời ba câu: **cái gì được đưa lên S3-compatible
+store, cái gì tuyệt đối không, và điều gì xảy ra khi bucket chưa sẵn sàng.**
 
 ## Store này để làm gì
 
@@ -330,10 +330,12 @@ không nhạy cảm: bucket, prefix, endpoint, cache dir — **không có settin
 không đường code nào truyền credential vào client. Credential do boto3 phân giải qua provider
 chain; xem mục *Credential cho publisher* bên trên để biết thứ tự và ràng buộc vận hành.
 
-## Hạ tầng: chưa làm gì
+## Trạng thái hạ tầng
 
-Tài liệu này mô tả **code**. Chưa tạo bucket, chưa sửa bucket policy, chưa upload object,
-chưa chạy pipeline.
+Tài liệu này mô tả contract, code path và policy mẫu; không phải nhật ký trạng thái live.
+Kiểm tra bucket, bucket policy, object và lần publish thực tế trong
+[CI/CD Operations Runbook](cicd-operations-runbook.md). Không ghi credential hoặc secret
+trong tài liệu này.
 
 ### Immutability phải được cưỡng chế ở bucket, không chỉ ở code
 
