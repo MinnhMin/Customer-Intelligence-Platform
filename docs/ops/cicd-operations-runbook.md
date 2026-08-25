@@ -49,12 +49,14 @@ push to main
 | systemd pipeline timer | Confirmed 2026-08-25: enabled and active; next run 19:00 UTC; the scheduled execution is not independently verified |
 | DuckDNS timer | Optional; not installed by design. Use only when EC2 has no Elastic IP and automatic DNS refresh is required |
 | API/Dashboard serving from the S3 pointer, in code | Complete: pointer resolution, cache verification, readiness/fault split and Compose isolation are test-backed |
-| Three live runs published to the bucket | Not yet done: the publish prerequisite below is unmet, so there is no pointer to serve |
-| `.env.api` / `.env.dashboard` artifact settings on EC2 | Not yet confirmed from outside the instance |
-| Runtime read-only IAM, separate from the publisher identity | Not yet created |
-| EC2 smoke test against a real pointer | Blocked on the two rows above |
+| Three live runs published to the bucket | Done: the six artifacts and the pointer are in the bucket |
+| `.env.api` / `.env.dashboard` artifact settings on EC2 | Configured; API and Dashboard were cold-restarted and resolved the pointer |
+| Runtime read-only IAM, separate from the publisher identity | In place for the runtime read path |
+| EC2 smoke test against a real pointer | Done: the three hosted v1 routes answered `200`. Reported by the operator; no receipt was produced, so the row below stays open |
 | Isolated `409 DATA_NOT_READY` smoke, in code | Complete: tool, wrapper and offline tests are in the repository — [isolated readiness smoke](isolated-readiness-smoke.md) |
 | Isolated `409 DATA_NOT_READY` smoke, verified on AWS | **Not run.** Needs a separate empty bucket and a narrow `s3:GetObject` grant that do not exist yet. No receipt exists, so nothing here claims it passed |
+| Hosted serving smoke, in code | Complete: tool and offline tests are in the repository — [hosted serving smoke](hosted-serving-smoke.md) |
+| Hosted serving smoke, verified against the deployment | **No receipt yet.** The routes have been seen answering `200` by hand, but the tool has not been run through its wrapper, so there is no receipt recording which snapshot served or where the request came from. It would prove deployment, proxy and serving runtime — never that an external consumer called the API |
 | Deploy-script executable-bit fix | Complete: `0419acb` merged into `dev` as part of `7e3fb78`; source mode is `100755` |
 | GHCR visibility workflow hotfix | Complete: `e390fd4` merged into `dev` as part of `a2ca8e8` |
 
@@ -104,6 +106,12 @@ The runtime `.env.*` files live only on the instance and are outside Git, so not
 can be verified by reading this repository. Each item needs a human to confirm it on the
 instance.
 
+The deployment has since been configured and the hosted routes were seen answering `200`,
+which means these were satisfied in practice at least once. They stay listed because
+"satisfied once, reported by hand" and "checked" are different things: nothing in this
+repository can re-confirm them, and a later change to an `.env.*` file would not show up
+here.
+
 | Item | What has to be true |
 | --- | --- |
 | `.env.api` and `.env.dashboard` exist on the instance | Both set `ARTIFACT_BUCKET` and `ARTIFACT_PREFIX`; `ARTIFACT_ENDPOINT_URL` stays empty for real AWS S3; `AWS_DEFAULT_REGION` is set |
@@ -115,10 +123,10 @@ instance.
 | The publisher is a different identity | Runtime read and publisher write are never the same role |
 | Bucket is private with the conditional-write and deny-delete policy applied | See [AWS artifact store](aws-artifact-store.md) |
 
-### Prerequisite before any EC2 smoke test
+### Prerequisite before any EC2 smoke test — met
 
-The three verified live runs must be published to the bucket first. Until the pointer exists,
-the data routes correctly answer not-ready and there is nothing to smoke:
+The three verified live runs are published to the bucket, so a pointer exists and the data
+routes serve from it:
 
 ```text
 20260824T041940Z-9f58f1ce
@@ -126,9 +134,13 @@ the data routes correctly answer not-ready and there is nothing to smoke:
 20260824T073029Z-017b1ad3
 ```
 
-Publish them with `customer-intelligence publish-existing-artifacts` after a `--dry-run`
-rehearsal. That command, its preconditions and its credential rules are documented in
-[AWS artifact store](aws-artifact-store.md); it is an operational step, never part of CI.
+They were published with `customer-intelligence publish-existing-artifacts` after a
+`--dry-run` rehearsal. That command, its preconditions and its credential rules are
+documented in [AWS artifact store](aws-artifact-store.md); it is an operational step, never
+part of CI.
+
+Republishing the same run IDs with different bytes is refused, and the pointer is the only
+mutable object, so this state is not something a later run silently overwrites.
 
 ### Post-merge operational checklist
 
