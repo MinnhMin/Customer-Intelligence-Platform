@@ -19,10 +19,20 @@ Fail-closed in both directions:
   other. The pointer is written last, so a reader sees a complete snapshot or the previous
   one.
 
-Credentials are never configured here: boto3 resolves the runtime's own role. No error
-raised by this module carries the bucket name, the key prefix or the provider's wording,
-because these errors travel up to an API that answers DATA_NOT_READY without describing
-anyone's infrastructure.
+This module defines no credential setting and passes none to the client: boto3 resolves an
+identity through its own provider chain, so which one is used is an operational decision
+rather than one made here. docs/ops/aws-artifact-store.md carries the rules that go with it.
+
+No error raised by this module carries the bucket name, the key prefix or the provider's
+wording, because these errors travel up to an API that answers DATA_NOT_READY without
+describing anyone's infrastructure. Provider failures are re-raised with ``from None`` rather
+than ``from exc``: a cause chain would put the provider's own message back into any traceback
+a publisher run prints, and endpoint URLs and profile names live in those messages. Local
+parse failures keep their cause, because that one points at our own file rather than at
+someone's infrastructure.
+
+Debugging a provider failure therefore means turning on the provider's own logging
+(``logging.getLogger("botocore").setLevel(logging.DEBUG)``) rather than reading a traceback.
 """
 
 import hashlib
@@ -519,6 +529,33 @@ def check_lineage(artifacts: dict[str, bytes], documents: dict[str, Any], runs: 
     )
 
 
+def prepare_snapshot(local_root: Path, runs: PublishedRuns) -> dict[str, bytes]:
+    """Every local gate a publish applies, with no client and no network involved.
+
+    Reads the six whitelisted artifacts, applies the per-artifact schema allowlist and the
+    Customer Profile / report projections, then checks that the two result reports still
+    agree with their datasets on checksum and lineage. Returns the exact bytes that would be
+    uploaded, keyed by the relative path each would take in the bucket.
+
+    Split out of :meth:`S3ArtifactStore.publish` so that a rehearsal can run the identical
+    gates without constructing a client: a caller that never wants to reach AWS calls this
+    directly, and cannot reach it by accident. Anything that fails here raises before a
+    publish sends its first request, which is what makes a rejected artifact mean "nothing
+    was uploaded" rather than "half a snapshot is in the bucket".
+    """
+    local_root = Path(local_root)
+    artifacts: dict[str, bytes] = {}
+    documents: dict[str, Any] = {}
+    for relative_path in published_artifact_paths(runs):
+        payload = _read_local_artifact(local_root, relative_path)
+        publishable, document = prepare_for_publish(relative_path, payload)
+        documents[relative_path] = document
+        artifacts[relative_path] = publishable
+
+    check_lineage(artifacts, documents, runs)
+    return artifacts
+
+
 def _error_code(exc: Exception) -> str:
     response = getattr(exc, "response", None)
     if isinstance(response, dict):
@@ -569,7 +606,13 @@ def _is_conflict(exc: Exception) -> bool:
 
 
 class S3ArtifactStore:
-    """Publish and read one serving snapshot in a private S3-compatible bucket."""
+    """Publish and read one serving snapshot in a private S3-compatible bucket.
+
+    Constructing this either succeeds or raises :class:`ArtifactStoreError`. That is a
+    contract the callers depend on: ``resolve_published_settings`` catches that one type to
+    keep the process up, so a constructor that raised anything else would take the whole
+    application down at import instead of degrading the data routes.
+    """
 
     def __init__(
         self,
@@ -583,12 +626,36 @@ class S3ArtifactStore:
         self._bucket = bucket
         self._prefix = prefix.strip("/")
         if client is None:
-            import boto3
-
-            # No credentials are passed: boto3 resolves the instance role already attached
-            # to the runtime. Nothing in this repository configures an access key.
-            client = boto3.client("s3", endpoint_url=endpoint_url)
+            client = self._build_client(endpoint_url)
         self._client = client
+
+    @staticmethod
+    def _build_client(endpoint_url: str | None) -> Any:
+        """Build the provider client, turning setup failures into this module's error type.
+
+        Two things go wrong here on a misconfigured runtime, and neither is a reason to
+        refuse to start: the provider library is not installed, and the provider refuses to
+        build a client at all (no region, an unknown profile, half a credential). Both used
+        to escape as their own exception types and crash ``create_app`` at import time.
+
+        No credentials are passed, and this repository defines no access-key setting. boto3
+        resolves an identity through its standard provider chain -- environment variables,
+        SSO/STS cache, shared config, then instance or container role -- so keeping static
+        keys out of that chain is an operational control, not something this code enforces.
+        """
+        try:
+            import boto3
+        except ImportError:
+            raise ArtifactStoreError(
+                "The artifact store client library is not available in this runtime."
+            ) from None
+
+        try:
+            return boto3.client("s3", endpoint_url=endpoint_url)
+        except Exception:  # noqa: BLE001 - provider exception types are not this contract
+            raise ArtifactStoreError(
+                "The artifact store client could not be created from this configuration."
+            ) from None
 
     def _key(self, path: str) -> str:
         return "/".join(part for part in (self._prefix, path) if part)
@@ -608,16 +675,7 @@ class S3ArtifactStore:
         """
         local_root = Path(local_root)
         relative_paths = published_artifact_paths(runs)
-
-        artifacts: dict[str, bytes] = {}
-        documents: dict[str, Any] = {}
-        for relative_path in relative_paths:
-            payload = _read_local_artifact(local_root, relative_path)
-            publishable, document = prepare_for_publish(relative_path, payload)
-            documents[relative_path] = document
-            artifacts[relative_path] = publishable
-
-        check_lineage(artifacts, documents, runs)
+        artifacts = prepare_snapshot(local_root, runs)
         digests = {path: _sha256(payload) for path, payload in artifacts.items()}
 
         for relative_path in relative_paths:
@@ -655,9 +713,9 @@ class S3ArtifactStore:
             if _is_denied(exc):
                 raise ArtifactAccessDenied(
                     "The publishing identity may not write the published artifacts."
-                ) from exc
+                ) from None
             if not _is_conflict(exc):
-                raise ArtifactStoreError(f"Publishing '{relative_path}' failed.") from exc
+                raise ArtifactStoreError(f"Publishing '{relative_path}' failed.") from None
 
         existing = self._get(relative_path)
         if _sha256(existing) != digest:
@@ -688,7 +746,7 @@ class S3ArtifactStore:
             if _is_denied(exc):
                 raise ArtifactAccessDenied(
                     "The publishing identity may not update the published pointer."
-                ) from exc
+                ) from None
             if _is_conflict(exc) or _is_missing(exc):
                 # 412 = the ETag moved on. 409 = a concurrent request raced this one. 404 =
                 # the pointer was deleted between the head and the put; S3 documents all
@@ -697,8 +755,8 @@ class S3ArtifactStore:
                 raise ArtifactConflict(
                     "Another publish changed the pointer while this one was running; "
                     "nothing was overwritten. Re-read the pointer and publish again."
-                ) from exc
-            raise ArtifactStoreError("Publishing the pointer failed.") from exc
+                ) from None
+            raise ArtifactStoreError("Publishing the pointer failed.") from None
 
     def _pointer_etag(self) -> str | None:
         """ETag of the current pointer, or None when there is none yet."""
@@ -712,8 +770,8 @@ class S3ArtifactStore:
             if _is_denied(exc):
                 raise ArtifactAccessDenied(
                     "The publishing identity may not read the published pointer."
-                ) from exc
-            raise ArtifactStoreError("Reading the published pointer failed.") from exc
+                ) from None
+            raise ArtifactStoreError("Reading the published pointer failed.") from None
         return response.get("ETag")
 
     # --- read --------------------------------------------------------------------------
@@ -819,7 +877,7 @@ class S3ArtifactStore:
                 # wrong endpoint, a deleted bucket -- and never a readiness state.
                 raise ArtifactStoreError(
                     "The published artifact store is not reachable."
-                ) from exc
+                ) from None
             if _is_missing(exc):
                 # Which object is missing decides what kind of answer the runtime owes.
                 # No pointer at all: nothing has been published, which is readiness. An
@@ -827,15 +885,15 @@ class S3ArtifactStore:
                 if relative_path == POINTER_PATH:
                     raise PointerNotPublished(
                         "No snapshot has been published to this store yet."
-                    ) from exc
+                    ) from None
                 raise ArtifactNotPublished(
                     f"Published {label or 'artifact'} '{relative_path}' is named by the "
                     "pointer but is not in the store."
-                ) from exc
+                ) from None
             if _is_denied(exc):
                 raise ArtifactAccessDenied(
                     "The runtime identity may not read the published artifacts."
-                ) from exc
+                ) from None
             raise ArtifactStoreError(
                 f"Reading published {label or 'artifact'} '{relative_path}' failed."
-            ) from exc
+            ) from None

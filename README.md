@@ -338,6 +338,13 @@ cục bộ, rồi dùng các repository hiện có. Pipeline chỉ cập nhật 
 Sprint 1 -> Sprint 3, reconciliation và validation hoàn thành; run cũ vẫn được phục vụ
 nếu job thất bại.
 
+Ba run đã chạy và đã kiểm chứng thì không cần chạy lại pipeline để đưa lên bucket. Lệnh
+`customer-intelligence publish-existing-artifacts` publish đúng ba run ID có sẵn dưới
+`OUTPUT_DIR`/`REPORT_DIR`: không gọi Team A, không tính lại metric, và đi qua đúng cùng một
+`S3ArtifactStore.publish()` với cùng whitelist sáu object. Chạy `--dry-run` trước để kiểm tra
+cục bộ mà không chạm tới AWS. Cú pháp, điều kiện hạ tầng bắt buộc trước lần publish thật, và
+chính sách dữ liệu kèm theo: [AWS artifact store](docs/ops/aws-artifact-store.md).
+
 Luồng Git:
 
 ```text
