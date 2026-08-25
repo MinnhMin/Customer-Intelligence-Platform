@@ -70,8 +70,21 @@ class Settings(BaseSettings):
     # local artifacts exactly as they do in development and the Render demo.
     artifact_bucket: str | None = None
     artifact_prefix: str = "customer-intelligence"
+    # ARTIFACT_ENDPOINT_URL selects an S3-compatible provider other than AWS. Empty means
+    # "use AWS S3", which is what an env file carrying `ARTIFACT_ENDPOINT_URL=` says: a
+    # variable listed but not filled in. It has to normalise to None rather than "", because
+    # boto3 takes an empty string as an endpoint it must parse and refuses to build a client
+    # at all -- which the runtime then reports as a store fault on every data route.
     artifact_endpoint_url: str | None = None
     artifact_cache_dir: Path = Path("data/artifact-cache")
+
+    @field_validator("artifact_endpoint_url", "artifact_bucket", mode="before")
+    @classmethod
+    def _blank_means_unset(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     database_url: str = "postgresql://customer_intelligence:customer_intelligence@localhost:5432/customer_intelligence"
 
     # S2-ANL-02 Customer Insight API.

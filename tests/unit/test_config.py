@@ -130,3 +130,32 @@ def test_an_unknown_source_mode_is_refused_instead_of_falling_back(isolated_env)
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+# --- an env file lists a variable it does not fill in ------------------------------------
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t"])
+def test_a_blank_artifact_endpoint_means_aws_s3_not_an_empty_endpoint(blank):
+    """`ARTIFACT_ENDPOINT_URL=` in an env file means "use AWS", not "use the endpoint ''".
+
+    This is the native-S3 path, and it is what every env file derived from .env.example
+    looks like: the variable is listed so an operator can see it exists, and left empty
+    because the deployment uses AWS. Carried through as an empty string it reaches boto3 as
+    an endpoint to parse, the client cannot be built, and every data route reports a store
+    fault -- a configuration that looks correct producing 500s across the API.
+    """
+    assert Settings(artifact_endpoint_url=blank, _env_file=None).artifact_endpoint_url is None
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_a_blank_artifact_bucket_means_local_artifacts(blank):
+    """Same shape of mistake on the setting that chooses local versus remote serving."""
+    assert Settings(artifact_bucket=blank, _env_file=None).artifact_bucket is None
+
+
+def test_a_real_endpoint_is_left_exactly_as_configured():
+    """Only blank is special: an S3-compatible provider's endpoint passes through untouched."""
+    endpoint = "https://storage.example.invalid"
+
+    assert Settings(artifact_endpoint_url=endpoint, _env_file=None).artifact_endpoint_url == endpoint
