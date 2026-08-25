@@ -20,7 +20,7 @@ import altair as alt
 import streamlit as st
 
 from customer_intelligence.config import Settings
-from customer_intelligence.storage.published import hydrate_published_settings
+from customer_intelligence.storage.published import hydrate_published_settings_or_unready
 from customer_intelligence.dashboard.aggregations import (
     OFFICIAL_SEGMENTS,
     build_aggregations,
@@ -119,7 +119,7 @@ def load_snapshot() -> DashboardSnapshot:
     @st.cache_data here would look like an optimisation and would silently reintroduce
     that stale-read window.
     """
-    settings = hydrate_published_settings(Settings())
+    settings = hydrate_published_settings_or_unready(Settings())
     repository = DashboardRepository(
         output_dir=settings.output_dir,
         report_dir=settings.report_dir,
