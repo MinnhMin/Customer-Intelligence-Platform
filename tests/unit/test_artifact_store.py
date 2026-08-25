@@ -8,6 +8,8 @@ because the property under test is that a forbidden file never becomes a request
 import hashlib
 import io
 import json
+import sys
+import traceback
 from pathlib import Path
 
 import pytest
@@ -1083,3 +1085,463 @@ def test_a_pointer_carrying_an_unknown_field_is_refused(tmp_path):
 
     with pytest.raises(ArtifactLineageMismatch, match="republish"):
         published.sync_current(tmp_path / "cache")
+
+
+# --- publishing a snapshot that already exists ------------------------------------------
+#
+# `publish-existing-artifacts` takes three run IDs whose artifacts are already on disk and
+# does nothing else: no Team A call, no pipeline stage, no recomputed metric. These tests
+# drive the production-level function the CLI calls, against the same fake client, so the
+# data-protection properties proven above are re-proven on the path an operator will use.
+
+
+def _publish_settings(tmp_path, **overrides):
+    """Settings pointed at the workspace() layout, with no bucket unless one is asked for.
+
+    Every field these tests depend on is pinned here. Settings reads the developer's own
+    ``.env``, so leaving one unpinned would make the result depend on whatever that file
+    happens to hold today -- and a test that passes or fails with someone's local
+    configuration is not testing this code.
+    """
+    return Settings(
+        output_dir=tmp_path / "data" / "output",
+        report_dir=tmp_path / "data" / "reports",
+        # Deliberately a path that does not exist: nothing in this command may read it.
+        raw_snapshot_dir=tmp_path / "nonexistent-raw",
+        **{"artifact_bucket": None, **overrides},
+    )
+
+
+class _ExplodingStoreFactory:
+    """Stands in for S3ArtifactStore to prove a code path never constructs a client."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, *args, **kwargs):
+        self.calls += 1
+        raise AssertionError("a client was constructed on a path that must not touch AWS")
+
+
+def test_publish_existing_artifacts_uploads_the_six_keys_and_the_pointer(tmp_path):
+    from customer_intelligence.pipelines.production import publish_existing_artifacts
+
+    client = FakeS3()
+    workspace(tmp_path)
+
+    result = publish_existing_artifacts(
+        _publish_settings(tmp_path), RUNS, store=store(client)
+    )
+
+    expected = [f"{PREFIX}/{path}" for path in published_artifact_paths(RUNS)]
+    assert client.puts == expected + [f"{PREFIX}/{POINTER_PATH}"]
+    assert result["published"] is True
+    assert result["artifacts"] == list(published_artifact_paths(RUNS))
+    assert result["runs"]["source_run_id"] == SOURCE
+
+
+def test_publish_existing_artifacts_reads_nothing_outside_output_and_reports(tmp_path):
+    """RAW_SNAPSHOT_DIR is not even a real directory here, and the publish still succeeds.
+
+    That is the claim this command makes: the raw Team A payloads are not an input, so a
+    missing or misconfigured raw directory cannot change what is published.
+    """
+    from customer_intelligence.pipelines.production import publish_existing_artifacts
+
+    client = FakeS3()
+    workspace(tmp_path)
+    settings = _publish_settings(tmp_path)
+    assert not settings.raw_snapshot_dir.exists()
+
+    publish_existing_artifacts(settings, RUNS, store=store(client))
+
+    assert all("/raw/" not in key for key in client.puts)
+    assert len(client.puts) == 7
+
+
+def test_dry_run_never_constructs_a_client_and_writes_no_pointer(tmp_path, monkeypatch):
+    from customer_intelligence.pipelines import production
+
+    factory = _ExplodingStoreFactory()
+    monkeypatch.setattr(production, "S3ArtifactStore", factory)
+    workspace(tmp_path)
+
+    result = production.publish_existing_artifacts(
+        _publish_settings(tmp_path, artifact_bucket=BUCKET), RUNS, dry_run=True
+    )
+
+    assert factory.calls == 0
+    assert result["published"] is False
+    assert result["mode"] == "dry-run"
+    assert result["artifacts"] == list(published_artifact_paths(RUNS))
+
+
+def test_dry_run_reports_a_bad_snapshot_without_reaching_a_store(tmp_path, monkeypatch):
+    """A rehearsal that passes means something only if a broken one fails."""
+    from customer_intelligence.pipelines import production
+
+    factory = _ExplodingStoreFactory()
+    monkeypatch.setattr(production, "S3ArtifactStore", factory)
+    root = workspace(tmp_path)
+    (root / "output" / "sprint3" / RECOMMENDATION / "customer_recommendation_dataset.json").unlink()
+
+    with pytest.raises(ArtifactNotPublished):
+        production.publish_existing_artifacts(
+            _publish_settings(tmp_path, artifact_bucket=BUCKET), RUNS, dry_run=True
+        )
+
+    assert factory.calls == 0
+
+
+def test_dry_run_does_not_require_a_bucket(tmp_path, monkeypatch):
+    """Validation is local, so it has to work before a bucket exists to publish into."""
+    from customer_intelligence.pipelines import production
+
+    factory = _ExplodingStoreFactory()
+    monkeypatch.setattr(production, "S3ArtifactStore", factory)
+    workspace(tmp_path)
+    settings = _publish_settings(tmp_path)
+    assert not settings.artifact_bucket
+
+    result = production.publish_existing_artifacts(settings, RUNS, dry_run=True)
+
+    assert result["published"] is False
+    assert factory.calls == 0
+
+
+def test_a_real_publish_without_a_bucket_stops_before_any_cloud_work(tmp_path, monkeypatch):
+    from customer_intelligence.pipelines import production
+
+    factory = _ExplodingStoreFactory()
+    monkeypatch.setattr(production, "S3ArtifactStore", factory)
+    workspace(tmp_path)
+
+    with pytest.raises(ValueError, match="ARTIFACT_BUCKET"):
+        production.publish_existing_artifacts(_publish_settings(tmp_path), RUNS)
+
+    assert factory.calls == 0
+
+
+def _break_missing_artifact(root):
+    (root / "output" / SOURCE / "customer_feature_dataset.json").unlink()
+
+
+def _break_score_report_checksum(root):
+    _write(
+        root / "reports" / "sprint2" / SCORE / "score_dataset_result.json",
+        [_score_report(b"different bytes entirely")],
+    )
+
+
+def _break_recommendation_report_lineage(root):
+    dataset = (
+        root / "output" / "sprint3" / RECOMMENDATION / "customer_recommendation_dataset.json"
+    ).read_bytes()
+    _write(
+        root / "reports" / "sprint3" / RECOMMENDATION / "recommendation_dataset_result.json",
+        [_recommendation_report(dataset, source_run_id="some-other-source-run")],
+    )
+
+
+def _break_dataset_with_an_unapproved_field(root):
+    _write(
+        root / "output" / SOURCE / "customer_feature_dataset.json",
+        [{"customer_id": 1, "booking_count": 2, "contact_email": SENTINELS["email"]}],
+    )
+
+
+@pytest.mark.parametrize(
+    ("label", "break_it"),
+    [
+        ("a whitelisted artifact is missing", _break_missing_artifact),
+        ("a report disagrees with its dataset checksum", _break_score_report_checksum),
+        ("a report claims a different source run", _break_recommendation_report_lineage),
+        ("a dataset grew a field nobody approved", _break_dataset_with_an_unapproved_field),
+    ],
+)
+def test_a_rejected_snapshot_uploads_nothing_at_all(tmp_path, label, break_it):
+    """Every gate runs before the first request, so a failure leaves the bucket untouched."""
+    from customer_intelligence.pipelines.production import publish_existing_artifacts
+
+    client = FakeS3()
+    root = workspace(tmp_path)
+    break_it(root)
+
+    with pytest.raises(ArtifactStoreError):
+        publish_existing_artifacts(_publish_settings(tmp_path), RUNS, store=store(client))
+
+    assert client.puts == []
+    assert client.objects == {}
+
+
+def test_publishing_the_same_run_twice_is_a_safe_retry(tmp_path):
+    """An interrupted publish gets re-run by hand; identical bytes must not be an error."""
+    from customer_intelligence.pipelines.production import publish_existing_artifacts
+
+    client = FakeS3()
+    workspace(tmp_path)
+    settings = _publish_settings(tmp_path)
+
+    publish_existing_artifacts(settings, RUNS, store=store(client))
+    first = {key: value[0] for key, value in client.objects.items()}
+
+    publish_existing_artifacts(settings, RUNS, store=store(client))
+
+    assert {key: value[0] for key, value in client.objects.items()} == first
+
+
+def test_republishing_a_run_id_with_different_bytes_is_refused(tmp_path):
+    """Run IDs are immutable: two different snapshots may not claim the same one."""
+    from customer_intelligence.pipelines.production import publish_existing_artifacts
+
+    client = FakeS3()
+    workspace(tmp_path)
+    settings = _publish_settings(tmp_path)
+    publish_existing_artifacts(settings, RUNS, store=store(client))
+    pointer_before = client.objects[f"{PREFIX}/{POINTER_PATH}"]
+
+    # Same run IDs, different content: what re-running against edited data would produce.
+    workspace(tmp_path, features=[{"customer_id": 1, "booking_count": 99}])
+
+    with pytest.raises(ArtifactConflict):
+        publish_existing_artifacts(settings, RUNS, store=store(client))
+
+    assert client.objects[f"{PREFIX}/{POINTER_PATH}"] == pointer_before
+
+
+def test_nothing_forbidden_reaches_the_store_through_this_command(tmp_path):
+    """The workspace holds raw payloads, a DQ report and a .env; none may be uploaded."""
+    from customer_intelligence.pipelines.production import publish_existing_artifacts
+
+    client = FakeS3()
+    root = workspace(tmp_path)
+    # A real result report carries quarantined rows, which name customers and their reasons.
+    score_bytes = (root / "output" / "sprint2" / SCORE / "customer_score_dataset.json").read_bytes()
+    _write(
+        root / "reports" / "sprint2" / SCORE / "score_dataset_result.json",
+        [
+            _score_report(
+                score_bytes,
+                quarantined=[{"customer_id": 42, "reasons": [SENTINELS["email"]]}],
+            )
+        ],
+    )
+
+    publish_existing_artifacts(_publish_settings(tmp_path), RUNS, store=store(client))
+
+    uploaded = b"".join(payload for payload, _ in client.objects.values()).decode("utf-8")
+    for forbidden in (
+        SENTINELS["email"],
+        SENTINELS["api_key"],
+        "quarantined",
+        "raw_value",
+        "phone",
+        "birthday",
+        "TEAM_A_API_KEY",
+    ):
+        assert forbidden not in uploaded, forbidden
+    assert all(
+        "/raw/" not in key and "data_quality_report" not in key and ".env" not in key
+        for key in client.objects
+    )
+
+
+@pytest.mark.parametrize(
+    ("label", "output_name", "report_name", "same_parent"),
+    [
+        ("output dir is not named output", "out", "reports", True),
+        ("report dir is not named reports", "output", "results", True),
+        ("the two dirs are not siblings", "output", "reports", False),
+    ],
+)
+def test_a_misconfigured_workspace_layout_fails_with_one_clear_error(
+    tmp_path, label, output_name, report_name, same_parent
+):
+    """One error naming the setting, rather than six errors naming the run IDs."""
+    from customer_intelligence.pipelines.production import local_artifact_root
+
+    report_parent = tmp_path / "data" if same_parent else tmp_path / "elsewhere"
+    settings = Settings(
+        output_dir=tmp_path / "data" / output_name,
+        report_dir=report_parent / report_name,
+    )
+
+    with pytest.raises(ValueError, match="OUTPUT_DIR"):
+        local_artifact_root(settings)
+
+
+# --- a missing or unusable provider library is a degrade, not a crash -------------------
+
+
+def _without_boto3(monkeypatch):
+    """Make `import boto3` fail the way an environment without it would.
+
+    A module mapped to None in sys.modules raises ImportError on import, so this holds
+    whether or not boto3 is installed where the suite happens to run.
+    """
+    monkeypatch.setitem(sys.modules, "boto3", None)
+
+
+def test_a_missing_provider_library_is_an_artifact_store_error(monkeypatch):
+    """The constructor's contract is: succeed, or raise ArtifactStoreError. Nothing else.
+
+    resolve_published_settings() keeps the process up by catching exactly that type, so an
+    ImportError escaping from here would crash create_app() at import instead of degrading.
+    """
+    _without_boto3(monkeypatch)
+
+    with pytest.raises(ArtifactStoreError) as raised:
+        S3ArtifactStore(BUCKET, PREFIX)
+
+    message = str(raised.value)
+    for leak in (BUCKET, PREFIX, "boto", "s3://"):
+        assert leak not in message, leak
+
+
+def test_a_provider_that_refuses_to_build_a_client_is_also_an_artifact_store_error(monkeypatch):
+    """No region, an unknown profile, half a credential: config faults, not crashes."""
+
+    class _RefusingBoto3:
+        @staticmethod
+        def client(*args, **kwargs):
+            raise RuntimeError("NoRegionError: you must specify a region")
+
+    monkeypatch.setitem(sys.modules, "boto3", _RefusingBoto3())
+
+    with pytest.raises(ArtifactStoreError) as raised:
+        S3ArtifactStore(BUCKET, PREFIX)
+
+    assert "region" not in str(raised.value).lower()
+
+
+def test_the_api_still_starts_when_the_provider_library_is_missing(monkeypatch, tmp_path):
+    """ARTIFACT_BUCKET set and no provider library: /health lives, data routes report a fault.
+
+    This is the misconfigured-deployment case that used to be fatal -- create_app() builds a
+    store at import, so an ImportError there took the whole application down before it could
+    answer anything. Liveness must not depend on a client library being installed.
+    """
+    from fastapi.testclient import TestClient
+
+    from customer_intelligence.api.app import create_app
+
+    _without_boto3(monkeypatch)
+    settings = Settings(
+        artifact_bucket=BUCKET,
+        artifact_cache_dir=tmp_path / "cache",
+        customer_intelligence_api_key=API_TEST_KEY,
+    )
+
+    client = TestClient(create_app(settings), raise_server_exceptions=False)
+
+    assert client.get("/health").status_code == 200
+
+    for path in DATA_ROUTES:
+        response = client.get(path, headers=API_HEADERS)
+        assert response.status_code == 500, path
+        assert response.json()["error"]["code"] == "INTERNAL_ERROR", path
+        rendered = json.dumps(response.json()).lower()
+        for leak in ("bucket", BUCKET, PREFIX, "s3", "boto", "credential", "endpoint"):
+            assert leak not in rendered, (path, leak)
+
+
+# --- provider wording must not survive into a traceback ---------------------------------
+#
+# The API catches these errors, so a response never shows them. A publisher run does not:
+# `publish-existing-artifacts` lets an ArtifactStoreError propagate, and Python then prints
+# the whole chain. With `raise ... from exc` the provider's own message rides along in that
+# chain -- and provider messages carry endpoint URLs and profile names. These tests put a
+# sentinel in the provider failure and assert it cannot be found in the rendered traceback.
+
+PROVIDER_SENTINEL = "https://artifacts.internal-endpoint.invalid profile=prod-publisher"
+
+
+class _LeakyS3(FakeS3):
+    """A client whose failures carry infrastructure wording, on one chosen call."""
+
+    def __init__(self, failing_call: str):
+        super().__init__()
+        self._failing_call = failing_call
+
+    def get_object(self, **kwargs):
+        if self._failing_call == "get_object":
+            raise RuntimeError(PROVIDER_SENTINEL)
+        return super().get_object(**kwargs)
+
+    def put_object(self, **kwargs):
+        if self._failing_call == "put_object":
+            raise RuntimeError(PROVIDER_SENTINEL)
+        return super().put_object(**kwargs)
+
+    def head_object(self, **kwargs):
+        if self._failing_call == "head_object":
+            raise RuntimeError(PROVIDER_SENTINEL)
+        return super().head_object(**kwargs)
+
+
+def _rendered_traceback(excinfo) -> str:
+    error = excinfo.value
+    return "".join(
+        traceback.format_exception(type(error), error, error.__traceback__)
+    )
+
+
+def _construct_with_a_leaky_provider(tmp_path, monkeypatch):
+    class _LeakyBoto3:
+        @staticmethod
+        def client(*args, **kwargs):
+            raise RuntimeError(PROVIDER_SENTINEL)
+
+    monkeypatch.setitem(sys.modules, "boto3", _LeakyBoto3())
+    S3ArtifactStore(BUCKET, PREFIX)
+
+
+def _read_with_a_leaky_provider(tmp_path, monkeypatch):
+    store(_LeakyS3("get_object")).sync_current(tmp_path / "cache")
+
+
+def _publish_with_a_leaky_provider(tmp_path, monkeypatch):
+    store(_LeakyS3("put_object")).publish(workspace(tmp_path), RUNS)
+
+
+def _swap_the_pointer_with_a_leaky_provider(tmp_path, monkeypatch):
+    store(_LeakyS3("head_object")).publish(workspace(tmp_path), RUNS)
+
+
+@pytest.mark.parametrize(
+    ("label", "action"),
+    [
+        ("building the client", _construct_with_a_leaky_provider),
+        ("reading an object", _read_with_a_leaky_provider),
+        ("writing an object", _publish_with_a_leaky_provider),
+        ("reading the pointer etag", _swap_the_pointer_with_a_leaky_provider),
+    ],
+)
+def test_provider_wording_never_reaches_a_printed_traceback(tmp_path, monkeypatch, label, action):
+    with pytest.raises(ArtifactStoreError) as raised:
+        action(tmp_path, monkeypatch)
+
+    rendered = _rendered_traceback(raised)
+    assert PROVIDER_SENTINEL not in rendered, label
+    assert "internal-endpoint" not in rendered, label
+    assert "prod-publisher" not in rendered, label
+    # No cause chain at all: these are the two headings Python prints when one exists.
+    assert "direct cause of the following exception" not in rendered, label
+    assert "During handling of the above exception" not in rendered, label
+
+
+def test_a_local_parse_failure_keeps_its_cause(tmp_path):
+    """The opposite case, so the rule above is not applied where it costs debuggability.
+
+    A malformed local artifact is our own file, not someone's infrastructure, and the cause
+    says which line of JSON is wrong. That is worth keeping.
+    """
+    client = FakeS3()
+    root = workspace(tmp_path)
+    (root / "output" / SOURCE / "customer_feature_dataset.json").write_bytes(b"{not json")
+
+    with pytest.raises(ArtifactRejected) as raised:
+        store(client).publish(root, RUNS)
+
+    assert raised.value.__cause__ is not None
+    assert isinstance(raised.value.__cause__, ValueError)
