@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "type": "hosted_serving_smoke",
+  "claim": "deployment_reverse_proxy_and_serving_runtime_reachable_over_public_https",
+  "limitation": "Request xuất phát từ API container nhưng đi qua hostname HTTPS/Caddy công khai. Kết quả chứng minh deployment, reverse proxy và serving runtime đang hoạt động với artifact S3/live run. Nó không chứng minh một consumer bên ngoài như Team C đã gọi API.",
+  "is_not": [
+    "not Team C acceptance evidence",
+    "not proof that any external consumer called the API",
+    "not source-read evidence",
+    "not a check of the artifact store, its bucket or its pointer"
+  ],
+  "generated_at": "2026-08-25T21:25:14.288892Z",
+  "caller_context": "request issued from inside the deployment: a container carrying the API's own inbound key in its environment",
+  "transport": "public HTTPS hostname through the reverse proxy",
+  "entrypoint": "public HTTPS origin supplied at run time; deliberately not recorded",
+  "image_ref": "ghcr.io/vuong020304/customer-intelligence:c204a9197f7e5da1331d4963873b265a1350186b",
+  "health": {
+    "path": "/api/health",
+    "status": 200
+  },
+  "snapshot": {
+    "as_of_date": "2026-08-24",
+    "data_version": "sprint1",
+    "rule_version": "1.0"
+  },
+  "routes": [
+    {
+      "route_template": "/v1/customer/{id}/summary",
+      "status": 200,
+      "request_id": "af1a8c91-03e4-41d6-a4a8-9222d7c38140",
+      "meta_keys_present": true,
+      "data_keys_present": true
+    },
+    {
+      "route_template": "/v1/customer/{id}/recommendation",
+      "status": 200,
+      "request_id": "7ab6b22e-0de8-4343-a739-952328c8ff40",
+      "meta_keys_present": true,
+      "data_keys_present": true
+    },
+    {
+      "route_template": "/v1/customer/{id}/insight",
+      "status": 200,
+      "request_id": "ed54b097-a91b-4ff4-b9a8-9bd27bb2edea",
+      "meta_keys_present": true,
+      "data_keys_present": true
+    }
+  ],
+  "result": "PASS"
+}
