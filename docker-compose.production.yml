@@ -49,6 +49,7 @@ services:
       RAW_SNAPSHOT_DIR: /data/raw
       OUTPUT_DIR: /data/output
       REPORT_DIR: /data/reports
+      ARTIFACT_CACHE_DIR: /data/artifact-cache
     volumes:
       - pipeline-workspace:/data
 
