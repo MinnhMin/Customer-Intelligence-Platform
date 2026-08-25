@@ -32,8 +32,10 @@ from customer_intelligence.storage.artifact_store import (
     S3ArtifactStore,
     published_artifact_paths,
 )
+from customer_intelligence.storage import published as published_module
 from customer_intelligence.storage.published import (
     REMOTE_NOT_PUBLISHED,
+    REMOTE_READY,
     REMOTE_UNAVAILABLE,
     hydrate_published_settings,
     hydrate_published_settings_or_unready,
@@ -1545,3 +1547,188 @@ def test_a_local_parse_failure_keeps_its_cause(tmp_path):
 
     assert raised.value.__cause__ is not None
     assert isinstance(raised.value.__cause__, ValueError)
+
+
+# --- serving from the pointer, with nothing configured locally --------------------------
+#
+# The deployed API and Dashboard have no pipeline workspace: their container never runs a
+# pipeline stage, and the three run IDs are not in their environment. Everything they serve
+# has to come from the pointer. The failure cases above prove they degrade; these prove the
+# healthy path actually reads S3 and nothing else.
+
+
+def _serving_settings(tmp_path, **overrides):
+    """What a deployed container's environment looks like: a bucket, a cache, no workspace.
+
+    OUTPUT_DIR and REPORT_DIR point at a directory that does not exist, standing in for the
+    pipeline workspace a serving container does not have: if anything reached for a local
+    artifact instead of the cache, these tests would fail rather than quietly pass on a
+    machine whose data/output happens to be populated.
+
+    The three run IDs are deliberately set to values that appear nowhere in the published
+    snapshot. Configuring them is not how a container is meant to be set up, but the point
+    is what happens if someone does it anyway: the pointer must win, because it is the only
+    source that can name three runs known to belong together.
+    """
+    return Settings(
+        artifact_bucket=BUCKET,
+        artifact_cache_dir=tmp_path / "container-cache",
+        output_dir=tmp_path / "no-local-workspace" / "output",
+        report_dir=tmp_path / "no-local-workspace" / "reports",
+        source_run_id="stale-source-run",
+        score_dataset_run_id="stale-score-run",
+        recommendation_dataset_run_id="stale-recommendation-run",
+        customer_intelligence_api_key=API_TEST_KEY,
+        **overrides,
+    )
+
+
+def _publish_serving_snapshot(monkeypatch, publishable_snapshot_dirs, sids):
+    """Publish the shared three-sprint snapshot, and point the runtime at that same store.
+
+    The snapshot comes from tests/conftest.py, which is also what the API tests serve from:
+    one description of a valid snapshot, so a change to what "valid" means cannot pass here
+    while breaking there.
+    """
+    output_dir, _ = publishable_snapshot_dirs
+    runs = PublishedRuns(
+        source_run_id=sids.source_run_id,
+        score_dataset_run_id=sids.final_run_id,
+        recommendation_dataset_run_id=sids.recommendation_run_id,
+    )
+    published = store(FakeS3())
+    published.publish(output_dir.parent, runs)
+    monkeypatch.setattr(published_module, "S3ArtifactStore", lambda *a, **k: published)
+    return published, runs
+
+
+def test_the_pointer_outranks_any_run_id_left_in_the_environment(
+    monkeypatch, tmp_path, publishable_snapshot_dirs, sids
+):
+    """Configured run IDs lose to the pointer; a stale one cannot pin the runtime to old data.
+
+    This is the direction that matters. Three run IDs configured by hand can name runs that
+    never belonged to one snapshot, and a leftover value from a previous deployment would
+    otherwise keep serving data the store has moved past. Leaving the variables empty is a
+    convention that avoids the confusion; it is not what makes the pointer authoritative.
+    """
+    from fastapi.testclient import TestClient
+
+    from customer_intelligence.api.app import create_app
+
+    _, runs = _publish_serving_snapshot(monkeypatch, publishable_snapshot_dirs, sids)
+    settings = _serving_settings(tmp_path)
+    assert settings.source_run_id == "stale-source-run"
+
+    app = create_app(settings)
+
+    assert app.state.remote_state == REMOTE_READY
+    serving = app.state.serving_settings
+    assert (
+        serving.source_run_id,
+        serving.score_dataset_run_id,
+        serving.recommendation_dataset_run_id,
+    ) == (sids.source_run_id, sids.final_run_id, sids.recommendation_run_id)
+
+    # The repositories read the verified cache, not the configured local directories.
+    cache = tmp_path / "container-cache"
+    assert serving.output_dir == cache / "output"
+    assert serving.report_dir == cache / "reports"
+    for relative_path in published_artifact_paths(runs):
+        assert (cache / relative_path).is_file(), relative_path
+    assert not (tmp_path / "no-local-workspace").exists()
+
+    client = TestClient(app, raise_server_exceptions=False)
+    assert client.get("/health").status_code == 200
+
+
+def test_the_api_answers_200_from_a_snapshot_it_downloaded_through_the_pointer(
+    monkeypatch, tmp_path, publishable_snapshot_dirs, sids
+):
+    """One Sprint 2 route and one v1 route serve real data, from S3 and nothing else.
+
+    Uses the shared snapshot the API tests already build rather than a second synthetic one,
+    so there is one description of what a valid snapshot looks like. Asserting only that the
+    routes avoid a readiness status would pass with every route returning 500, which is why
+    this checks the payload and its lineage instead.
+    """
+    from fastapi.testclient import TestClient
+
+    from customer_intelligence.api.app import create_app
+
+    _publish_serving_snapshot(monkeypatch, publishable_snapshot_dirs, sids)
+
+    client = TestClient(
+        create_app(_serving_settings(tmp_path)), raise_server_exceptions=False
+    )
+
+    sprint2 = client.get(f"/customer/{sids.scored}/score", headers=API_HEADERS)
+    assert sprint2.status_code == 200, sprint2.text
+    assert sprint2.json()["error"] is None
+    assert sprint2.json()["data"]["customer_id"] == sids.scored
+    # The metadata has to describe the snapshot the pointer named, not the configured one.
+    assert sprint2.json()["meta"]["run_id"] == sids.final_run_id
+    assert sprint2.json()["meta"]["as_of_date"] == sids.as_of_date
+
+    v1 = client.get(f"/v1/customer/{sids.scored}/summary", headers=API_HEADERS)
+    assert v1.status_code == 200, v1.text
+    assert v1.json()["error"] is None
+    assert v1.json()["data"]["customer_id"] == sids.scored
+    assert v1.json()["meta"]["request_id"]
+    assert v1.json()["meta"]["as_of_date"] == sids.as_of_date
+
+    # Nothing was read from the configured local directories.
+    assert not (tmp_path / "no-local-workspace").exists()
+
+
+def test_the_dashboard_loads_the_snapshot_named_by_the_pointer(
+    monkeypatch, tmp_path, publishable_snapshot_dirs, sids
+):
+    """Same pointer, same six objects, through the Dashboard's own loader."""
+    from customer_intelligence.dashboard import app as dashboard_app
+
+    _publish_serving_snapshot(monkeypatch, publishable_snapshot_dirs, sids)
+    settings = _serving_settings(tmp_path)
+    monkeypatch.setattr(dashboard_app, "Settings", lambda: settings)
+
+    snapshot = dashboard_app.load_snapshot()
+
+    assert snapshot.score_run_id == sids.final_run_id
+    assert snapshot.source_run_id == sids.source_run_id
+    assert not (tmp_path / "no-local-workspace").exists()
+
+
+def test_the_dashboard_does_not_keep_serving_a_snapshot_the_store_lost(
+    monkeypatch, tmp_path, publishable_snapshot_dirs, sids
+):
+    """A store that breaks after a good load must not leave the previous run on screen.
+
+    The cache still holds the previous snapshot on disk, so this is a real risk rather than
+    a theoretical one. What stops it is that a failed resolve clears the run IDs, leaving
+    the repository with nothing to open: load_snapshot() then raises ScoreNotReady, which
+    the page catches and renders as a not-ready state, instead of returning data the store
+    can no longer vouch for.
+    """
+    from customer_intelligence.api.repository import ScoreNotReady
+    from customer_intelligence.dashboard import app as dashboard_app
+
+    published, _ = _publish_serving_snapshot(monkeypatch, publishable_snapshot_dirs, sids)
+    settings = _serving_settings(tmp_path)
+    monkeypatch.setattr(dashboard_app, "Settings", lambda: settings)
+
+    good = dashboard_app.load_snapshot()
+    assert good.score_run_id == sids.final_run_id
+    cached = (
+        tmp_path / "container-cache" / "output" / "sprint2" / sids.final_run_id
+        / "customer_score_dataset.json"
+    )
+    assert cached.is_file()
+
+    # The bucket goes away underneath a running container.
+    published._client.bucket_exists = False
+
+    with pytest.raises(ScoreNotReady):
+        dashboard_app.load_snapshot()
+
+    # The stale bytes are still on disk; nothing points at them any more, which is the point.
+    assert cached.is_file()
