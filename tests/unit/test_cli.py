@@ -9,6 +9,7 @@ from pydantic import SecretStr
 from customer_intelligence.pipelines.admission import SourceMode
 
 from customer_intelligence.cli import main
+from customer_intelligence.storage.artifact_store import published_artifact_paths
 
 # CLI wiring: Settings -> TeamAClient -> pipeline.
 pytestmark = pytest.mark.integration_api
@@ -370,3 +371,84 @@ def test_a_non_live_run_reaches_the_writer_which_refuses_it(monkeypatch, tmp_pat
     main()
 
     assert captured["source_mode"] is mode
+
+
+# --- publish-existing-artifacts ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_cli_publish_existing_artifacts_passes_all_three_run_ids(monkeypatch, capsys, dry_run):
+    captured = {}
+
+    def fake_publish(settings, runs, *, dry_run):
+        captured.update(settings=settings, runs=runs, dry_run=dry_run)
+        return {
+            "mode": "dry-run" if dry_run else "publish",
+            "published": not dry_run,
+            "runs": runs.model_dump(),
+            "artifacts": list(published_artifact_paths(runs)),
+        }
+
+    monkeypatch.setattr("customer_intelligence.cli.Settings", _fake_settings)
+    monkeypatch.setattr("customer_intelligence.cli.publish_existing_artifacts", fake_publish)
+    argv = [
+        "customer-intelligence", "publish-existing-artifacts",
+        "--source-run-id", "src-1",
+        "--score-dataset-run-id", "score-1",
+        "--recommendation-dataset-run-id", "rec-1",
+    ]
+    monkeypatch.setattr("sys.argv", argv + (["--dry-run"] if dry_run else []))
+
+    main()
+
+    assert captured["runs"].source_run_id == "src-1"
+    assert captured["runs"].score_dataset_run_id == "score-1"
+    assert captured["runs"].recommendation_dataset_run_id == "rec-1"
+    assert captured["dry_run"] is dry_run
+
+    out = capsys.readouterr().out
+    # The three run IDs and all six logical paths are printed, so the operator can check
+    # what was selected before or after the fact.
+    for run_id in ("src-1", "score-1", "rec-1"):
+        assert run_id in out
+    for path in published_artifact_paths(captured["runs"]):
+        assert path in out
+    assert ("nothing was uploaded" in out) is dry_run
+
+
+@pytest.mark.parametrize(
+    ("label", "omit"),
+    [
+        ("no source run", "--source-run-id"),
+        ("no score dataset run", "--score-dataset-run-id"),
+        ("no recommendation dataset run", "--recommendation-dataset-run-id"),
+    ],
+)
+def test_cli_publish_existing_artifacts_refuses_a_partial_snapshot(monkeypatch, label, omit):
+    """A snapshot is three runs or nothing, and argparse rejects it before any setting loads."""
+    called = []
+
+    def fake_publish(*args, **kwargs):  # pragma: no cover - must never run
+        called.append(args)
+
+    def exploding_settings():  # pragma: no cover - must never run
+        raise AssertionError("Settings were read for an incomplete command line")
+
+    monkeypatch.setattr("customer_intelligence.cli.Settings", exploding_settings)
+    monkeypatch.setattr("customer_intelligence.cli.publish_existing_artifacts", fake_publish)
+    flags = {
+        "--source-run-id": "src-1",
+        "--score-dataset-run-id": "score-1",
+        "--recommendation-dataset-run-id": "rec-1",
+    }
+    argv = ["customer-intelligence", "publish-existing-artifacts"]
+    for flag, value in flags.items():
+        if flag != omit:
+            argv += [flag, value]
+    monkeypatch.setattr("sys.argv", argv)
+
+    with pytest.raises(SystemExit) as raised:
+        main()
+
+    assert raised.value.code == 2
+    assert called == []

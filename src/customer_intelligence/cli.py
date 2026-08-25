@@ -17,6 +17,29 @@ from customer_intelligence.pipelines.sprint3 import (
     run_sprint3_recommendations,
     run_sprint3_validation_report,
 )
+from customer_intelligence.pipelines.production import publish_existing_artifacts
+from customer_intelligence.storage.artifact_store import PublishedRuns
+
+
+def _format_publish_summary(result: dict) -> str:
+    """Print the three run IDs and the six logical paths, and nothing about the bucket.
+
+    The bucket, the prefix and the endpoint stay out of this on purpose: the operator
+    running it already knows them, and the output of a command like this ends up pasted
+    into tickets and chat.
+    """
+    runs = result["runs"]
+    lines = [
+        "dry run: validated locally, nothing was uploaded"
+        if result["mode"] == "dry-run"
+        else "published: six artifacts and the pointer are in the store",
+        f"  source_run_id                 {runs['source_run_id']}",
+        f"  score_dataset_run_id          {runs['score_dataset_run_id']}",
+        f"  recommendation_dataset_run_id {runs['recommendation_dataset_run_id']}",
+        f"  artifacts ({len(result['artifacts'])}):",
+    ]
+    lines.extend(f"    {path}" for path in result["artifacts"])
+    return "\n".join(lines)
 
 
 def main() -> None:
@@ -83,6 +106,29 @@ def main() -> None:
     run10.add_argument("--score-dataset-run-id", required=True, help="run_id of the S2-DATA-03 result")
     run10.add_argument("--recommendation-run-id", required=True, help="run_id of the S3-DATA-02 result")
     run10.add_argument("--rules-path", required=True, help="path to the same YAML or JSON ruleset used for that run")
+    # Publishing a snapshot that already exists is a separate operation from producing one.
+    # It reads only what OUTPUT_DIR and REPORT_DIR already hold: no Team A call, no pipeline
+    # stage, no recomputed metric. All three run IDs are required, so a partial snapshot
+    # cannot be requested at all -- argparse rejects it before any setting is read.
+    run11 = subparsers.add_parser(
+        "publish-existing-artifacts",
+        help=(
+            "Publish three already-produced runs to the artifact store. Does not run the "
+            "pipeline and does not contact Team A. Use --dry-run to validate locally first."
+        ),
+    )
+    run11.add_argument("--source-run-id", required=True, help="run_id of the Sprint 1 source snapshot")
+    run11.add_argument("--score-dataset-run-id", required=True, help="run_id of the S2-DATA-03 Score Dataset")
+    run11.add_argument(
+        "--recommendation-dataset-run-id",
+        required=True,
+        help="run_id of the S3-DATA-02 Recommendation Dataset",
+    )
+    run11.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="validate the local artifacts and print what would be published; contacts nothing",
+    )
     args = parser.parse_args()
     settings = Settings()
     if args.command == "run-sprint1":
@@ -175,6 +221,17 @@ def main() -> None:
             args.rules_path,
             settings.output_dir,
             settings.report_dir,
+        ))
+    elif args.command == "publish-existing-artifacts":
+        # PublishedRuns validates the three IDs as path-safe components before anything
+        # else happens, so a malformed ID cannot become part of an object key.
+        runs = PublishedRuns(
+            source_run_id=args.source_run_id,
+            score_dataset_run_id=args.score_dataset_run_id,
+            recommendation_dataset_run_id=args.recommendation_dataset_run_id,
+        )
+        print(_format_publish_summary(
+            publish_existing_artifacts(settings, runs, dry_run=args.dry_run)
         ))
 
 

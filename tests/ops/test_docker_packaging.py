@@ -65,7 +65,22 @@ def test_production_compose_uses_pinned_image_and_isolates_pipeline_execution():
     assert services["api"]["ports"] == ["127.0.0.1:8000:8000"]
     assert services["dashboard"]["ports"] == ["127.0.0.1:8501:8501"]
     assert services["caddy"]["ports"] == ["80:80", "443:443"]
-    assert services["pipeline"]["environment"]["ARTIFACT_CACHE_DIR"] == "/data/artifact-cache"
+
+    # Each service verifies a downloaded snapshot into its own cache before serving it.
+    for name in ("api", "dashboard", "pipeline"):
+        assert services[name]["environment"]["ARTIFACT_CACHE_DIR"] == "/data/artifact-cache"
+
+    # Three separate volumes, not one shared workspace. A pipeline run writes into the same
+    # /data path the serving containers cache into, so sharing the volume would let it
+    # overwrite bytes the API and Dashboard have already checked against the pointer.
+    mounts = {name: services[name]["volumes"] for name in ("api", "dashboard", "pipeline")}
+    assert mounts == {
+        "api": ["api-cache:/data"],
+        "dashboard": ["dashboard-cache:/data"],
+        "pipeline": ["pipeline-workspace:/data"],
+    }
+    assert len({mount[0].split(":")[0] for mount in mounts.values()}) == 3
+    assert set(compose["volumes"]) >= {"api-cache", "dashboard-cache", "pipeline-workspace"}
 
 
 def test_caddy_keeps_api_prefixes_and_dashboard_fallback():

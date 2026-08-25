@@ -38,7 +38,7 @@ push to main
 | IAM trust policy for GitHub `production` | Complete: OIDC audience and immutable repository/environment subject applied |
 | GitHub `production` environment variables | Complete: `AWS_REGION`, `EC2_INSTANCE_ID`, and `AWS_ROLE_TO_ASSUME` configured |
 | GitHub `production` deployment branch restriction | Complete: only `main` is allowed |
-| EC2 Git/Compose bootstrap | Complete: EC2 is checked out at `origin/dev` commit `7e3fb78`; Caddy is Compose-managed and public API, v1 docs, and Dashboard checks were confirmed |
+| EC2 Git/Compose bootstrap | Complete: the historical bootstrap used `origin/dev` commit `7e3fb78`; Caddy is Compose-managed and public API, v1 docs, and Dashboard checks were confirmed |
 | EC2 GitHub deploy key | Complete: registered read-only as `customer-intelligence-ec2` |
 | EC2 preflight on 2026-08-24 | Git `2.53.0`, Docker `29.1.3`, and Compose v2 `2.40.3` are installed; use Docker through `sudo` because `ssm-user` cannot read its own Docker config |
 | EC2 serving containers on 2026-08-24 | Compose-managed Caddy and local-image API/Dashboard are running; `/opt/customer-intelligence` retains runtime `.env.*` and `customer-intelligence.tar` |
@@ -46,7 +46,13 @@ push to main
 | First GHCR publication | Complete: package `customer-intelligence` was made public manually |
 | First SSM deployment | Complete: `safe.directory` is configured system-wide for `/opt/customer-intelligence` so the SSM user can run the deploy script |
 | First AWS OIDC attempt | Complete: AWS trust policy now matches the public OIDC claims logged by the release |
-| systemd pipeline and DuckDNS timers | Not yet confirmed |
+| systemd pipeline timer | Confirmed 2026-08-25: enabled and active; next run 19:00 UTC; the scheduled execution is not independently verified |
+| DuckDNS timer | Optional; not installed by design. Use only when EC2 has no Elastic IP and automatic DNS refresh is required |
+| API/Dashboard serving from the S3 pointer, in code | Complete: pointer resolution, cache verification, readiness/fault split and Compose isolation are test-backed |
+| Three live runs published to the bucket | Not yet done: the publish prerequisite below is unmet, so there is no pointer to serve |
+| `.env.api` / `.env.dashboard` artifact settings on EC2 | Not yet confirmed from outside the instance |
+| Runtime read-only IAM, separate from the publisher identity | Not yet created |
+| EC2 smoke test against a real pointer | Blocked on the two rows above |
 | Deploy-script executable-bit fix | Complete: `0419acb` merged into `dev` as part of `7e3fb78`; source mode is `100755` |
 | GHCR visibility workflow hotfix | Complete: `e390fd4` merged into `dev` as part of `a2ca8e8` |
 
@@ -59,8 +65,92 @@ push to main
 - `scripts/deploy-production.sh` is tracked as executable (`100755`), so SSM can execute it after every `git reset --hard origin/main`.
 - `Caddyfile` routes `/api/*`, `/v1/*`, `/openapi.json`, and `/docs/oauth2-redirect` to API. Dashboard owns the remaining paths.
 - `src/customer_intelligence/pipelines/production.py` chooses the snapshot date in `Asia/Ho_Chi_Minh`.
-- `deploy/systemd/` contains daily pipeline and DuckDNS units. DuckDNS treats only response body `OK` as success.
+- `publish-existing-artifacts` republishes three existing local runs without rerunning Team A; run it with `--dry-run` before any cloud write.
+- `deploy/systemd/` contains the daily pipeline unit and optional DuckDNS units. DuckDNS treats only response body `OK` as success.
 - Regression coverage includes the proxy routes, snapshot timezone, SSM `InvocationDoesNotExist` retry, and DuckDNS response requirement.
+
+## Serving From the S3 Pointer
+
+The deployed API and Dashboard do not read a pipeline workspace. When `ARTIFACT_BUCKET` is
+set they resolve the pointer `<ARTIFACT_PREFIX>/published/current.json`, download the six
+allowlisted artifacts into their own cache, verify every digest against the pointer and the
+lineage across the two result reports, and only then serve. Details of the layout and the
+publish side: [AWS artifact store](aws-artifact-store.md).
+
+**Read this section as two separate claims.** What the repository can prove and what a
+deployment has actually been configured to do are different things, and only the first is
+covered by tests.
+
+### Ready in the repository (test-backed)
+
+| Behaviour | Where it is locked |
+| --- | --- |
+| The pointer supplies all three run IDs, and outranks any `*_RUN_ID` left in the environment | `tests/unit/test_artifact_store.py::test_the_pointer_outranks_any_run_id_left_in_the_environment` |
+| A Sprint 2 route and a v1 route answer `200` from a snapshot downloaded through the pointer, with matching run ID, `as_of_date` and request ID | `test_the_api_answers_200_from_a_snapshot_it_downloaded_through_the_pointer` |
+| Repositories read the verified cache, never a local `data/output` or `data/reports` | both tests above assert the configured local directories are never created |
+| No pointer yet, data routes answer not-ready and `/health` stays `200` | `test_the_sprint2_customer_routes_answer_not_ready_within_their_contract` |
+| Missing bucket, denied identity, bad checksum, broken lineage, incomplete snapshot, missing client library: `500 INTERNAL_ERROR` on all eight data routes, `/health` `200`, no infrastructure detail in the body | `test_a_broken_store_is_an_error_state_not_a_readiness_state`, `test_a_missing_bucket_answers_500_on_all_eight_data_routes`, `test_an_incomplete_snapshot_answers_500_on_all_eight_data_routes`, `test_the_api_still_starts_when_the_provider_library_is_missing` |
+| Dashboard loads the snapshot the pointer names, and stops serving it the moment the store cannot vouch for it | `test_the_dashboard_loads_the_snapshot_named_by_the_pointer`, `test_the_dashboard_does_not_keep_serving_a_snapshot_the_store_lost` |
+| API, Dashboard and Pipeline each cache into `/data/artifact-cache` on a volume of their own, and neither serving container publishes a port beyond `127.0.0.1` | `tests/ops/test_docker_packaging.py::test_production_compose_uses_pinned_image_and_isolates_pipeline_execution` |
+
+No test in this repository contacts AWS or Team A. They run against a fake S3 client and
+`tmp_path`.
+
+### Not proven from the repository (EC2 and IAM)
+
+The runtime `.env.*` files live only on the instance and are outside Git, so nothing below
+can be verified by reading this repository. Each item needs a human to confirm it on the
+instance.
+
+| Item | What has to be true |
+| --- | --- |
+| `.env.api` and `.env.dashboard` exist on the instance | Both set `ARTIFACT_BUCKET` and `ARTIFACT_PREFIX`; `ARTIFACT_ENDPOINT_URL` stays empty for real AWS S3; `AWS_DEFAULT_REGION` is set |
+| Neither file sets the three `*_RUN_ID` variables | A convention, not a safety mechanism: with a bucket configured the pointer overwrites whatever those variables hold, so a leftover value is ignored rather than honoured. Leaving them empty keeps the file honest about where the run IDs come from, and keeps a serving container from looking as though it could fall back to a local run |
+| `TEAM_A_API_KEY` appears in neither file | It is a pipeline-only outbound credential. API and Dashboard never call Team A |
+| `CUSTOMER_INTELLIGENCE_API_KEY` appears only in `.env.api` | It is the inbound key the API checks. Dashboard and Pipeline have no use for it |
+| No static AWS access key in any of the three files, the image, or Compose | Credentials come from the instance profile |
+| Runtime IAM is read-only | `s3:GetObject` on the pointer and on `output/*` and `reports/*` only. No `PutObject`, no `DeleteObject`, no `ListBucket`, no bucket admin |
+| The publisher is a different identity | Runtime read and publisher write are never the same role |
+| Bucket is private with the conditional-write and deny-delete policy applied | See [AWS artifact store](aws-artifact-store.md) |
+
+### Prerequisite before any EC2 smoke test
+
+The three verified live runs must be published to the bucket first. Until the pointer exists,
+the data routes correctly answer not-ready and there is nothing to smoke:
+
+```text
+20260824T041940Z-9f58f1ce
+20260824T072813Z-fa4ee178
+20260824T073029Z-017b1ad3
+```
+
+Publish them with `customer-intelligence publish-existing-artifacts` after a `--dry-run`
+rehearsal. That command, its preconditions and its credential rules are documented in
+[AWS artifact store](aws-artifact-store.md); it is an operational step, never part of CI.
+
+### Post-merge operational checklist
+
+Run in order. Stop at the first failure rather than working around it. Do not paste bucket
+names, account IDs, endpoints, keys or `.env` contents into tickets or chat.
+
+1. Confirm the release deployed and the containers are running.
+2. Confirm `/health` answers `200` through the proxy.
+3. Confirm the pointer exists in the bucket and names the three run IDs above.
+4. Restart the API and Dashboard containers so they resolve the pointer from a cold cache;
+   a cold start is the case worth testing, because it exercises the download and the digest
+   check rather than a cache that was already warm.
+5. Confirm a data route answers with data rather than a readiness or error status, using the
+   inbound API key from a shell that does not persist history.
+6. Confirm the Dashboard renders a snapshot and reports the same run IDs.
+7. Confirm the cache directory inside each serving container holds the six artifacts, and
+   that the two containers have separate volumes.
+8. Record the outcome in the checkpoint table below, distinguishing "configured" from
+   "verified serving".
+
+If step 3 shows no pointer, stop: that is the publish prerequisite, not a deployment fault.
+If a data route answers `500`, treat it as an infrastructure fault -- IAM, integrity or
+lineage -- and do not restart the container hoping it clears; the message is deliberately
+free of detail, so diagnose from the bucket side.
 
 ## OIDC Trust Subject
 
@@ -261,6 +351,26 @@ sudo systemctl enable --now customer-intelligence-pipeline.timer
 sudo systemctl list-timers customer-intelligence-pipeline.timer
 ```
 
+To publish artifacts from runs that already exist locally, use all three run IDs and rehearse
+the local validation first. `--dry-run` does not contact Team A or the artifact store:
+
+```bash
+docker compose -f docker-compose.production.yml --profile pipeline run --rm pipeline \
+  python -m customer_intelligence.cli publish-existing-artifacts \
+  --source-run-id <source-run-id> \
+  --score-dataset-run-id <score-dataset-run-id> \
+  --recommendation-dataset-run-id <recommendation-dataset-run-id> \
+  --dry-run
+```
+
+Only remove `--dry-run` after the local result lists the expected six artifacts and the
+three run IDs have been checked. A real publish also requires the pipeline credential to have
+S3 write access.
+
+DuckDNS is not required by the API, Dashboard, or pipeline. Install it only when the EC2
+instance has no Elastic IP and the public IP must be synchronized automatically after a
+restart or stop/start. If the instance has an Elastic IP, skip the rest of this subsection.
+
 Create the DuckDNS credential without putting the token in Git or GitHub:
 
 ```bash
@@ -294,5 +404,5 @@ sudo systemctl status customer-intelligence-duckdns.service --no-pager
 - SSH port `22` stays closed. Use Session Manager for host administration.
 - A failed pipeline does not publish a new S3 `current.json` pointer; serving applications continue using the previous published run.
 - If SSM reports `detected dubious ownership in repository at '/opt/customer-intelligence'`, run `sudo git config --system --add safe.directory /opt/customer-intelligence` on EC2, then rerun the release.
-- If an EC2 restart changes the public IPv4, DuckDNS updates it on boot and every five minutes. Verify DNS and HTTPS after a maintenance-window restart.
+- If an EC2 restart changes the public IPv4 and the optional DuckDNS timer is installed, DuckDNS updates it on boot and every five minutes. Verify DNS and HTTPS after a maintenance-window restart.
 - If a release fails with `gh: Not Found (HTTP 404)` at a `gh api ... visibility=public` command, make the package public in GitHub Package settings and remove that workflow step before rerunning. Do not add a PAT or AWS credential to work around it.

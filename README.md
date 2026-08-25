@@ -338,6 +338,13 @@ cục bộ, rồi dùng các repository hiện có. Pipeline chỉ cập nhật 
 Sprint 1 -> Sprint 3, reconciliation và validation hoàn thành; run cũ vẫn được phục vụ
 nếu job thất bại.
 
+Ba run đã chạy và đã kiểm chứng thì không cần chạy lại pipeline để đưa lên bucket. Lệnh
+`customer-intelligence publish-existing-artifacts` publish đúng ba run ID có sẵn dưới
+`OUTPUT_DIR`/`REPORT_DIR`: không gọi Team A, không tính lại metric, và đi qua đúng cùng một
+`S3ArtifactStore.publish()` với cùng whitelist sáu object. Chạy `--dry-run` trước để kiểm tra
+cục bộ mà không chạm tới AWS. Cú pháp, điều kiện hạ tầng bắt buộc trước lần publish thật, và
+chính sách dữ liệu kèm theo: [AWS artifact store](docs/ops/aws-artifact-store.md).
+
 Luồng Git:
 
 ```text
@@ -376,14 +383,15 @@ sudo mkdir -p /opt/customer-intelligence
 cd /opt/customer-intelligence
 sudo git init
 sudo git remote remove origin 2>/dev/null || true
-sudo git remote add origin https://github.com/vuong020304/Customer-Intelligence.git
+sudo git remote add origin git@github.com:vuong020304/Customer-Intelligence.git
 sudo git fetch origin main
 sudo git checkout -B main --force origin/main
 sudo chmod 755 /opt/customer-intelligence/scripts/deploy-production.sh
 ```
 
-Không chạy `git clean`: `.env.api`, `.env.dashboard`, `.env.pipeline`,
-`.env.deployment` và credential DuckDNS phải tồn tại ngoài Git.
+Không chạy `git clean`: `.env.api`, `.env.dashboard`, `.env.pipeline` và
+`.env.deployment` phải tồn tại ngoài Git. Nếu bật đồng bộ DuckDNS, credential của nó
+cũng phải nằm ngoài Git.
 
 Container Caddy cũ được chuyển sang Compose một lần, chỉ đụng đúng container đã tạo thủ công:
 
@@ -477,7 +485,11 @@ kiểm tra thêm dữ liệu `/segments` sau khi cache API được làm mới. 
 `TEAM_A_API_KEY` và credential S3 ghi artifact; API nhận `CUSTOMER_INTELLIGENCE_API_KEY`
 cùng credential S3 đọc, còn Dashboard chỉ dùng credential đọc.
 
-### 8.1. Đồng bộ DuckDNS
+### 8.1. Đồng bộ DuckDNS (tùy chọn)
+
+DuckDNS không cần cho API, Dashboard hoặc pipeline. Chỉ thực hiện mục này nếu EC2 không
+có Elastic IP và cần tự động đồng bộ DNS sau khi public IPv4 thay đổi; nếu đã có Elastic IP,
+bỏ qua toàn bộ mục này.
 
 Tạo credential file root-only trên EC2, không đặt token trong GitHub hay repository:
 
@@ -498,7 +510,7 @@ sudo systemctl start customer-intelligence-duckdns.service
 sudo systemctl status customer-intelligence-duckdns.service --no-pager
 ```
 
-Timer chạy sau boot hai phút và lặp mỗi năm phút. Chỉ restart EC2 trong maintenance window;
+Nếu đã cài, timer chạy sau boot hai phút và lặp mỗi năm phút. Chỉ restart EC2 trong maintenance window;
 sau đó kiểm tra `getent ahostsv4 customer-intelligence.duckdns.org` trỏ tới public IPv4 mới
 và hai endpoint HTTPS ở trên vẫn healthy.
 

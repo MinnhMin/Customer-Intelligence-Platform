@@ -1,7 +1,7 @@
-# AWS artifact store
+# S3-compatible artifact store
 
-Tài liệu này dành cho người ngoài nhóm. Nó trả lời ba câu: **cái gì được đưa lên S3, cái gì
-tuyệt đối không, và điều gì xảy ra khi bucket chưa sẵn sàng.**
+Tài liệu này dành cho người ngoài nhóm. Nó trả lời ba câu: **cái gì được đưa lên S3-compatible
+store, cái gì tuyệt đối không, và điều gì xảy ra khi bucket chưa sẵn sàng.**
 
 ## Store này để làm gì
 
@@ -114,6 +114,151 @@ hành vi Dashboard** nên cần quyết định riêng — hạng mục này kh�
 Vì pointer viết sau cùng, reader hoặc thấy trọn bộ mới, hoặc vẫn thấy bộ cũ. Không bao giờ
 thấy snapshot dở.
 
+## Hai cách publish
+
+| | Chạy pipeline mới | Publish run đã có |
+|---|---|---|
+| Lệnh | `python -m customer_intelligence.pipelines.production` | `customer-intelligence publish-existing-artifacts` |
+| Gọi Team A | Có | **Không** |
+| Tính lại metric | Có, chạy lại Sprint 1 → 2 → 3 | **Không**, đọc artifact đã có trên đĩa |
+| Chọn run ID | Pipeline tự sinh | Người vận hành truyền vào, đủ **cả ba** |
+| Dùng khi | Cần snapshot mới | Ba run đã chạy, đã kiểm chứng, chỉ cần đưa lên bucket |
+
+Lệnh thứ hai đọc **duy nhất** những gì `OUTPUT_DIR` và `REPORT_DIR` đang có. Nó không đọc
+`RAW_SNAPSHOT_DIR`, không tạo Team A client, không chạy stage nào.
+
+**Nói chính xác về "cùng bytes".** Ba dataset (Feature, Score, Recommendation) lên bucket
+**nguyên byte** như trên đĩa. Customer Profile và hai report thì **không**: chúng được
+projection trước khi upload, nên bytes trong bucket là bytes **suy ra** từ artifact đã kiểm
+chứng chứ không phải bản sao y. Điều được bảo đảm là: đầu vào duy nhất là artifact local đã
+kiểm chứng; biến đổi duy nhất là projection/allowlist (bỏ field, không sửa giá trị); và sau
+biến đổi vẫn phải qua checksum + lineage trước khi gửi request đầu tiên. **Không có bước chạy
+lại pipeline hay tính lại metric nào** — không con số nào được sinh ra ở đây.
+
+Cả hai đều đi qua đúng một `S3ArtifactStore.publish()`: cùng whitelist sáu object, cùng
+projection PII, cùng conditional write, cùng pointer. Không có đường publish thứ hai với luật
+lỏng hơn.
+
+### Dry run
+
+```bash
+customer-intelligence publish-existing-artifacts \
+  --source-run-id <SOURCE_RUN_ID> \
+  --score-dataset-run-id <SCORE_DATASET_RUN_ID> \
+  --recommendation-dataset-run-id <RECOMMENDATION_DATASET_RUN_ID> \
+  --dry-run
+```
+
+`--dry-run` chạy **đúng những gate mà publish thật chạy** — đọc sáu file theo whitelist, kiểm
+schema allowlist, chiếu Customer Profile và hai report, kiểm checksum và lineage — rồi dừng.
+Nó **không tạo S3 client**, nên không thể chạm tới AWS dù môi trường đã cấu hình đầy đủ; và
+nó **không cần `ARTIFACT_BUCKET`**, để có thể kiểm tra trước khi bucket tồn tại. Đầu ra là ba
+run ID và sáu logical path sẽ được publish.
+
+Bỏ `--dry-run` là publish thật. Lúc đó `ARTIFACT_BUCKET` là bắt buộc; thiếu thì lệnh dừng
+trước mọi thao tác cloud.
+
+Thiếu bất kỳ run ID nào trong ba cái thì lệnh bị từ chối ngay ở tầng tham số — một snapshot
+là ba run hoặc không là gì cả.
+
+**Không đưa lệnh có bucket, account ID, endpoint hay credential thật vào repository.** Giá trị
+thật thuộc về môi trường của người vận hành, không thuộc về file trong Git.
+
+### Quy ước layout local
+
+Lệnh này build sáu đường dẫn từ ba run ID, và các đường dẫn đó bắt đầu bằng `output/` và
+`reports/`. Vì vậy hai thư mục phải theo đúng quy ước:
+
+| Ràng buộc | Ví dụ hợp lệ | Ví dụ **không** hợp lệ |
+|---|---|---|
+| `OUTPUT_DIR` kết thúc bằng `output` | `data/output`, `/srv/ci/output` | `data/out`, `data/outputs` |
+| `REPORT_DIR` kết thúc bằng `reports` | `data/reports` | `data/report`, `data/results` |
+| Hai thư mục **cùng parent** | `data/output` + `data/reports` | `data/output` + `logs/reports` |
+
+Đặt workspace ở đâu cũng được, miễn giữ đúng ba ràng buộc trên — `/mnt/artifacts/output` và
+`/mnt/artifacts/reports` là hợp lệ.
+
+Sai quy ước thì lệnh dừng ngay với **một** lỗi nêu đúng tên setting, trước khi đọc file nào.
+Đây là chủ ý: nếu không kiểm, cấu hình sai sẽ hiện ra thành sáu lỗi "artifact is missing
+locally" nêu ba run ID, và người đọc sẽ đi tìm nhầm chỗ — tưởng run chưa chạy trong khi thật
+ra chỉ là `OUTPUT_DIR` đặt tên khác.
+
+`RAW_SNAPSHOT_DIR` **không** tham gia vào phép tính này và không cần tồn tại.
+
+### Trước khi publish thật
+
+Publish thật là **thao tác vận hành sau khi PR code đã merge**, không phải một bước test.
+Object đặt theo run ID là immutable, nên publish nhầm không sửa được bằng cách publish lại.
+Trước khi chạy lần đầu, những điều kiện sau phải có và phải được người có quyền IAM xác nhận:
+
+1. Bucket **private**, chặn public access.
+2. **Versioning** và **encryption** (SSE-S3 hoặc SSE-KMS) đã bật.
+3. **Bucket policy** đã áp: conditional write cưỡng chế bằng `Deny`, và `Deny` xóa cho tất cả
+   (xem mục *Immutability* bên dưới).
+4. **IAM publisher tối thiểu**: `s3:GetObject` + `s3:PutObject` trong đúng prefix, **không**
+   `s3:DeleteObject`, không quyền admin bucket.
+5. **Chính sách dữ liệu còn lại đã chốt**: `name` vẫn rời máy, nên bốn điểm ở mục *Customer
+   Profile* (classification, mã hóa, IAM tách vai, retention) phải có câu trả lời trước, không
+   phải sau.
+
+Chạy `--dry-run` trước, đọc kỹ ba run ID in ra, rồi mới chạy thật.
+
+Lưu ý về môi trường: `--dry-run` chạy được mà **không cần `boto3`**, vì nó không tạo client.
+Publish thật thì cần. `boto3` là dependency gốc trong `pyproject.toml`, nên môi trường cài
+đúng bằng `pip install -e .` hoặc `pip install -e ".[dev]"` đều đã có nó — extra không thay
+thế dependency gốc. Thiếu boto3 nghĩa là môi trường được dựng thủ công, dựng từ trước khi
+dependency này được thêm vào, hoặc cài với `--no-deps`. Kiểm trước khi publish:
+
+```bash
+python -c "import boto3; print(boto3.__version__)"
+```
+
+Lỗi `ModuleNotFoundError` thì cài lại dependency của project rồi thử lại.
+
+### Credential cho publisher
+
+Ba live run đang nằm trên máy của người vận hành, nên lần publish đầu nhiều khả năng chạy từ
+laptop chứ không phải từ EC2. **Đó không phải lý do để tạo access key dài hạn.** Publisher
+dùng **credential ngắn hạn**, theo môi trường:
+
+| Chạy ở đâu | Dùng gì |
+|---|---|
+| EC2 / container trong AWS | **Instance profile** hoặc task role gắn sẵn; không cấu hình gì thêm |
+| Máy người vận hành | **IAM Identity Center (SSO)** — `aws sso login`, hoặc **STS assume-role** với session ngắn hạn |
+
+Cả hai đường đều cấp credential tự hết hạn.
+
+**Nói chính xác về nơi credential đến từ đâu.** `S3ArtifactStore` tạo client bằng
+`boto3.client("s3", endpoint_url=...)` và **không truyền credential nào**. Việc phân giải
+credential là của boto3, qua **standard credential provider chain**: biến môi trường
+(`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN`), SSO và STS cache,
+shared config `~/.aws/config` và `~/.aws/credentials`, rồi instance/container role.
+
+Nghĩa là: ứng dụng **không định nghĩa setting access key riêng**, không nhận credential qua
+tham số lệnh, không in credential ra log, và không commit giá trị nào. Nhưng nó **không** —
+và không thể — chặn boto3 đọc `AWS_ACCESS_KEY_ID` nếu biến đó tồn tại trong process
+environment. Đặt key tĩnh vào môi trường thì boto3 sẽ dùng, im lặng và ưu tiên trước.
+
+Vì vậy ràng buộc nằm ở **policy vận hành**, không ở code: với AWS production, ưu tiên theo thứ
+tự **SSO / STS assume-role / instance role**, và cấm commit giá trị credential ở bất kỳ đâu.
+Trách nhiệm giữ key tĩnh ra khỏi môi trường là của người chạy lệnh.
+
+**Không** tạo IAM user với long-lived access key cho việc này. **Không** ghi giá trị
+`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` vào bất kỳ file nào trong Git, hay vào shell
+history dùng chung. Nếu môi trường hiện chưa có SSO hay role để assume thì đó là **việc cần
+làm trước**, không phải lý do để hạ chuẩn.
+
+Role được assume phải là publisher role tối thiểu ở mục 4 bên trên: `s3:GetObject` +
+`s3:PutObject` trong đúng prefix, không `s3:DeleteObject`, không quyền admin bucket. Runtime
+(API và Dashboard) dùng role **khác**, chỉ đọc.
+
+**Nếu store không phải AWS S3 thật** (`ARTIFACT_ENDPOINT_URL` trỏ tới R2, MinIO hay tương
+đương): các nhà cung cấp đó không có instance profile hay Identity Center, nên credential tĩnh
+có thể là lựa chọn duy nhất. Khi đó nguyên tắc không đổi, chỉ đổi cách thực hiện: key phạm vi
+hẹp đúng một bucket, xoay vòng định kỳ, giữ trong secret manager của môi trường triển khai
+(hoặc `.env` **không** commit), và tuyệt đối không nằm trong Git. Chọn backend nào là quyết
+định hạ tầng chưa chốt — xem mục *Hạ tầng* bên dưới.
+
 ## Pointer
 
 ```json
@@ -180,14 +325,17 @@ sẽ che mất nó.
 | Run ID | Ba biến `*_RUN_ID` | Lấy từ pointer trong bucket |
 | Dùng khi | Phát triển, fixture, backtest, test | Runtime tách khỏi máy chạy pipeline |
 
-Không đặt `ARTIFACT_BUCKET` thì không gì thay đổi. Cấu hình chỉ gồm giá trị không nhạy cảm:
-bucket, prefix, endpoint. **Không có access key trong code, config hay file ví dụ** — runtime
-dùng credential sẵn có của instance.
+Không đặt `ARTIFACT_BUCKET` thì không gì thay đổi. `Settings` của ứng dụng chỉ khai giá trị
+không nhạy cảm: bucket, prefix, endpoint, cache dir — **không có setting access key nào**, và
+không đường code nào truyền credential vào client. Credential do boto3 phân giải qua provider
+chain; xem mục *Credential cho publisher* bên trên để biết thứ tự và ràng buộc vận hành.
 
-## Hạ tầng: chưa làm gì
+## Trạng thái hạ tầng
 
-Tài liệu này mô tả **code**. Chưa tạo bucket, chưa sửa bucket policy, chưa upload object,
-chưa chạy pipeline.
+Tài liệu này mô tả contract, code path và policy mẫu; không phải nhật ký trạng thái live.
+Kiểm tra bucket, bucket policy, object và lần publish thực tế trong
+[CI/CD Operations Runbook](cicd-operations-runbook.md). Không ghi credential hoặc secret
+trong tài liệu này.
 
 ### Immutability phải được cưỡng chế ở bucket, không chỉ ở code
 
