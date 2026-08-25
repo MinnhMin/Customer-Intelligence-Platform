@@ -32,6 +32,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from customer_intelligence.ops.evidence import (
+    API_KEY_VARIABLE,
+    ConfigurationRefused,
+    SmokeFailed,
+    read_api_key,
+    write_receipt_exclusively,
+)
+
 RECEIPT_SCHEMA_VERSION = "1.0"
 RECEIPT_TYPE = "isolated_not_published_readiness_smoke"
 # Said out loud in the receipt, because a file that only recorded "409, PASS" would be read
@@ -57,7 +65,6 @@ EXPECTED_STATUS = 409
 EXPECTED_ERROR_CODE = "DATA_NOT_READY"
 EXPECTED_HEALTH_STATUS = 200
 
-API_KEY_VARIABLE = "CUSTOMER_INTELLIGENCE_API_KEY"
 # Inside the temporary container only, and never mounted: the cache dies with the container,
 # so this run cannot leave anything behind for the next one to read.
 CONTAINER_CACHE_DIR = "/tmp/isolated-readiness-cache"
@@ -85,12 +92,9 @@ def new_container_name() -> str:
     return f"{CONTAINER_NAME_PREFIX}-{uuid.uuid4().hex[:12]}"
 
 
-class SmokeConfigurationError(RuntimeError):
-    """The run was not set up safely enough to start. Nothing was executed."""
-
-
-class SmokeFailed(RuntimeError):
-    """The container answered, but not the way the contract requires."""
+# This module's historical name for the shared refusal error. Kept because it is what the
+# module's callers and tests already reach for; the behaviour lives in evidence.py.
+SmokeConfigurationError = ConfigurationRefused
 
 
 @dataclass(frozen=True)
@@ -208,27 +212,6 @@ def validate_config(config: SmokeConfig) -> None:
             "The container name must be one this run generated, so cleanup can never "
             "remove a container this invocation did not create."
         )
-
-
-def read_api_key(env_file: Path) -> str:
-    """Take the inbound API key out of the runtime env file, and nothing else out of it.
-
-    Only one variable is looked for. The value is returned to the caller and never logged,
-    never written to a receipt, and never placed in an argument vector -- `docker --env-file`
-    exists precisely so that a secret does not have to travel through `ps`.
-    """
-    for raw_line in env_file.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        name, _, value = line.partition("=")
-        if name.strip() == API_KEY_VARIABLE:
-            key = value.strip().strip('"').strip("'")
-            if key:
-                return key
-    raise SmokeConfigurationError(
-        f"{API_KEY_VARIABLE} is not set in the runtime environment file."
-    )
 
 
 def build_container_argv(config: SmokeConfig) -> list[str]:
@@ -397,25 +380,12 @@ def build_receipt(config: SmokeConfig, outcome: SmokeOutcome, generated_at: date
 
 
 def write_receipt(receipt: dict, receipt_dir: Path) -> Path:
-    """Write the receipt, or refuse if one is already there.
-
-    Evidence is append-only in spirit: a second passing run must not quietly replace the
-    record of the first. The two ran against different images at different times, and the
-    older one may be the one somebody has already cited. Exclusive creation turns the
-    collision into an error the operator resolves by naming a new directory.
-    """
-    receipt_dir.mkdir(parents=True, exist_ok=True)
-    path = receipt_dir / RECEIPT_FILENAME
-    body = json.dumps(receipt, indent=2, ensure_ascii=False) + "\n"
-    try:
-        with open(path, "x", encoding="utf-8") as handle:
-            handle.write(body)
-    except FileExistsError:
-        raise SmokeConfigurationError(
-            "A receipt already exists at the requested location. Point --receipt-dir at a "
-            "new directory rather than replacing evidence from an earlier run."
-        ) from None
-    return path
+    """Serialise the receipt and hand it to the shared exclusive writer."""
+    return write_receipt_exclusively(
+        json.dumps(receipt, indent=2, ensure_ascii=False) + "\n",
+        receipt_dir,
+        RECEIPT_FILENAME,
+    )
 
 
 def summary_lines(config: SmokeConfig, outcome: SmokeOutcome) -> list[str]:
