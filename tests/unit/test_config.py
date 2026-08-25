@@ -14,6 +14,7 @@ TEAM_A_ENV_VARS = (
     "TEAM_A_API_PREFIX",
     "TEAM_A_API_KEY",
     "CUSTOMER_INTELLIGENCE_API_KEY",
+    "API_PUBLIC_PREFIX",
     "SPRINT1_SOURCE_MODE",
 )
 
@@ -38,6 +39,7 @@ def test_team_a_defaults_point_at_the_host_root(isolated_env):
     assert settings.team_a_api_prefix == ""
     # Team A has authentication switched off, so no key means no header is sent.
     assert settings.team_a_api_key is None
+    assert settings.api_public_prefix == ""
 
 
 def test_team_a_api_prefix_is_read_from_the_environment(isolated_env):
@@ -84,6 +86,30 @@ def test_customer_intelligence_api_key_is_read_and_masked(isolated_env):
     assert settings.customer_intelligence_api_key.get_secret_value() == FAKE_API_KEY
     assert FAKE_API_KEY not in repr(settings)
     assert FAKE_API_KEY not in str(settings.model_dump())
+
+
+def test_api_public_prefix_is_read_from_the_environment(isolated_env):
+    isolated_env.setenv("API_PUBLIC_PREFIX", "/api")
+
+    assert Settings(_env_file=None).api_public_prefix == "/api"
+
+
+@pytest.mark.parametrize(
+    "invalid_prefix",
+    [
+        "api",
+        "//wrong-host",
+        "https://wrong-host",
+        "/api?next=/",
+        "/api#fragment",
+        "/\\evil.example",
+    ],
+)
+def test_api_public_prefix_rejects_unsafe_values(isolated_env, invalid_prefix):
+    isolated_env.setenv("API_PUBLIC_PREFIX", invalid_prefix)
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
 
 
 def test_the_source_mode_defaults_to_the_strict_one(isolated_env):
