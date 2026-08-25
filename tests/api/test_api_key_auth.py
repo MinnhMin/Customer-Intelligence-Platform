@@ -23,6 +23,22 @@ SPRINT2_OPENAPI_PATHS = (
     "/customer/{id}/segment",
     "/customer/{id}/score",
 )
+LANDING_RESPONSES = {
+    "/": {
+        "service": "customer-intelligence-api",
+        "status": "ok",
+        "docs": "/api/docs",
+        "openapi": "/openapi.json",
+        "health": "/api/health",
+    },
+    "/v1": {
+        "service": "customer-intelligence-api-v1",
+        "status": "ok",
+        "docs": "/v1/docs",
+        "openapi": "/v1/openapi.json",
+        "health": "/api/health",
+    },
+}
 
 
 def test_data_routes_reject_missing_key(ready_settings):
@@ -70,6 +86,17 @@ def test_public_paths_do_not_require_key(ready_settings, path):
     client = TestClient(create_app(ready_settings), raise_server_exceptions=False)
 
     assert client.get(path).status_code == 200
+
+
+@pytest.mark.parametrize("path, expected", LANDING_RESPONSES.items())
+def test_public_landing_paths_return_exact_json_without_key(ready_settings, path, expected):
+    ready_settings.customer_intelligence_api_key = SecretStr(TEST_API_KEY)
+    client = TestClient(create_app(ready_settings), raise_server_exceptions=False)
+
+    response = client.get(path)
+
+    assert response.status_code == 200
+    assert response.json() == expected
 
 
 def test_missing_server_key_fails_closed_with_503(ready_settings):

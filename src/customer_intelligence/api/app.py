@@ -205,6 +205,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             content=responses.error(meta, "INTERNAL_ERROR", "An internal error occurred.", None),
         )
 
+    @app.get("/", tags=["ops"], summary="Customer Intelligence API landing")
+    async def landing() -> dict:
+        return {
+            "service": "customer-intelligence-api",
+            "status": "ok",
+            "docs": "/api/docs",
+            "openapi": "/openapi.json",
+            "health": "/api/health",
+        }
+
     @app.get("/health", tags=["ops"], summary="Liveness probe")
     async def health() -> dict:
         return {"status": "ok"}

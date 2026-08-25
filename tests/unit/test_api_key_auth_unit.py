@@ -10,6 +10,9 @@ from customer_intelligence.api.auth import (
 def test_public_paths_bypass_auth_but_data_paths_do_not():
     assert API_KEY_HEADER == "X-API-Key"
     assert is_public_path("/health")
+    assert is_public_path("/")
+    assert is_public_path("/v1")
+    assert is_public_path("/v1/")
     assert is_public_path("/v1/openapi.json")
     assert is_public_path("/v1/docs/")
     assert not is_public_path("/customers")

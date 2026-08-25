@@ -88,6 +88,16 @@ def create_v1_router() -> APIRouter:
         include_in_schema=False,
     )
 
+    @router.get("", summary="Customer Intelligence API v1 landing")
+    async def landing() -> dict:
+        return {
+            "service": "customer-intelligence-api-v1",
+            "status": "ok",
+            "docs": "/v1/docs",
+            "openapi": "/v1/openapi.json",
+            "health": "/api/health",
+        }
+
     @router.get("/customer/{id}/summary", summary="Customer summary for AI Concierge")
     async def get_summary(request: Request, id: str) -> JSONResponse:
         service: IntelligenceServiceV1 = request.app.state.v1_service
