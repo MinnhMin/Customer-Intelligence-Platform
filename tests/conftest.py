@@ -146,6 +146,7 @@ def ready_settings(snapshot_dirs) -> Settings:
         report_dir=report_dir,
         source_run_id=SOURCE_RUN_ID,
         score_dataset_run_id=FINAL_RUN_ID,
+        customer_intelligence_api_key="test-api-key",
     )
 
 

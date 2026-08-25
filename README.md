@@ -91,6 +91,7 @@ những biến cần cho v1.0:
 | `TEAM_A_BASE_URL` | Base URL API Team A, **chỉ gồm scheme và host**, không chứa version, path, query hay credential — giá trị khác làm lệnh dừng ngay trước khi gọi Team A. **Chỉ dùng cho ingestion Sprint 1**, không dùng khi phục vụ API/Dashboard |
 | `TEAM_A_API_PREFIX` | Route prefix ghép trước `/customers`, `/bookings`, `/hotels`, `/transactions`. Team A live hiện phục vụ dưới `/api/v1`, nên **phải đặt `TEAM_A_API_PREFIX=/api/v1`**. Mặc định trong code vẫn là chuỗi rỗng, không đặt thì mọi request rơi vào `404`. Chỉ nhận hai giá trị: rỗng hoặc `/api/v1`; giá trị khác làm lệnh dừng ngay trước khi gọi Team A |
 | `TEAM_A_API_KEY` | Team A đã bật authentication, nên **bắt buộc cho mọi lần chạy `live`**: có giá trị thì mỗi request mang header `X-API-Key`, để trống thì không gửi header nào và Team A trả `401`. Vẫn tùy chọn với mode `fixture`/`backtest` |
+| `CUSTOMER_INTELLIGENCE_API_KEY` | Khóa inbound cho Team C gọi API Team B. **Bắt buộc khi phục vụ mọi data route**; để trống hoặc thiếu thì API fail-closed bằng `503 API_AUTH_NOT_CONFIGURED` |
 | `TEAM_A_TIMEOUT_SECONDS` | Timeout mỗi request tới Team A (mặc định `10`) |
 | `SPRINT1_SOURCE_MODE` | Sprint 1 đọc dữ liệu từ đâu: `live`, `fixture` hoặc `backtest`. Mặc định `live` |
 | `RAW_SNAPSHOT_DIR` | Nơi lưu snapshot thô của mỗi lần ingest (mặc định `data/raw`) |
@@ -113,6 +114,21 @@ version nằm cả ở hai biến sẽ tạo ra đường dẫn lặp như `/api
 client gửi header `X-API-Key` ở mọi request tới Team A. Để trống thì không header nào được
 gửi và Team A từ chối bằng `401`. Mode `fixture` và `backtest` không gọi Team A nên không
 cần key.
+
+**Team C -> Team B cũng có boundary riêng.** Mọi data route Sprint 2 và `/v1` yêu cầu
+header `X-API-Key` mang giá trị của `CUSTOMER_INTELLIGENCE_API_KEY`. `/health`, `/docs`,
+`/openapi.json`, `/v1/docs`, `/v1/openapi.json` và `/docs/oauth2-redirect` vẫn public.
+`TEAM_A_API_KEY` là credential outbound riêng cho Team B -> Team A; không dùng nó cho
+inbound API của Team B.
+
+Tạo key local hoặc production mà không ghi nó vào repository:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Thiếu hoặc sai inbound key lần lượt trả `503 API_AUTH_NOT_CONFIGURED` hoặc
+`401 API_KEY_INVALID`; API không phân biệt missing và wrong client key.
 
 Key là **secret**: không commit nó, không dán vào issue hay tài liệu, và không đưa vào
 log, report, manifest hay bất kỳ bằng chứng nào. `.env.example` chỉ chứa tên biến với
@@ -235,6 +251,7 @@ REPORT_DIR=data/reconciliation_fixture/reports
 SOURCE_RUN_ID=<SOURCE_RUN_ID>
 SCORE_DATASET_RUN_ID=<SCORE_DATASET_RUN_ID>
 RECOMMENDATION_DATASET_RUN_ID=<run_id từ bước 5.2>
+CUSTOMER_INTELLIGENCE_API_KEY=<giá trị private của API runtime>
 ```
 
 ### 5.4. Chạy API
@@ -262,19 +279,13 @@ Dùng `curl.exe` chứ không phải `curl`: trong PowerShell, `curl` là alias 
 `Invoke-WebRequest` và nhận tham số khác hẳn.
 
 ```powershell
-curl.exe -i "http://127.0.0.1:8000/v1/customer/1/summary"
+curl.exe -i "http://127.0.0.1:8000/health"
+curl.exe -i -H "X-API-Key: $env:CUSTOMER_INTELLIGENCE_API_KEY" "http://127.0.0.1:8000/v1/customer/1/summary"
 ```
 
-```powershell
-curl.exe -i "http://127.0.0.1:8000/v1/customer/1/insight"
-```
-
-```powershell
-curl.exe -i "http://127.0.0.1:8000/v1/customer/1/recommendation"
-```
-
-Trên fixture, khách `1` thuộc segment VIP và nhận gợi ý `LUXURY_PACKAGE`. Mọi response đều
-có `meta` kèm `request_id`, `as_of_date`, `data_version` và `rule_version`.
+Health/docs phải trả `200`; data call không có key trả `401`. Trên fixture, khách `1` thuộc
+segment VIP và nhận gợi ý `LUXURY_PACKAGE`. Mọi response v1 đều có `meta` kèm `request_id`,
+`as_of_date`, `data_version` và `rule_version`.
 
 ### 5.6. Chạy Dashboard
 
@@ -348,7 +359,7 @@ client ID `sts.amazonaws.com`, rồi dùng IAM Policy Simulator để kiểm tra
 
 GHCR package phải được chuyển sang public thủ công trong GitHub Package settings ngay sau
 lần publish thành công đầu tiên, trước khi EC2 pull image mà không cần registry credential.
-Không ghi `TEAM_A_API_KEY`, DuckDNS token hay bất kỳ file `.env.*` nào vào Git, image hoặc
+Không ghi `CUSTOMER_INTELLIGENCE_API_KEY`, `TEAM_A_API_KEY`, DuckDNS token hay bất kỳ file `.env.*` nào vào Git, image hoặc
 log Actions.
 
 ### 7.1. Bootstrap EC2 qua Session Manager
@@ -391,11 +402,13 @@ Kiểm tra sau deploy:
 ```bash
 sudo docker compose --file /opt/customer-intelligence/docker-compose.production.yml ps
 curl -fsS https://customer-intelligence.duckdns.org/api/health
+curl -fsS https://customer-intelligence.duckdns.org/v1/docs
 curl -fsS https://customer-intelligence.duckdns.org/v1/customer/1/summary
+curl -fsS -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" https://customer-intelligence.duckdns.org/v1/customer/1/summary
+curl -fsS -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" https://customer-intelligence.duckdns.org/api/customer/1/score
 curl -fsS https://customer-intelligence.duckdns.org/
 curl -fsS https://customer-intelligence.duckdns.org/api/docs
 curl -fsS https://customer-intelligence.duckdns.org/api/openapi.json
-curl -fsS https://customer-intelligence.duckdns.org/v1/docs
 ```
 
 ## 8. Docker
@@ -405,8 +418,10 @@ copy `team-c-api-contract/openapi.yaml`, nên API phải đặt
 `CANONICAL_CONTRACT_PATH=/app/team-c-api-contract/openapi.yaml` như file Compose đã làm.
 
 Trên host có Docker, tạo ba file ignored từ `.env.example`: `.env.api`, `.env.dashboard`
-và `.env.pipeline`. Hai file serving chỉ có credential S3 read-only; `.env.pipeline` có
-thêm `TEAM_A_API_KEY` và credential S3 được phép ghi. Sau đó chạy API và Dashboard:
+và `.env.pipeline`. `.env.api` phải chứa `CUSTOMER_INTELLIGENCE_API_KEY` và credential S3
+read-only; giữ file ở mode `600`. `.env.dashboard` không nhận inbound API key. `.env.pipeline`
+chỉ có `TEAM_A_API_KEY` và credential S3 được phép ghi; pipeline tự tạo key tạm cho
+reconciliation in-process và không cần inbound API key. Sau đó chạy API và Dashboard:
 
 Compose chỉ bind API và Dashboard trên `127.0.0.1`, không public trực tiếp ra Internet.
 Nếu cần truy cập từ bên ngoài EC2, đặt reverse proxy/TLS phía trước và giới hạn nguồn
@@ -453,7 +468,8 @@ sudo journalctl -u customer-intelligence-pipeline.service --no-pager
 
 Một lần chạy thành công phải tạo pointer mới ở `customer-intelligence/published/current.json`;
 kiểm tra thêm dữ liệu `/segments` sau khi cache API được làm mới. Chỉ Pipeline nhận
-`TEAM_A_API_KEY` và credential S3 ghi artifact; API và Dashboard dùng credential đọc.
+`TEAM_A_API_KEY` và credential S3 ghi artifact; API nhận `CUSTOMER_INTELLIGENCE_API_KEY`
+cùng credential S3 đọc, còn Dashboard chỉ dùng credential đọc.
 
 ### 8.1. Đồng bộ DuckDNS
 
@@ -487,10 +503,12 @@ Không commit `.env`, artifact, Docker registry credential, AWS credential hoặ
 | Hiện tượng | Nghĩa | Cách xử lý |
 |---|---|---|
 | `400 INVALID_CUSTOMER_ID` | `{id}` trên URL không phải số nguyên dương | Sửa lại request. `/v1/customer/abc/summary` là ví dụ sai |
+| `401 API_KEY_INVALID` | Header `X-API-Key` thiếu hoặc không khớp | Nạp key inbound đúng vào `CUSTOMER_INTELLIGENCE_API_KEY`; không retry |
 | `404 CUSTOMER_NOT_FOUND` | Không có khách này trong snapshot đang phục vụ, hoặc khách đã bị quarantine | Kiểm tra `customer_id` có trong snapshot không; đây không phải lỗi hệ thống |
 | `409 DATA_NOT_READY` — **do cấu hình hoặc run** | `error.message` nêu tên một biến hoặc một `run_id`, ví dụ `SOURCE_RUN_ID is not configured` hay `Source run '...' has not been published yet`. **Bất kỳ** biến nào trong ba biến `SOURCE_RUN_ID`, `SCORE_DATASET_RUN_ID`, `RECOMMENDATION_DATASET_RUN_ID` đang trống hoặc trỏ tới run chưa publish đều gây lỗi này | Kiểm đúng biến mà message nêu trong `.env`, và kiểm artifact của run đó có trên đĩa dưới `OUTPUT_DIR`/`REPORT_DIR` không. Thiếu thì làm lại mục 5.1 đến 5.3 |
 | `409 DATA_NOT_READY` — **do riêng khách hàng đó** | `error.message` là `Customer has no published score row...` hoặc `Customer has no published recommendation row...`. Cấu hình **không** sai: run đang phục vụ hợp lệ, nhưng khách này bị loại khỏi đúng run đó | **Đừng sửa `.env`** — sẽ không giải quyết được gì. Mở report của run để xem vì sao khách bị loại. **Thiếu recommendation row:** mảng `quarantined` (có `customer_id`, `issue_types`, `reasons`) trong `REPORT_DIR/sprint3/<RECOMMENDATION_DATASET_RUN_ID>/recommendation_dataset_result.json`. **Thiếu score row:** kiểm theo hai bước — (1) mở `REPORT_DIR/sprint2/<SCORE_DATASET_RUN_ID>/score_dataset_result.json` và tìm khách trong mảng `quarantined` (có `customer_id`, `issue_types`); (2) nếu không thấy, lấy `prevalidation_run_id` ghi sẵn trong chính file đó rồi mở `REPORT_DIR/sprint2/<prevalidation_run_id>/prevalidation_result.json` và tìm trong mảng `excluded`. Muốn đưa khách vào lại thì phải xử lý nguyên nhân dữ liệu rồi publish run mới |
 | `500 CANONICAL_CONTRACT_UNAVAILABLE` tại `/v1/openapi.json` | Không tìm thấy file OpenAPI chuẩn | Kiểm tra [team-c-api-contract/openapi.yaml](team-c-api-contract/openapi.yaml) còn trong repo; nếu chạy ngoài repo thì đặt `CANONICAL_CONTRACT_PATH` trỏ tới file đó |
+| `503 API_AUTH_NOT_CONFIGURED` | Runtime chưa có `CUSTOMER_INTELLIGENCE_API_KEY` | Cấu hình secret trên đúng API service, kiểm tra file `.env.api` mode `600`, rồi restart; không retry |
 | Dashboard báo Recommendation `NOT_READY` | Chưa cấu hình run ID, hoặc artifact chưa publish | Các màn hình Sprint 2 vẫn chạy bình thường. Cấu hình `RECOMMENDATION_DATASET_RUN_ID` rồi bấm "Làm mới dữ liệu đã publish" |
 | Dashboard báo Recommendation `CORRUPT` | Artifact tồn tại nhưng nội dung, checksum hoặc lineage không nhất quán | **Không** sửa file thủ công. Publish lại run mới |
 | Swagger không có ba route v1 | Đang mở `/docs` (Sprint 2) thay vì `/v1/docs` | Mở `/v1/docs`. Xem lại mục 5.4 |
@@ -501,7 +519,7 @@ không có `request_id`. Khi báo lỗi, gửi `request_id` cùng các `run_id` 
 
 ## 10. Bảo mật và dữ liệu
 
-- Không commit `.env`, token, API key hay credential dưới mọi hình thức.
+- Không commit `.env`, token, API key hay credential dưới mọi hình thức. `CUSTOMER_INTELLIGENCE_API_KEY` chỉ dùng cho Team C -> Team B; `TEAM_A_API_KEY` chỉ dùng cho Team B -> Team A.
 - Không commit raw payload của Team A, dataset chứa dữ liệu khách hàng thật hay ảnh chụp
   màn hình có PII.
 - Response `/v1` chỉ mang `customer_id` và `display_name` cho phần định danh; Dashboard

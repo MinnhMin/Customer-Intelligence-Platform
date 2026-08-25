@@ -95,10 +95,12 @@ def test_canonical_v1_routes_and_error_contract_are_complete():
     assert set(contract["paths"]) == PATHS
 
     expected_errors = {
+        "401": "ApiKeyInvalid",
         "400": "InvalidCustomerId",
         "404": "CustomerNotFound",
         "409": "DataNotReady",
         "500": "InternalError",
+        "503": "ApiAuthNotConfigured",
     }
     for path in PATHS:
         responses = contract["paths"][path]["get"]["responses"]
@@ -111,6 +113,8 @@ def test_canonical_v1_routes_and_error_contract_are_complete():
         "CUSTOMER_NOT_FOUND",
         "DATA_NOT_READY",
         "INTERNAL_ERROR",
+        "API_KEY_INVALID",
+        "API_AUTH_NOT_CONFIGURED",
     }
 
 

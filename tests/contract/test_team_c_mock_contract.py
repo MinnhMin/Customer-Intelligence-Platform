@@ -57,8 +57,8 @@ def test_team_c_mock_uses_sprint3_envelope_and_versioned_metadata():
 
     meta = contract["components"]["schemas"]["Meta"]["required"]
     assert set(meta) >= {"as_of_date", "data_version", "rule_version"}
-    assert "security" not in contract["paths"]["/v1/customer/{id}/summary"]["get"]
-    assert "securitySchemes" not in contract["components"]
+    assert contract["security"] == [{"XApiKey": []}]
+    assert contract["components"]["securitySchemes"]["XApiKey"]["name"] == "X-API-Key"
 
 
 def test_team_c_mock_declares_v1_error_statuses_and_request_id():
@@ -66,11 +66,13 @@ def test_team_c_mock_declares_v1_error_statuses_and_request_id():
 
     for path in contract["paths"]:
         responses = contract["paths"][path]["get"]["responses"]
-        assert {"200", "400", "404", "409", "500"} <= set(responses)
+        assert {"200", "400", "401", "404", "409", "500", "503"} <= set(responses)
         assert responses["400"]["$ref"] == "#/components/responses/InvalidCustomerId"
+        assert responses["401"]["$ref"] == "#/components/responses/ApiKeyInvalid"
         assert responses["404"]["$ref"] == "#/components/responses/CustomerNotFound"
         assert responses["409"]["$ref"] == "#/components/responses/DataNotReady"
         assert responses["500"]["$ref"] == "#/components/responses/InternalError"
+        assert responses["503"]["$ref"] == "#/components/responses/ApiAuthNotConfigured"
 
     error = contract["components"]["schemas"]["ApiError"]
     assert {"code", "message", "request_id"} <= set(error["required"])
@@ -136,6 +138,8 @@ def test_team_c_mock_declares_named_error_examples_and_fallback_detail():
         "CustomerNotFound": "customer_not_found",
         "DataNotReady": "data_not_ready",
         "InternalError": "internal_error",
+        "ApiKeyInvalid": "api_key_invalid",
+        "ApiAuthNotConfigured": "api_auth_not_configured",
     }.items():
         content = responses[response_name]["content"]["application/json"]
         assert example_name in content["examples"]
@@ -193,7 +197,9 @@ def test_team_c_mock_documents_team_c_scope_and_sprint3_contract():
 
     for text in (context, readme):
         assert "{data, meta, error}" in text
-        assert "không authentication" in text.lower()
+        normalized = text.lower()
+        assert "x-api-key" in normalized
+        assert "team_a_api_key" in normalized
         assert "/v1/customer/{id}/summary" in text
         assert "/v1/customer/{id}/recommendation" in text
         assert "SYSTEM_FALLBACK" in text
@@ -230,7 +236,7 @@ def test_team_c_mock_documents_preview_boundary_without_invalid_new_customer_rul
     assert "không đồng nghĩa customer chưa từng đặt phòng" in normalized
 
 
-def test_team_c_alignment_minutes_record_confirmed_scope_and_open_auth_gate():
+def test_team_c_alignment_minutes_record_confirmed_scope_and_inbound_auth():
     text = MINUTES.read_text(encoding="utf-8")
 
     normalized = " ".join(text.lower().split())
@@ -239,7 +245,8 @@ def test_team_c_alignment_minutes_record_confirmed_scope_and_open_auth_gate():
     assert "GET /v1/customer/{id}/summary" in text
     assert "GET /v1/customer/{id}/recommendation" in text
     assert "GET /v1/customer/{id}/insight" in text
-    assert "không authentication" in normalized
+    assert "x-api-key" in normalized
+    assert "customer_intelligence_api_key" in normalized
     assert "customer-intelligence-api-v1.0" in text
     assert "owner" in normalized
     assert "hạn xử lý" in normalized

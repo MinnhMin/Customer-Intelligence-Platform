@@ -40,6 +40,16 @@ nhưng tài liệu là một, đúng bằng file mà Team C và Prism cùng đ�
 không chứa route v1. Đây là hai contract tách biệt, không phải hai phiên bản của
 cùng một tài liệu.
 
+## Runtime authentication
+
+Runtime data calls tới `/v1/customer/{id}/...` yêu cầu header `X-API-Key` với giá
+trị của secret `CUSTOMER_INTELLIGENCE_API_KEY` được cấu hình riêng cho API Team B.
+Không dùng `TEAM_A_API_KEY` và không dùng Bearer token. `/health`, `/v1/docs` và
+`/v1/openapi.json` là các đường dẫn public để health probe và discovery hoạt động.
+
+Thiếu hoặc sai key của client trả `401 API_KEY_INVALID`. Runtime thiếu hoặc để
+blank `CUSTOMER_INTELLIGENCE_API_KEY` trả `503 API_AUTH_NOT_CONFIGURED`.
+
 ## 2. Ba endpoint v1
 
 | Endpoint | Nội dung | Team C |
@@ -136,7 +146,7 @@ Team B.
 
 ## 6. Error code
 
-Enum đóng, đúng bốn giá trị. Client phân nhánh theo `code`, không theo `message`
+Enum đóng, đúng sáu giá trị. Client phân nhánh theo `code`, không theo `message`
 - `message` là văn bản tự do và có thể đổi.
 
 | HTTP | `code` | Nghĩa | Client nên làm gì |
@@ -145,11 +155,13 @@ Enum đóng, đúng bốn giá trị. Client phân nhánh theo `code`, không th
 | `404` | `CUSTOMER_NOT_FOUND` | Customer không có trong Source Snapshot, hoặc đã bị quarantine | Không retry |
 | `409` | `DATA_NOT_READY` | Dataset cần thiết chưa được cấu hình hoặc chưa publish | Xem mục 7 |
 | `500` | `INTERNAL_ERROR` | Artifact hỏng, sai checksum/lineage, hoặc giá trị ngoài enum contract | Không retry. Báo `request_id` cho Team B |
+| `401` | `API_KEY_INVALID` | Header `X-API-Key` thiếu hoặc không khớp | Nạp key đúng. Không retry |
+| `503` | `API_AUTH_NOT_CONFIGURED` | Runtime chưa được cấu hình inbound key | Sửa deployment. Không retry |
 
-Retry: không retry `400`, `404`, `409` hay `500` - không trạng thái nào trong số
-đó tự khỏi khi gọi lại. Chỉ retry lỗi kết nối và `502/503/504` nếu môi trường
-sinh ra chúng, tối đa 2 lần. `502/503/504` là gateway/deployment errors ngoài
-application contract, không phải response được OpenAPI v1 khai báo. Timeout client
+Retry: không retry `400`, `401`, `404`, `409`, `500` hay `503
+API_AUTH_NOT_CONFIGURED` - không trạng thái nào trong số đó tự khỏi khi gọi lại.
+Chỉ retry lỗi kết nối và `502/503/504` nếu đó là gateway/deployment error ngoài
+application contract, không phải response application, tối đa 2 lần. Timeout client
 runtime bình thường là 5 giây.
 
 ## 7. `409 DATA_NOT_READY`
@@ -194,14 +206,17 @@ cho bất kỳ model path nào được phê duyệt trong tương lai cần Dat
 
 ## 9. Authentication
 
-Runtime v1 hiện **không yêu cầu authentication**: không API key, không Bearer
-token. Contract canonical vì thế chưa khai `security` hay `securitySchemes`.
+Runtime v1 yêu cầu `X-API-Key` trên mọi data route. API đọc secret
+`CUSTOMER_INTELLIGENCE_API_KEY` từ môi trường runtime; giá trị này là inbound key
+cho Team C -> Team B và độc lập với credential `TEAM_A_API_KEY` dùng cho Team B ->
+Team A. Contract canonical khai báo scheme này để Swagger và consumer cùng nhận
+biết boundary.
 
-Security scheme cho production do Lead/Platform Owner của Customer Intelligence
-Platform quyết định. Đây là boundary của API Team B phục vụ Team C; nó không kế
-thừa cơ chế xác thực mà Team A áp cho API dữ liệu inbound. Khi có quyết định,
-Team B cập nhật contract canonical trước, rồi tài liệu này và Integration Guide
-theo sau - vì `/v1/openapi.json` phục vụ đúng nội dung canonical nên Swagger tự khớp.
+Prism mock có thể không enforce key để hỗ trợ contract-first development, nhưng
+Postman collection vẫn gửi `X-API-Key: {{customerIntelligenceApiKey}}` và runtime
+hosted luôn kiểm tra key. Khi server chưa cấu hình secret, mọi data route fail
+closed bằng `503 API_AUTH_NOT_CONFIGURED`; thiếu hoặc sai client key trả
+`401 API_KEY_INVALID`.
 
 ## 10. Ví dụ gọi
 
@@ -216,10 +231,12 @@ giữ timeout 5 giây. Demo không có SLA.
 
 ```bash
 export BASE_URL="https://customer-intelligence-api-demo-lufj.onrender.com"
+read -r -s CUSTOMER_INTELLIGENCE_API_KEY
+export CUSTOMER_INTELLIGENCE_API_KEY
 
-curl -s -i "$BASE_URL/v1/customer/1/summary"
-curl -s -i "$BASE_URL/v1/customer/1/recommendation"
-curl -s -i "$BASE_URL/v1/customer/1/insight"
+curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/1/summary"
+curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/1/recommendation"
+curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/1/insight"
 ```
 
 ### 10.2. PowerShell
@@ -229,10 +246,11 @@ Dùng `curl.exe` chứ không phải `curl`: trong PowerShell, `curl` là alias 
 
 ```powershell
 $baseUrl = "https://customer-intelligence-api-demo-lufj.onrender.com"
+$apiKey = Read-Host "CUSTOMER_INTELLIGENCE_API_KEY"
 
-curl.exe -i "$baseUrl/v1/customer/1/summary"
-curl.exe -i "$baseUrl/v1/customer/1/recommendation"
-curl.exe -i "$baseUrl/v1/customer/1/insight"
+curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/1/summary"
+curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/1/recommendation"
+curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/1/insight"
 ```
 
 `Invoke-RestMethod` cũng gọi được, nhưng trên Windows PowerShell 5.1 nó **ném lỗi
@@ -246,13 +264,13 @@ và đọc stream từ `$_.Exception.Response`. Với mục đích đọc envelo
 Không phụ thuộc Recommendation Dataset, nên chạy được kể cả khi demo đang `409`:
 
 ```bash
-curl -s -i "$BASE_URL/v1/customer/abc/summary"
-curl -s -i "$BASE_URL/v1/customer/999999/summary"
+curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/abc/summary"
+curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/999999/summary"
 ```
 
 ```powershell
-curl.exe -i "$baseUrl/v1/customer/abc/summary"
-curl.exe -i "$baseUrl/v1/customer/999999/summary"
+curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/abc/summary"
+curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/999999/summary"
 ```
 
 Lệnh thứ nhất trả `400 INVALID_CUSTOMER_ID`, lệnh thứ hai trả

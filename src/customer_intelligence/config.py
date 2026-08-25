@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # only where the request header is built.
     team_a_api_key: SecretStr | None = None
     team_a_timeout_seconds: float = 10.0
+    # Inbound API key required by every data route. Keep it separate from the
+    # outbound Team A credential; production must fail closed when unset.
+    customer_intelligence_api_key: SecretStr | None = None
     # SPRINT1_SOURCE_MODE declares where a Sprint 1 run reads from, and only a
     # live run is refused a future as_of_date. "live" is the default because it
     # is the strict one: forgetting to set this can never loosen the check.

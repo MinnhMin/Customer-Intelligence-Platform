@@ -77,8 +77,9 @@ def test_render_demo_artifacts_are_sanitized_and_loadable(tmp_path: Path):
         source_run_id=SOURCE_RUN_ID,
         score_dataset_run_id=SCORE_RUN_ID,
         recommendation_dataset_run_id=RECOMMENDATION_RUN_ID,
+        customer_intelligence_api_key="test-api-key",
     )
-    client = TestClient(create_app(settings))
+    client = TestClient(create_app(settings), headers={"X-API-Key": "test-api-key"})
     response = client.get("/customer/1/score")
 
     assert response.status_code == 200
@@ -102,6 +103,11 @@ def test_render_blueprint_defines_the_production_api_dashboard_and_pipeline():
     pipeline = services["customer-intelligence-pipeline"]
 
     assert api["healthCheckPath"] == "/health"
+    api_env_keys = {entry["key"] for entry in api["envVars"]}
+    assert "CUSTOMER_INTELLIGENCE_API_KEY" in api_env_keys
+    assert "CUSTOMER_INTELLIGENCE_API_KEY" not in {
+        entry["key"] for entry in dashboard["envVars"] + pipeline["envVars"]
+    }
     assert "uvicorn customer_intelligence.api.app:app" in api["startCommand"]
     assert dashboard["healthCheckPath"] == "/_stcore/health"
     assert "streamlit run src/customer_intelligence/dashboard/app.py" in dashboard["startCommand"]

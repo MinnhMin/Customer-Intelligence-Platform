@@ -250,6 +250,7 @@ def _settings(v1_dirs, **overrides) -> Settings:
         source_run_id=SOURCE_RUN_ID,
         score_dataset_run_id=SCORE_RUN_ID,
         recommendation_dataset_run_id=REC_RUN_ID,
+        customer_intelligence_api_key="test-api-key",
     )
     kwargs.update(overrides)
     return Settings(**kwargs)
@@ -257,11 +258,19 @@ def _settings(v1_dirs, **overrides) -> Settings:
 
 @pytest.fixture
 def client(v1_dirs) -> TestClient:
-    return TestClient(create_app(_settings(v1_dirs)), raise_server_exceptions=False)
+    return TestClient(
+        create_app(_settings(v1_dirs)),
+        headers={"X-API-Key": "test-api-key"},
+        raise_server_exceptions=False,
+    )
 
 
 def _client_with(v1_dirs, **overrides) -> TestClient:
-    return TestClient(create_app(_settings(v1_dirs, **overrides)), raise_server_exceptions=False)
+    return TestClient(
+        create_app(_settings(v1_dirs, **overrides)),
+        headers={"X-API-Key": "test-api-key"},
+        raise_server_exceptions=False,
+    )
 
 
 def _assert_envelope(body: dict) -> None:

@@ -12,6 +12,7 @@ from customer_intelligence.config import Settings
 from customer_intelligence.pipelines.admission import SourceMode
 from customer_intelligence.pipelines import production
 from customer_intelligence.pipelines.production import run_production_pipeline
+from customer_intelligence.reconciliation.report import CheckResult, ReconciliationReport
 from customer_intelligence.storage.artifact_store import ArtifactStoreError
 
 
@@ -81,6 +82,38 @@ def test_production_pipeline_publishes_after_all_dataset_stages_complete(tmp_pat
     assert store.published == runs
     assert (store.workspace / "output" / "sprint3" / runs.recommendation_dataset_run_id / "customer_recommendation_dataset.json").is_file()
     assert (store.workspace / "reports" / "sprint3" / runs.recommendation_dataset_run_id / "recommendation_dataset_result.json").is_file()
+
+
+def test_production_pipeline_refuses_to_publish_failed_reconciliation(tmp_path, monkeypatch):
+    failed_report = ReconciliationReport(
+        snapshot={},
+        checks=[CheckResult("api_vs_dataset", False, {}, {})],
+    )
+    monkeypatch.setattr(
+        production,
+        "run_for_snapshot",
+        lambda *args: (failed_report, tmp_path / "reconciliation_report.json"),
+    )
+    settings = Settings(
+        raw_snapshot_dir=tmp_path / "raw",
+        output_dir=tmp_path / "output",
+        report_dir=tmp_path / "reports",
+        sprint1_source_mode=SourceMode.fixture,
+    )
+    store = RecordingStore()
+
+    with httpx.Client(base_url="http://team-a", transport=httpx.MockTransport(_transport)) as http_client:
+        with TeamAClient("http://team-a", client=http_client) as client:
+            with pytest.raises(RuntimeError, match="reconciliation failed"):
+                run_production_pipeline(
+                    settings,
+                    client=client,
+                    store=store,
+                    as_of_date=date(2026, 7, 23),
+                    rules_path=RULES_PATH,
+                )
+
+    assert store.published is None
 
 
 def test_production_pipeline_reconciles_before_first_s3_publication(tmp_path, monkeypatch):

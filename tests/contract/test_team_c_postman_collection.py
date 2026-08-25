@@ -39,14 +39,13 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 # Header names that must never ship in a versioned handoff artifact. `Prefer` is allowed: it
 # steers Prism's example selection and carries no credential.
-FORBIDDEN_HEADERS = {"authorization", "x-api-key", "cookie", "api-key", "x-auth-token"}
+FORBIDDEN_HEADERS = {"authorization", "cookie", "api-key", "x-auth-token"}
 # Substrings that would signal a credential or a Team A key leaked into the JSON. Matched
 # case-insensitively against the raw file text.
 FORBIDDEN_SUBSTRINGS = (
     "team_a_api_key",
     "bearer ",
     "authorization",
-    "x-api-key",
     "password",
     "secret",
     "access_token",
@@ -172,6 +171,8 @@ def test_every_template_variable_has_a_collection_default_and_an_environment_val
             if match:
                 used.add(match.group(1))
         used.update(re.findall(r"\{\{(\w+)\}\}", item["request"]["url"]["raw"]))
+        for header in item["request"]["header"]:
+            used.update(re.findall(r"\{\{(\w+)\}\}", header["value"]))
 
     assert used <= declared, f"variables without a collection default: {sorted(used - declared)}"
     assert used <= supplied, f"variables missing from the environment example: {sorted(used - supplied)}"
@@ -181,12 +182,16 @@ def test_every_template_variable_has_a_collection_default_and_an_environment_val
     collection_values = {variable["key"]: variable["value"] for variable in collection["variable"]}
     environment_values = {value["key"]: value["value"] for value in environment["values"]}
     for name in sorted(used):
+        if name == "customerIntelligenceApiKey":
+            assert collection_values[name] == ""
+            assert environment_values[name] == ""
+            continue
         for source, values in (("collection", collection_values), ("environment", environment_values)):
             value = values[name]
             assert isinstance(value, str) and value.strip(), f"{source} value for {name} is empty"
 
 
-def test_handoff_files_carry_no_credential_and_no_auth_block():
+def test_handoff_files_carry_only_a_templated_api_key_header():
     collection = load_collection()
     environment = load_environment()
 
@@ -195,7 +200,13 @@ def test_handoff_files_carry_no_credential_and_no_auth_block():
         assert "auth" not in folder, folder["name"]
     for _folder, item in iter_requests(collection):
         assert "auth" not in item and "auth" not in item["request"], item["name"]
-        for header in item["request"]["header"]:
+        headers = item["request"]["header"]
+        assert {
+            header["key"]: header["value"]
+            for header in headers
+            if header["key"].lower() == "x-api-key"
+        } == {"X-API-Key": "{{customerIntelligenceApiKey}}"}
+        for header in headers:
             assert header["key"].lower() not in FORBIDDEN_HEADERS, item["name"]
 
     # Environment ships non-sensitive variables only.

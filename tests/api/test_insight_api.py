@@ -15,7 +15,7 @@ _SEGMENTS = {"VIP", "High Value", "Potential", "New Customer", "Inactive", "Chur
 
 @pytest.fixture
 def client(ready_settings) -> TestClient:
-    return TestClient(create_app(ready_settings))
+    return TestClient(create_app(ready_settings), headers={"X-API-Key": "test-api-key"})
 
 
 def _client_with(ready_settings, **overrides) -> TestClient:
@@ -24,9 +24,13 @@ def _client_with(ready_settings, **overrides) -> TestClient:
         report_dir=ready_settings.report_dir,
         source_run_id=ready_settings.source_run_id,
         score_dataset_run_id=ready_settings.score_dataset_run_id,
+        customer_intelligence_api_key=ready_settings.customer_intelligence_api_key,
     )
     kwargs.update(overrides)
-    return TestClient(create_app(Settings(**kwargs)))
+    return TestClient(
+        create_app(Settings(**kwargs)),
+        headers={"X-API-Key": "test-api-key"},
+    )
 
 
 def _assert_envelope(body):
@@ -283,7 +287,7 @@ def test_lineage_mismatch_returns_500(ready_settings, sids):
     report["source_run_id"] = "wrong-source"  # score run built on a different snapshot
     report_path.write_text(json.dumps([report]), encoding="utf-8")
 
-    client = TestClient(create_app(ready_settings))
+    client = TestClient(create_app(ready_settings), headers={"X-API-Key": "test-api-key"})
     for endpoint in ("segment", "score"):
         response = client.get(f"/customer/{sids.scored}/{endpoint}")
         assert response.status_code == 500, endpoint
@@ -293,7 +297,7 @@ def test_lineage_mismatch_returns_500(ready_settings, sids):
 def test_corrupt_score_dataset_returns_500(ready_settings, sids):
     dataset = ready_settings.output_dir / "sprint2" / sids.final_run_id / "customer_score_dataset.json"
     dataset.write_text("{ broken", encoding="utf-8")
-    client = TestClient(create_app(ready_settings))
+    client = TestClient(create_app(ready_settings), headers={"X-API-Key": "test-api-key"})
     response = client.get(f"/customer/{sids.scored}/score")
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL_ERROR"
@@ -310,7 +314,7 @@ def test_invalid_score_dataset_value_returns_500(ready_settings, sids):
     report["dataset_checksum"] = checksum_file(dataset)
     report_path.write_text(json.dumps([report]), encoding="utf-8")
 
-    client = TestClient(create_app(ready_settings))
+    client = TestClient(create_app(ready_settings), headers={"X-API-Key": "test-api-key"})
     for endpoint in ("segment", "score"):
         response = client.get(f"/customer/{sids.scored}/{endpoint}")
         assert response.status_code == 500, endpoint

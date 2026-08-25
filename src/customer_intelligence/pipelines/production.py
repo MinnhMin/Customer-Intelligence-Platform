@@ -92,7 +92,15 @@ def run_production_pipeline(
             settings.output_dir,
             settings.report_dir,
         )
-        run_for_snapshot(settings.output_dir, settings.report_dir, source["run_id"], score["run_id"])
+        reconciliation, reconciliation_report_path = run_for_snapshot(
+            settings.output_dir, settings.report_dir, source["run_id"], score["run_id"]
+        )
+        if not reconciliation.passed:
+            failed_checks = ", ".join(check.name for check in reconciliation.failed_checks())
+            raise RuntimeError(
+                f"reconciliation failed; refusing to publish ({failed_checks}). "
+                f"Report: {reconciliation_report_path}"
+            )
         run_sprint2_validation_report(
             source["run_id"], prevalidation["run_id"], score["run_id"], settings.output_dir, settings.report_dir
         )

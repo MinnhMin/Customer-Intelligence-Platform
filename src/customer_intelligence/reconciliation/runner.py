@@ -16,12 +16,15 @@ from __future__ import annotations
 
 import argparse
 import json
+from secrets import token_urlsafe
 import sys
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from customer_intelligence.api.app import create_app
+from customer_intelligence.api.auth import API_KEY_HEADER
 from customer_intelligence.config import Settings
 from customer_intelligence.dashboard.repository import (
     DashboardRepository,
@@ -102,15 +105,20 @@ def run_for_snapshot(
     """Reconcile one published source/score pair without a fixture manifest."""
     output_dir = Path(output_dir)
     report_dir = Path(report_dir)
+    # The API is protected even in-process; use a throwaway key rather than the
+    # hosted inbound secret, which the pipeline must not need.
+    local_api_key = SecretStr(token_urlsafe(32))
     settings = Settings(
         output_dir=output_dir,
         report_dir=report_dir,
         source_run_id=source_run_id,
         score_dataset_run_id=score_dataset_run_id,
         artifact_bucket="",
+        customer_intelligence_api_key=local_api_key,
     )
     repository = DashboardRepository(output_dir, report_dir, score_dataset_run_id)
-    api = _TestClientApiProbe(TestClient(create_app(settings)))
+    headers = {API_KEY_HEADER: local_api_key.get_secret_value()}
+    api = _TestClientApiProbe(TestClient(create_app(settings), headers=headers))
     try:
         source = FileSourceProbe(output_dir, source_run_id)
     except (OSError, ValueError) as exc:
