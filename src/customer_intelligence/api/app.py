@@ -23,7 +23,11 @@ from customer_intelligence.api.v1.repository import V1SnapshotRepository
 from customer_intelligence.api.v1.routes import V1_PREFIX, create_v1_router
 from customer_intelligence.api.v1.service import IntelligenceServiceV1
 from customer_intelligence.config import Settings
-from customer_intelligence.storage.published import hydrate_published_settings
+from customer_intelligence.storage.published import (
+    REMOTE_NOT_PUBLISHED,
+    REMOTE_UNAVAILABLE,
+    resolve_published_settings,
+)
 
 _API_DESCRIPTION = (
     "Sprint 2 Customer Insight API. Read-only endpoints over the Sprint 1 Customer "
@@ -104,14 +108,16 @@ def _authentication_error_response(request: Request, code: str) -> JSONResponse:
     )
 
 
-def _configure_services(app: FastAPI, settings: Settings) -> None:
+def _configure_services(app: FastAPI, settings: Settings, *, remote_state: str = "ready") -> None:
     repository = SnapshotRepository(
         output_dir=settings.output_dir,
         report_dir=settings.report_dir,
         source_run_id=settings.source_run_id,
         score_dataset_run_id=settings.score_dataset_run_id,
     )
-    service = InsightService(repository)
+    service = InsightService(
+        repository, remote_artifacts_not_published=(remote_state == REMOTE_NOT_PUBLISHED)
+    )
     # S3-ANL-02 keeps its own repository/service: the v1 contract needs a
     # not-ready/corrupt split and a three-snapshot lineage gate that the Sprint 2
     # boundary does not provide, and must not inherit its error enum.
@@ -122,7 +128,9 @@ def _configure_services(app: FastAPI, settings: Settings) -> None:
         score_dataset_run_id=settings.score_dataset_run_id,
         recommendation_dataset_run_id=settings.recommendation_dataset_run_id,
     )
-    v1_service = IntelligenceServiceV1(v1_repository)
+    v1_service = IntelligenceServiceV1(
+        v1_repository, remote_unavailable=(remote_state == REMOTE_UNAVAILABLE)
+    )
 
     app.state.repository = repository
     app.state.service = service
@@ -139,11 +147,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description=_API_DESCRIPTION,
     )
     app.state.base_settings = base_settings
-    try:
-        app.state.serving_settings = hydrate_published_settings(base_settings)
-    except Exception:  # noqa: BLE001 - health remains available before the first publication
-        app.state.serving_settings = base_settings
-    _configure_services(app, app.state.serving_settings)
+    # Never raises: an unpublished or unusable store leaves the run IDs empty, which the
+    # repositories turn into a not-ready answer on the data routes while /health keeps
+    # responding.
+    app.state.serving_settings, app.state.remote_state = resolve_published_settings(base_settings)
+    _configure_services(app, app.state.serving_settings, remote_state=app.state.remote_state)
 
     @app.middleware("http")
     async def _authenticate_and_refresh_published_artifacts(request: Request, call_next):
@@ -157,7 +165,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         # Health must remain a pure liveness probe when object storage is unavailable.
         if request.url.path != "/health" and request.app.state.base_settings.artifact_bucket:
-            refreshed = hydrate_published_settings(request.app.state.base_settings)
+            # Same contract on every request as at startup.
+            refreshed, remote_state = resolve_published_settings(
+                request.app.state.base_settings
+            )
             current = request.app.state.serving_settings
             if (
                 refreshed.source_run_id,
@@ -167,9 +178,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 current.source_run_id,
                 current.score_dataset_run_id,
                 current.recommendation_dataset_run_id,
-            ):
+            ) or remote_state != request.app.state.remote_state:
                 request.app.state.serving_settings = refreshed
-                _configure_services(request.app, refreshed)
+                request.app.state.remote_state = remote_state
+                _configure_services(request.app, refreshed, remote_state=remote_state)
         return await call_next(request)
 
     @app.exception_handler(ApiError)
