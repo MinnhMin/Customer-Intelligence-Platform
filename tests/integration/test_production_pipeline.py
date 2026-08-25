@@ -14,6 +14,7 @@ from customer_intelligence.pipelines import production
 from customer_intelligence.pipelines.production import run_production_pipeline
 from customer_intelligence.reconciliation.report import CheckResult, ReconciliationReport
 from customer_intelligence.storage.artifact_store import ArtifactStoreError
+from customer_intelligence.storage import published as published_module
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -119,12 +120,12 @@ def test_production_pipeline_refuses_to_publish_failed_reconciliation(tmp_path, 
 def test_production_pipeline_reconciles_before_first_s3_publication(tmp_path, monkeypatch):
     monkeypatch.setenv("ARTIFACT_BUCKET", "customer-intelligence")
 
-    def unavailable(settings):
-        if settings.artifact_bucket:
+    class _Unpublished:
+        def sync_current(self, destination):
             raise ArtifactStoreError("Published artifact pointer is unavailable or invalid.")
-        return settings
 
-    monkeypatch.setattr(api_app, "hydrate_published_settings", unavailable)
+    # Patch the store, not the resolver: the pipeline has to run through the real degrade path.
+    monkeypatch.setattr(published_module, "S3ArtifactStore", lambda *a, **k: _Unpublished())
     settings = Settings(
         raw_snapshot_dir=tmp_path / "raw",
         output_dir=tmp_path / "output",
@@ -146,10 +147,13 @@ def test_production_pipeline_reconciles_before_first_s3_publication(tmp_path, mo
 
 
 def test_api_health_starts_before_first_s3_publication(monkeypatch):
-    def unavailable(_settings):
-        raise ArtifactStoreError("Published artifact pointer is unavailable or invalid.")
+    """Patch the store, not the safety net: the real degrade path has to do the work."""
 
-    monkeypatch.setattr(api_app, "hydrate_published_settings", unavailable)
+    class _Unpublished:
+        def sync_current(self, destination):
+            raise ArtifactStoreError("Published artifact pointer is unavailable or invalid.")
+
+    monkeypatch.setattr(published_module, "S3ArtifactStore", lambda *a, **k: _Unpublished())
 
     response = TestClient(api_app.create_app(Settings(artifact_bucket="customer-intelligence"))).get("/health")
 

@@ -9,6 +9,7 @@ from customer_intelligence.api.errors import ApiError
 from customer_intelligence.api.repository import (
     ScoreCorrupt,
     ScoreNotReady,
+    SourceNotReady,
     ScoreSnapshot,
     SnapshotRepository,
     SourceSnapshot,
@@ -66,12 +67,37 @@ def _customer_not_found(customer_id: int) -> ApiError:
 
 
 class InsightService:
-    def __init__(self, repository: SnapshotRepository):
-        self._repository = repository
+    def __init__(
+        self, repository: SnapshotRepository, *, remote_artifacts_not_published: bool = False
+    ):
+        """``remote_artifacts_not_published`` marks the one state that is readiness, not fault.
 
-    def _source(self) -> SourceSnapshot:
+        A locally misconfigured SOURCE_RUN_ID stays INTERNAL_ERROR: someone set the runtime
+        up wrong, and saying "try later" would hide that. When the runtime serves from a
+        remote store that has not published a snapshot yet, the same missing artifacts mean
+        "not published yet", which the contract already expresses as 409 SCORE_NOT_READY on
+        the customer routes.
+        """
+        self._repository = repository
+        self._remote_artifacts_not_published = remote_artifacts_not_published
+
+    def _source(self, *, not_ready_is_conflict: bool = False) -> SourceSnapshot:
+        """Resolve the source snapshot, choosing the error the route is allowed to return.
+
+        ``not_ready_is_conflict`` is set by the customer-scoped routes, whose contract
+        (docs/sprint2/minh/customer_insight_api_spec.md) already documents 409
+        SCORE_NOT_READY as "the data this customer needs is not published yet". The list
+        routes leave it False: their documented status set is 200/500 only, so answering 409
+        there would change the published contract rather than honour it.
+        """
         try:
             return self._repository.get_source_snapshot()
+        except SourceNotReady as exc:
+            if not_ready_is_conflict and self._remote_artifacts_not_published:
+                raise ApiError(
+                    "SCORE_NOT_READY", "Customer data is not published yet."
+                ) from exc
+            raise ApiError("INTERNAL_ERROR", "Customer source snapshot could not be read.") from exc
         except SourceUnavailable as exc:
             raise ApiError("INTERNAL_ERROR", "Customer source snapshot could not be read.") from exc
 
@@ -84,7 +110,7 @@ class InsightService:
             raise ApiError("INTERNAL_ERROR", "Customer Score Dataset could not be read.") from exc
 
     def get_profile(self, customer_id: int) -> tuple[dict, SourceSnapshot]:
-        source = self._source()
+        source = self._source(not_ready_is_conflict=True)
         profile = source.profiles.get(customer_id)
         if profile is None:
             raise _customer_not_found(customer_id)
@@ -117,7 +143,7 @@ class InsightService:
         Existence and quarantine are decided from the source snapshot (404); only a
         valid, non-quarantined customer with no published row is 409 SCORE_NOT_READY.
         """
-        source = self._source()
+        source = self._source(not_ready_is_conflict=True)
         if customer_id not in source.profiles or source.is_quarantined(customer_id):
             raise _customer_not_found(customer_id)
         score = self._score()

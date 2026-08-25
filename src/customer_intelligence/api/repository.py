@@ -31,6 +31,17 @@ class SourceUnavailable(Exception):
     """SOURCE_RUN_ID is unset, or its Profile/Feature artifacts are missing or corrupt."""
 
 
+class SourceNotReady(SourceUnavailable):
+    """The source snapshot has not been published yet: no run configured, or no artifacts.
+
+    Separate from its parent because the two mean different things to a caller. A remote
+    store that has not published a snapshot yet -- or a runtime started before the first
+    publication -- is a normal readiness window, not a server fault. Corrupt artifacts stay
+    on the parent class and keep answering INTERNAL_ERROR. Subclassing keeps every existing
+    ``except SourceUnavailable`` working unchanged.
+    """
+
+
 class ScoreNotReady(Exception):
     """SCORE_DATASET_RUN_ID is unset or its dataset artifact is not on disk yet."""
 
@@ -257,10 +268,10 @@ class SnapshotRepository:
 
     def get_source_snapshot(self) -> SourceSnapshot:
         if self._source_run_id is None:
-            raise SourceUnavailable("SOURCE_RUN_ID is not configured.")
+            raise SourceNotReady("SOURCE_RUN_ID is not configured.")
         profile_path, feature_path = self._source_paths()
         if not profile_path.is_file() or not feature_path.is_file():
-            raise SourceUnavailable(f"Source run '{self._source_run_id}' is missing Profile/Feature artifacts.")
+            raise SourceNotReady(f"Source run '{self._source_run_id}' is missing Profile/Feature artifacts.")
         key = (_mtime(profile_path), _mtime(feature_path))
         if self._source_cache is not None and self._source_cache[0] == key:
             return self._source_cache[1]

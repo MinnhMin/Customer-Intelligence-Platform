@@ -72,6 +72,13 @@ def test_caddy_keeps_api_prefixes_and_dashboard_fallback():
 
     assert "handle /openapi.json {\n        reverse_proxy api:8000\n    }" in caddyfile
     assert "handle /docs/oauth2-redirect {\n        reverse_proxy api:8000\n    }" in caddyfile
+    assert "handle_path /api {\n        reverse_proxy api:8000\n    }" in caddyfile
+    assert "handle /v1 {\n        reverse_proxy api:8000\n    }" in caddyfile
+    assert caddyfile.index("handle_path /api {") < caddyfile.index("handle_path /api/*")
+    assert caddyfile.index("handle /v1 {") < caddyfile.index("handle /v1/*")
+    assert caddyfile.index("handle /v1/*") < caddyfile.index(
+        "handle {\n        reverse_proxy dashboard:8501"
+    )
     assert "handle_path /api/*" in caddyfile
     assert "handle /v1/*" in caddyfile
     assert "reverse_proxy api:8000" in caddyfile

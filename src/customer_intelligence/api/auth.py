@@ -6,9 +6,11 @@ from pydantic import SecretStr
 API_KEY_HEADER = "X-API-Key"
 PUBLIC_PATHS = frozenset(
     {
+        "/",
         "/health",
         "/docs",
         "/openapi.json",
+        "/v1",
         "/v1/docs",
         "/v1/openapi.json",
         "/docs/oauth2-redirect",
@@ -17,7 +19,7 @@ PUBLIC_PATHS = frozenset(
 
 
 def is_public_path(path: str) -> bool:
-    return path.rstrip("/") in PUBLIC_PATHS
+    return (path.rstrip("/") or "/") in PUBLIC_PATHS
 
 
 def authentication_error_code(

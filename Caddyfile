@@ -7,7 +7,15 @@ customer-intelligence.duckdns.org {
         reverse_proxy api:8000
     }
 
+    handle /v1 {
+        reverse_proxy api:8000
+    }
+
     handle /v1/* {
+        reverse_proxy api:8000
+    }
+
+    handle_path /api {
         reverse_proxy api:8000
     }
 

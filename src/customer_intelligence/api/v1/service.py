@@ -67,8 +67,25 @@ def _required_display_name(profile: dict, customer_id: int) -> str:
 
 
 class IntelligenceServiceV1:
-    def __init__(self, repository: V1SnapshotRepository):
+    def __init__(self, repository: V1SnapshotRepository, *, remote_unavailable: bool = False):
+        """``remote_unavailable`` means the published store could not be verified.
+
+        DATA_NOT_READY says "this will work once the pipeline publishes". Denied access, a
+        digest mismatch or broken lineage are not that: they need someone to look. They are
+        reported as INTERNAL_ERROR -- still inside the published v1 status set, and still
+        without naming the bucket or the permission that failed.
+        """
         self._repository = repository
+        self._remote_unavailable = remote_unavailable
+
+    def _not_ready(self, message: str, exc: Exception, customer_id: int | None = None):
+        if self._remote_unavailable:
+            return ApiErrorV1(
+                "INTERNAL_ERROR",
+                "Published artifacts are unavailable.",
+                customer_id=customer_id,
+            )
+        return ApiErrorV1("DATA_NOT_READY", message, customer_id=customer_id)
 
     # --- shared resolution ---
 
@@ -76,7 +93,7 @@ class IntelligenceServiceV1:
         try:
             return self._repository.get_snapshots()
         except DataNotReady as exc:
-            raise ApiErrorV1("DATA_NOT_READY", str(exc)) from exc
+            raise self._not_ready(str(exc), exc) from exc
         except ArtifactCorrupt as exc:
             raise ApiErrorV1("INTERNAL_ERROR", "A published artifact is inconsistent.") from exc
 
@@ -84,7 +101,7 @@ class IntelligenceServiceV1:
         try:
             return self._repository.get_source_snapshot()
         except DataNotReady as exc:
-            raise ApiErrorV1("DATA_NOT_READY", str(exc)) from exc
+            raise self._not_ready(str(exc), exc) from exc
         except ArtifactCorrupt as exc:
             raise ApiErrorV1("INTERNAL_ERROR", "A published artifact is inconsistent.") from exc
 
