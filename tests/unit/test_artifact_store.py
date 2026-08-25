@@ -943,6 +943,19 @@ def test_the_sprint2_customer_routes_answer_not_ready_within_their_contract(monk
         assert response.status_code == 409, path
         assert response.json()["error"]["code"] == "SCORE_NOT_READY"
 
+    # The v1 routes answer the same readiness state under their own code. This is the
+    # property the isolated smoke procedure verifies against a real empty bucket
+    # (docs/ops/isolated-readiness-smoke.md); asserted here so the offline suite owns the
+    # contract and the live run only has to confirm a real store behaves like the fake one.
+    for path in (
+        "/v1/customer/1/summary",
+        "/v1/customer/1/recommendation",
+        "/v1/customer/1/insight",
+    ):
+        response = client.get(path, headers=API_HEADERS)
+        assert response.status_code == 409, path
+        assert response.json()["error"]["code"] == "DATA_NOT_READY", path
+
     for path in ("/customers", "/segments"):
         response = client.get(path, headers=API_HEADERS)
         assert response.status_code == 500, path
@@ -1398,6 +1411,34 @@ def test_a_missing_provider_library_is_an_artifact_store_error(monkeypatch):
     message = str(raised.value)
     for leak in (BUCKET, PREFIX, "boto", "s3://"):
         assert leak not in message, leak
+
+
+def test_a_blank_configured_endpoint_reaches_the_client_as_no_endpoint(monkeypatch):
+    """The native-S3 path: `ARTIFACT_ENDPOINT_URL=` must build a normal AWS client.
+
+    Settings normalises blank to None; this checks the value that actually arrives at the
+    provider, because an empty string reaching it here is not a configuration nicety -- the
+    client cannot be built from it, and the runtime turns that into a store fault on every
+    data route. A deployment whose env file merely lists the variable would answer 500 where
+    it should answer 409.
+    """
+    captured = {}
+
+    class _RecordingBoto3:
+        @staticmethod
+        def client(service, **kwargs):
+            captured.update(service=service, **kwargs)
+            return object()
+
+    monkeypatch.setitem(sys.modules, "boto3", _RecordingBoto3())
+    settings = Settings(artifact_bucket=BUCKET, artifact_endpoint_url="", _env_file=None)
+
+    S3ArtifactStore(
+        settings.artifact_bucket, PREFIX, endpoint_url=settings.artifact_endpoint_url
+    )
+
+    assert captured["service"] == "s3"
+    assert captured["endpoint_url"] is None
 
 
 def test_a_provider_that_refuses_to_build_a_client_is_also_an_artifact_store_error(monkeypatch):

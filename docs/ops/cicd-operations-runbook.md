@@ -53,6 +53,8 @@ push to main
 | `.env.api` / `.env.dashboard` artifact settings on EC2 | Not yet confirmed from outside the instance |
 | Runtime read-only IAM, separate from the publisher identity | Not yet created |
 | EC2 smoke test against a real pointer | Blocked on the two rows above |
+| Isolated `409 DATA_NOT_READY` smoke, in code | Complete: tool, wrapper and offline tests are in the repository — [isolated readiness smoke](isolated-readiness-smoke.md) |
+| Isolated `409 DATA_NOT_READY` smoke, verified on AWS | **Not run.** Needs a separate empty bucket and a narrow `s3:GetObject` grant that do not exist yet. No receipt exists, so nothing here claims it passed |
 | Deploy-script executable-bit fix | Complete: `0419acb` merged into `dev` as part of `7e3fb78`; source mode is `100755` |
 | GHCR visibility workflow hotfix | Complete: `e390fd4` merged into `dev` as part of `a2ca8e8` |
 
