@@ -208,7 +208,9 @@ sudoedit /opt/customer-intelligence/.env.api
 sudo chmod 600 /opt/customer-intelligence/.env.api
 ```
 
-The API `.env.api` must contain `CUSTOMER_INTELLIGENCE_API_KEY` and read-only S3 settings.
+The API `.env.api` must contain `CUSTOMER_INTELLIGENCE_API_KEY`,
+`API_PUBLIC_PREFIX=/api`, and read-only S3 settings. Caddy strips `/api` before proxying
+to the API container; the prefix is only for Swagger's relative `servers` URL.
 `.env.dashboard` must not contain the inbound API key. Do not display either file's contents
 in a terminal, chat, Git, or screenshot.
 

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from customer_intelligence.pipelines.admission import SourceMode
@@ -33,6 +33,31 @@ class Settings(BaseSettings):
     # Inbound API key required by every data route. Keep it separate from the
     # outbound Team A credential; production must fail closed when unset.
     customer_intelligence_api_key: SecretStr | None = None
+    # API_PUBLIC_PREFIX is the reverse-proxy path used by Swagger Try it out.
+    # Direct Uvicorn serves at the origin, while EC2 sets this to /api because
+    # Caddy strips that prefix before proxying to the API container.
+    api_public_prefix: str = ""
+
+    @field_validator("api_public_prefix")
+    @classmethod
+    def _validate_api_public_prefix(cls, value: str) -> str:
+        value = value.strip()
+        if (
+            value
+            and (
+                not value.startswith("/")
+                or "//" in value
+                or "\\" in value
+                or "://" in value
+                or "?" in value
+                or "#" in value
+            )
+        ):
+            raise ValueError(
+                "API_PUBLIC_PREFIX must be empty or a safe root-relative path."
+            )
+        return value
+
     # SPRINT1_SOURCE_MODE declares where a Sprint 1 run reads from, and only a
     # live run is refused a future as_of_date. "live" is the default because it
     # is the strict one: forgetting to set this can never loosen the check.

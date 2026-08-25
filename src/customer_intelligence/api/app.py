@@ -5,6 +5,7 @@ and lives in team-c-api-contract, which this service does not touch.
 """
 
 from fastapi import FastAPI, Request
+from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 
 from customer_intelligence.api import responses
@@ -29,6 +30,13 @@ _API_DESCRIPTION = (
     "Profile / Feature Dataset (SOURCE_RUN_ID) and the published Customer Score "
     "Dataset (SCORE_DATASET_RUN_ID). Contract: "
     "docs/sprint2/minh/customer_insight_api_spec.md."
+)
+_SPRINT2_DATA_PATHS = (
+    "/customers",
+    "/segments",
+    "/customer/{id}/profile",
+    "/customer/{id}/segment",
+    "/customer/{id}/score",
 )
 
 
@@ -218,6 +226,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(status_code=200, content=responses.success(data, responses.score_meta(score)))
 
     app.include_router(create_v1_router())
+
+    def custom_openapi() -> dict:
+        if app.openapi_schema:
+            return app.openapi_schema
+        schema = get_openapi(
+            title=app.title,
+            version=app.version,
+            description=app.description,
+            routes=app.routes,
+        )
+        schema.setdefault("components", {}).setdefault("securitySchemes", {})["XApiKey"] = {
+            "type": "apiKey",
+            "in": "header",
+            "name": API_KEY_HEADER,
+        }
+        for path in _SPRINT2_DATA_PATHS:
+            schema["paths"][path]["get"]["security"] = [{"XApiKey": []}]
+        public_api_prefix = base_settings.api_public_prefix.strip().rstrip("/")
+        if public_api_prefix:
+            schema["servers"] = [{"url": public_api_prefix}]
+        app.openapi_schema = schema
+        return schema
+
+    app.openapi = custom_openapi
     return app
 
 
