@@ -245,6 +245,20 @@ def test_publish_uploads_exactly_the_six_whitelisted_objects_then_the_pointer(tm
     assert set(pointer.artifact_digests) == set(published_artifact_paths(RUNS))
 
 
+def test_publish_preserves_one_element_result_report_arrays(tmp_path):
+    client = FakeS3()
+
+    store(client).publish(workspace(tmp_path), RUNS)
+
+    for report_path in (
+        f"reports/sprint2/{SCORE}/score_dataset_result.json",
+        f"reports/sprint3/{RECOMMENDATION}/recommendation_dataset_result.json",
+    ):
+        report = json.loads(client.payload(f"{PREFIX}/{report_path}"))
+        assert isinstance(report, list)
+        assert len(report) == 1
+
+
 def test_publish_never_touches_raw_data_the_dq_report_or_the_env_file(tmp_path):
     client = FakeS3()
 
@@ -447,6 +461,9 @@ def test_the_published_reports_drop_the_quarantined_rows(tmp_path):
     store(client).publish(root, RUNS)
 
     published = json.loads(client.payload(f"{PREFIX}/reports/sprint2/{SCORE}/score_dataset_result.json"))
+    assert isinstance(published, list)
+    assert len(published) == 1
+    published = published[0]
     assert "quarantined" not in published
     assert "reproducibility_checksum" not in published
     # What lineage and the runtime read is still there.

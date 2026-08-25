@@ -396,7 +396,8 @@ def prepare_for_publish(relative_path: str, payload: bytes) -> tuple[bytes, Any]
     kind = _artifact_kind(relative_path)
     if kind in {"score_report", "recommendation_report"}:
         projected = _project_report(relative_path, kind, document)
-        return json.dumps(projected, ensure_ascii=False).encode("utf-8"), projected
+        projected_records = [projected]
+        return json.dumps(projected_records, ensure_ascii=False).encode("utf-8"), projected_records
     if kind == "profile":
         rows = _rows(document, relative_path)
         projected_rows = [
