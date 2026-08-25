@@ -7,16 +7,18 @@ info:
     Team C. Đây là nguồn schema v1 duy nhất: runtime phục vụ nguyên văn tài liệu
     này tại /v1/openapi.json, và Prism mock cùng đọc chính file này.
 
-    Demo hiện **không yêu cầu authentication**. Security scheme cho production do
-    Lead/Platform Owner của Customer Intelligence Platform quyết định; nó là
-    boundary riêng của API Team B phục vụ Team C, không kế thừa cơ chế xác thực
-    mà Team A áp cho API dữ liệu inbound.
+    Các operation dữ liệu production yêu cầu header X-API-Key. Prism mock có thể
+    bỏ qua header này cho mục đích phát triển contract; đây là boundary riêng của
+    API Team B phục vụ Team C, không kế thừa cơ chế xác thực mà Team A áp cho API
+    dữ liệu inbound.
 servers:
   - url: /
     description: Origin đang phục vụ tài liệu này (hosted demo, local runtime hoặc Prism mock)
 tags:
   - name: Customer Intelligence
     description: Customer summary, insight và recommendation
+security:
+  - XApiKey: []
 paths:
   /v1/customer/{id}/summary:
     get:
@@ -39,6 +41,8 @@ paths:
                   $ref: '#/components/examples/ChurnRiskSummary'
                 fallback:
                   $ref: '#/components/examples/FallbackSummary'
+        '401':
+          $ref: '#/components/responses/ApiKeyInvalid'
         '400':
           $ref: '#/components/responses/InvalidCustomerId'
         '404':
@@ -47,6 +51,8 @@ paths:
           $ref: '#/components/responses/DataNotReady'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ApiAuthNotConfigured'
   /v1/customer/{id}/insight:
     get:
       tags: [Customer Intelligence]
@@ -66,6 +72,8 @@ paths:
                   $ref: '#/components/examples/MatchedInsight'
                 fallback:
                   $ref: '#/components/examples/FallbackInsight'
+        '401':
+          $ref: '#/components/responses/ApiKeyInvalid'
         '400':
           $ref: '#/components/responses/InvalidCustomerId'
         '404':
@@ -74,6 +82,8 @@ paths:
           $ref: '#/components/responses/DataNotReady'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ApiAuthNotConfigured'
   /v1/customer/{id}/recommendation:
     get:
       tags: [Customer Intelligence]
@@ -95,6 +105,8 @@ paths:
                   $ref: '#/components/examples/ChurnRiskRecommendations'
                 fallback:
                   $ref: '#/components/examples/FallbackRecommendations'
+        '401':
+          $ref: '#/components/responses/ApiKeyInvalid'
         '400':
           $ref: '#/components/responses/InvalidCustomerId'
         '404':
@@ -103,6 +115,8 @@ paths:
           $ref: '#/components/responses/DataNotReady'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ApiAuthNotConfigured'
 components:
   parameters:
     CustomerId:
@@ -114,7 +128,31 @@ components:
         type: string
         pattern: '^[1-9][0-9]*$'
       example: '1001'
+  securitySchemes:
+    XApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Runtime API key for Customer Intelligence data consumers.
   responses:
+    ApiKeyInvalid:
+      description: The API key is missing or invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            api_key_invalid:
+              $ref: '#/components/examples/ApiKeyInvalid'
+    ApiAuthNotConfigured:
+      description: The API has no configured inbound authentication key.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            api_auth_not_configured:
+              $ref: '#/components/examples/ApiAuthNotConfigured'
     InvalidCustomerId:
       description: Customer ID is invalid.
       content:
@@ -220,7 +258,7 @@ components:
       properties:
         code:
           type: string
-          enum: [INVALID_CUSTOMER_ID, CUSTOMER_NOT_FOUND, DATA_NOT_READY, INTERNAL_ERROR]
+          enum: [INVALID_CUSTOMER_ID, CUSTOMER_NOT_FOUND, DATA_NOT_READY, INTERNAL_ERROR, API_KEY_INVALID, API_AUTH_NOT_CONFIGURED]
         message:
           type: string
         request_id:
@@ -455,6 +493,32 @@ components:
         actual:
           type: string
   examples:
+    ApiKeyInvalid:
+      value:
+        data: null
+        meta:
+          as_of_date: null
+          data_version: null
+          rule_version: null
+          request_id: req-api-key-invalid
+        error:
+          code: API_KEY_INVALID
+          message: API key is invalid.
+          request_id: req-api-key-invalid
+          customer_id: null
+    ApiAuthNotConfigured:
+      value:
+        data: null
+        meta:
+          as_of_date: null
+          data_version: null
+          rule_version: null
+          request_id: req-api-auth-not-configured
+        error:
+          code: API_AUTH_NOT_CONFIGURED
+          message: API authentication is not configured.
+          request_id: req-api-auth-not-configured
+          customer_id: null
     InvalidCustomerId:
       value:
         data: null

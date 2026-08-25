@@ -9,7 +9,13 @@ from customer_intelligence.pipelines.admission import SourceMode
 pytestmark = pytest.mark.integration_api
 
 
-TEAM_A_ENV_VARS = ("TEAM_A_BASE_URL", "TEAM_A_API_PREFIX", "TEAM_A_API_KEY", "SPRINT1_SOURCE_MODE")
+TEAM_A_ENV_VARS = (
+    "TEAM_A_BASE_URL",
+    "TEAM_A_API_PREFIX",
+    "TEAM_A_API_KEY",
+    "CUSTOMER_INTELLIGENCE_API_KEY",
+    "SPRINT1_SOURCE_MODE",
+)
 
 
 @pytest.fixture
@@ -65,6 +71,17 @@ def test_the_api_key_is_masked_wherever_settings_are_printed(isolated_env):
 
     settings = Settings(_env_file=None)
 
+    assert FAKE_API_KEY not in repr(settings)
+    assert FAKE_API_KEY not in str(settings.model_dump())
+
+
+def test_customer_intelligence_api_key_is_read_and_masked(isolated_env):
+    isolated_env.setenv("CUSTOMER_INTELLIGENCE_API_KEY", FAKE_API_KEY)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.customer_intelligence_api_key is not None
+    assert settings.customer_intelligence_api_key.get_secret_value() == FAKE_API_KEY
     assert FAKE_API_KEY not in repr(settings)
     assert FAKE_API_KEY not in str(settings.model_dump())
 

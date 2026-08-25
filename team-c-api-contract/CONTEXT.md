@@ -39,11 +39,11 @@ Response lỗi có `data = null` và `error` gồm `code`, `message`,
 `request_id`, cùng `customer_id` nếu xác định được. `meta` mang
 `as_of_date`, `data_version`, `rule_version` và `request_id`.
 
-Mock hiện **không authentication**. Không cần API key hoặc Bearer token để gọi
-mock. Security scheme cho production do Lead/Platform Owner của Customer
-Intelligence Platform quyết định: đây là boundary của API Team B phục vụ Team C,
-không kế thừa cơ chế xác thực mà Team A áp cho API dữ liệu inbound. Điểm mở này
-không chặn việc phát triển route và client.
+Production data calls require `X-API-Key` from the Team C -> Team B consumer
+environment. The committed mock may ignore an empty header for contract
+development, but hosted/runtime calls must populate it. This is the boundary of
+API Team B serving Team C and does not inherit `TEAM_A_API_KEY`, which is the
+separate Team B -> Team A outbound credential.
 
 ## Dữ liệu và version
 
@@ -73,7 +73,9 @@ fallback, không phải active recommendation persona. `New Customer` vẫn nằ
 - Hiển thị `rule_id`, `rule_version`, evidence và explanation.
 - Có nhánh `SYSTEM_FALLBACK` khi `evidence.outcome` là
   `NO_ELIGIBLE_RULE_MATCHED`.
-- Xử lý HTTP `400`, `404`, `409` và `500`.
+- Xử lý HTTP `400`, `401`, `404`, `409`, `500` và `503`. `401 API_KEY_INVALID`
+  không retry; `503 API_AUTH_NOT_CONFIGURED` là lỗi misconfiguration deployment,
+  không phải lý do để retry vô hạn.
 - Không dùng score hoặc recommendation mock để ra quyết định kinh doanh ngoài
   contract đã thống nhất.
 - `display_name` chỉ được render qua UI structured field. Team C không đưa field

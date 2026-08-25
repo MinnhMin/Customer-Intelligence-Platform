@@ -1,5 +1,6 @@
-from pathlib import Path
+import json
 import subprocess
+from pathlib import Path
 
 import yaml
 
@@ -92,6 +93,9 @@ def test_readme_documents_the_production_compose_entry_points():
     assert "docker compose -f docker-compose.production.yml --profile pipeline run --rm pipeline" in readme
     assert "wait_for_health" in readme
     assert "reverse proxy/TLS" in readme
+    assert "CUSTOMER_INTELLIGENCE_API_KEY" in readme
+    assert "X-API-Key" in readme
+    assert "/health" in readme
     assert "Docker packaging và lệnh build/run đang chờ" not in readme
 
 
@@ -120,6 +124,16 @@ def test_release_workflow_publishes_ghcr_and_deploys_through_ssm():
     assert "Success" in workflow
     assert "gh api --method PATCH" not in workflow
     assert "RENDER_" not in workflow
+
+
+def test_github_oidc_trust_policy_uses_the_immutable_production_subject():
+    trust_policy = json.loads(
+        (ROOT / "docs" / "ops" / "github-oidc-trust-policy.json").read_text(encoding="utf-8")
+    )
+
+    assert trust_policy["Statement"][0]["Condition"]["StringEquals"][
+        "token.actions.githubusercontent.com:sub"
+    ] == "repo:vuong020304@127719329/Customer-Intelligence@1307455054:environment:production"
 
 
 def test_production_deploy_script_resets_tracked_files_without_cleaning_runtime_state():

@@ -1,6 +1,6 @@
 # CI/CD Operations Runbook
 
-Last updated: 2026-08-24
+Last updated: 2026-08-25
 
 Use this file as the operational checkpoint for the first GHCR and AWS SSM release.
 It records only public identifiers and configuration. Never add API keys, DuckDNS tokens,
@@ -35,17 +35,17 @@ push to main
 | CI test run for the PR | Passed |
 | AWS OIDC provider | Complete: `token.actions.githubusercontent.com` with audience `sts.amazonaws.com` |
 | IAM deploy role and inline policy | Complete: `customer-intelligence-github-deploy` created with the restricted SSM policy |
-| IAM trust policy for GitHub `production` | Complete: OIDC audience and exact `production` subject applied |
+| IAM trust policy for GitHub `production` | Complete: OIDC audience and immutable repository/environment subject applied |
 | GitHub `production` environment variables | Complete: `AWS_REGION`, `EC2_INSTANCE_ID`, and `AWS_ROLE_TO_ASSUME` configured |
 | GitHub `production` deployment branch restriction | Complete: only `main` is allowed |
 | EC2 Git/Compose bootstrap | Complete: EC2 is checked out at `origin/dev` commit `7e3fb78`; Caddy is Compose-managed and public API, v1 docs, and Dashboard checks were confirmed |
 | EC2 GitHub deploy key | Complete: registered read-only as `customer-intelligence-ec2` |
 | EC2 preflight on 2026-08-24 | Git `2.53.0`, Docker `29.1.3`, and Compose v2 `2.40.3` are installed; use Docker through `sudo` because `ssm-user` cannot read its own Docker config |
 | EC2 serving containers on 2026-08-24 | Compose-managed Caddy and local-image API/Dashboard are running; `/opt/customer-intelligence` retains runtime `.env.*` and `customer-intelligence.tar` |
-| First merge from `dev` to `main` | Complete; release reached AWS OIDC |
+| First merge from `dev` to `main` | Complete; the release deployed successfully |
 | First GHCR publication | Complete: package `customer-intelligence` was made public manually |
-| First SSM deployment | Pending: the release is blocked at `sts:AssumeRoleWithWebIdentity` before SSM is called |
-| First AWS OIDC attempt | Blocked: AWS denied role assumption; the next release logs public OIDC claims before retrying |
+| First SSM deployment | Complete: `safe.directory` is configured system-wide for `/opt/customer-intelligence` so the SSM user can run the deploy script |
+| First AWS OIDC attempt | Complete: AWS trust policy now matches the public OIDC claims logged by the release |
 | systemd pipeline and DuckDNS timers | Not yet confirmed |
 | Deploy-script executable-bit fix | Complete: `0419acb` merged into `dev` as part of `7e3fb78`; source mode is `100755` |
 | GHCR visibility workflow hotfix | Complete: `e390fd4` merged into `dev` as part of `a2ca8e8` |
@@ -62,6 +62,14 @@ push to main
 - `deploy/systemd/` contains daily pipeline and DuckDNS units. DuckDNS treats only response body `OK` as success.
 - Regression coverage includes the proxy routes, snapshot timezone, SSM `InvocationDoesNotExist` retry, and DuckDNS response requirement.
 
+## OIDC Trust Subject
+
+GitHub issued this immutable `sub` for the `production` environment. The IAM trust policy must match it exactly:
+
+```text
+repo:vuong020304@127719329/Customer-Intelligence@1307455054:environment:production
+```
+
 ## EC2 Deploy Key Record
 
 - GitHub deploy-key title: `customer-intelligence-ec2`
@@ -77,9 +85,9 @@ ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJoirohy19FIocS0F2jq8emW3F3H56wUNYsbrXWI3Lst
 
 ## First Release Checklist
 
-Run these sections in order. Do not merge `dev` into `main` until sections 1 through 4 are complete.
+This is the historical setup checklist. Sections 1 through 6 are complete; subsequent merges to `main` deploy automatically.
 
-The executable-bit fix is merged in `dev` as `0419acb`. Refresh the EC2 checkout to `origin/dev` before the first `main` merge; otherwise a later deployment can reset the script to non-executable mode and fail before deployment starts.
+The executable-bit fix is merged in `dev` as `0419acb`, and `/opt/customer-intelligence` is a system-wide Git safe directory for the SSM user.
 
 ### 1. Create the AWS OIDC Provider
 
@@ -124,7 +132,9 @@ Add these **Environment variables** (not secrets):
 | `EC2_INSTANCE_ID` | `i-08e9a870e2574926d` |
 | `AWS_ROLE_TO_ASSUME` | `arn:aws:iam::816344831543:role/customer-intelligence-github-deploy` |
 
-Do not add `TEAM_A_API_KEY`, DuckDNS token, AWS access keys, or contents of `.env.*` to GitHub.
+Do not add `CUSTOMER_INTELLIGENCE_API_KEY`, `TEAM_A_API_KEY`, DuckDNS token, AWS access keys,
+or contents of `.env.*` to GitHub. The inbound key is consumed only by the API service;
+`TEAM_A_API_KEY` is the separate outbound pipeline credential.
 
 ### 4. Bootstrap EC2 Through Session Manager
 
@@ -191,7 +201,16 @@ sudo docker compose --file /opt/customer-intelligence/docker-compose.production.
 sudo docker compose --file /opt/customer-intelligence/docker-compose.production.yml ps
 ```
 
-Before continuing, confirm `.env.api` and `.env.dashboard` still contain the required runtime S3 configuration. Do not display their contents in a terminal, chat, Git, or screenshot.
+Before continuing, create or update the API runtime secret without displaying its value:
+
+```bash
+sudoedit /opt/customer-intelligence/.env.api
+sudo chmod 600 /opt/customer-intelligence/.env.api
+```
+
+The API `.env.api` must contain `CUSTOMER_INTELLIGENCE_API_KEY` and read-only S3 settings.
+`.env.dashboard` must not contain the inbound API key. Do not display either file's contents
+in a terminal, chat, Git, or screenshot.
 
 ### 5. Merge `dev` Into `main`
 
@@ -200,7 +219,7 @@ Before continuing, confirm `.env.api` and `.env.dashboard` still contain the req
 3. Merge the pull request.
 4. Open **GitHub -> Actions -> Release Production** and wait for `Success`.
 
-The first release builds the image, makes the GHCR package public, and runs the SSM deploy script. It writes the exact immutable image reference to `/opt/customer-intelligence/.env.deployment` with mode `600`.
+The release builds the image and runs the SSM deploy script. The GHCR package is already public; the script writes the exact immutable image reference to `/opt/customer-intelligence/.env.deployment` with mode `600`.
 
 ### 6. Verify the First Deployment
 
@@ -212,14 +231,25 @@ curl -fsS https://customer-intelligence.duckdns.org/api/health
 curl -fsS https://customer-intelligence.duckdns.org/api/docs
 curl -fsS https://customer-intelligence.duckdns.org/api/openapi.json
 curl -fsS https://customer-intelligence.duckdns.org/v1/docs
+curl -i https://customer-intelligence.duckdns.org/v1/customer/1/summary
+read -r -s CUSTOMER_INTELLIGENCE_API_KEY
+export CUSTOMER_INTELLIGENCE_API_KEY
+curl -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" https://customer-intelligence.duckdns.org/v1/customer/1/summary
+curl -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" https://customer-intelligence.duckdns.org/api/customer/1/score
 curl -fsS https://customer-intelligence.duckdns.org/
 ```
+
+Health and documentation must return `200`; the unkeyed v1 data call must return `401
+API_KEY_INVALID`; keyed v1 and Sprint 2 calls must return their normal runtime status. The
+key must not appear in command output, application logs, or response bodies.
 
 For a failed workflow, open its SSM command output in GitHub Actions first. Do not rerun a workflow until the cause is understood.
 
 ### 7. Enable the Scheduled Services
 
-Only enable the pipeline timer after `.env.pipeline` has the Team A credential and S3 write access. Install and inspect the pipeline units:
+Only enable the pipeline timer after `.env.pipeline` has the Team A credential and S3 write access.
+The in-process reconciliation uses a throwaway key and must not require the hosted
+`CUSTOMER_INTELLIGENCE_API_KEY`. Install and inspect the pipeline units:
 
 ```bash
 sudo install -o root -g root -m 644 deploy/systemd/customer-intelligence-pipeline.service /etc/systemd/system/
@@ -261,5 +291,6 @@ sudo systemctl status customer-intelligence-duckdns.service --no-pager
 - The running application image is pinned by the commit SHA in `.env.deployment`. Do not replace it with `latest`.
 - SSH port `22` stays closed. Use Session Manager for host administration.
 - A failed pipeline does not publish a new S3 `current.json` pointer; serving applications continue using the previous published run.
+- If SSM reports `detected dubious ownership in repository at '/opt/customer-intelligence'`, run `sudo git config --system --add safe.directory /opt/customer-intelligence` on EC2, then rerun the release.
 - If an EC2 restart changes the public IPv4, DuckDNS updates it on boot and every five minutes. Verify DNS and HTTPS after a maintenance-window restart.
 - If a release fails with `gh: Not Found (HTTP 404)` at a `gh api ... visibility=public` command, make the package public in GitHub Package settings and remove that workflow step before rerunning. Do not add a PAT or AWS credential to work around it.

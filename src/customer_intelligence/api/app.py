@@ -8,10 +8,16 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from customer_intelligence.api import responses
-from customer_intelligence.api.errors import ApiError
+from customer_intelligence.api.auth import (
+    API_KEY_HEADER,
+    authentication_error_code,
+    is_public_path,
+)
+from customer_intelligence.api.errors import ERROR_STATUS, ApiError
 from customer_intelligence.api.repository import SnapshotRepository
 from customer_intelligence.api.service import InsightService
 from customer_intelligence.api.v1 import responses as v1_responses
+from customer_intelligence.api.v1.errors import ERROR_STATUS_V1
 from customer_intelligence.api.v1.repository import V1SnapshotRepository
 from customer_intelligence.api.v1.routes import V1_PREFIX, create_v1_router
 from customer_intelligence.api.v1.service import IntelligenceServiceV1
@@ -62,6 +68,34 @@ def _error_meta(request: Request) -> dict:
     return responses.customer_error_meta(repository.customer_meta_best_effort())
 
 
+def _authentication_error_response(request: Request, code: str) -> JSONResponse:
+    messages = {
+        "API_KEY_INVALID": "API key is invalid.",
+        "API_AUTH_NOT_CONFIGURED": "API authentication is not configured.",
+    }
+    if request.url.path.startswith(f"{V1_PREFIX}/"):
+        request_id = v1_responses.new_request_id()
+        try:
+            best_effort = request.app.state.v1_repository.meta_best_effort()
+        except Exception:  # noqa: BLE001 - the error path must never raise
+            best_effort = {"as_of_date": None, "data_version": None, "rule_version": None}
+        meta = v1_responses.meta(
+            request_id,
+            as_of_date=best_effort["as_of_date"],
+            data_version=best_effort["data_version"],
+            rule_version=best_effort["rule_version"],
+        )
+        return JSONResponse(
+            status_code=ERROR_STATUS_V1[code],
+            content=v1_responses.error(meta, code, messages[code], None),
+        )
+
+    return JSONResponse(
+        status_code=ERROR_STATUS[code],
+        content=responses.error(_error_meta(request), code, messages[code], None),
+    )
+
+
 def _configure_services(app: FastAPI, settings: Settings) -> None:
     repository = SnapshotRepository(
         output_dir=settings.output_dir,
@@ -104,7 +138,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _configure_services(app, app.state.serving_settings)
 
     @app.middleware("http")
-    async def _refresh_published_artifacts(request: Request, call_next):
+    async def _authenticate_and_refresh_published_artifacts(request: Request, call_next):
+        if not is_public_path(request.url.path):
+            code = authentication_error_code(
+                request.app.state.base_settings.customer_intelligence_api_key,
+                request.headers.get(API_KEY_HEADER),
+            )
+            if code is not None:
+                return _authentication_error_response(request, code)
+
         # Health must remain a pure liveness probe when object storage is unavailable.
         if request.url.path != "/health" and request.app.state.base_settings.artifact_bucket:
             refreshed = hydrate_published_settings(request.app.state.base_settings)
