@@ -15,6 +15,7 @@ from customer_intelligence.storage.snapshots import checksum_file
 
 SOURCE_RUN_ID = "source-run-test"
 FINAL_RUN_ID = "score-run-test"
+RECOMMENDATION_RUN_ID = "recommendation-run-test"
 AS_OF_DATE = "2026-07-23"
 DATA_VERSION = "sprint1"
 
@@ -130,6 +131,80 @@ def _build_snapshot(output_dir: Path, report_dir: Path) -> None:
     }])
 
 
+def _recommendation_row(customer_id: int, segment: str, code: str, title: str, rule_id: str) -> dict:
+    return {
+        "run_id": RECOMMENDATION_RUN_ID,
+        "customer_id": customer_id,
+        "segment": segment,
+        "secondary_flags": [],
+        "segmentation_rule_id": f"SEG_{segment.upper().replace(' ', '_')}",
+        "segmentation_rule_version": "s2-segmentation-draft-v1",
+        "customer_score": 83,
+        "recency_score": 5,
+        "frequency_score": 4,
+        "monetary_score": 4,
+        "formula_version": "sprint2-score-rfm-v1",
+        "recommendation_code": code,
+        "recommendation_title": title,
+        "rank": 1,
+        "rule_id": rule_id,
+        "rule_version": "1.0",
+        "as_of_date": AS_OF_DATE,
+        "data_version": DATA_VERSION,
+        "evidence": {
+            "outcome": "MATCHED",
+            "segment": segment,
+            "detail": f"Rule {rule_id} matched customer.",
+            "matched_conditions": [
+                {"field": "segment", "operator": "eq", "expected": segment, "actual": segment}
+            ],
+            "missing_features": [],
+        },
+        "explanation": f"Synthetic recommendation explanation for {code}.",
+    }
+
+
+def _build_recommendation(output_dir: Path, report_dir: Path) -> None:
+    """The Sprint 3 layer on top of _build_snapshot, so the same snapshot serves /v1 too."""
+    dataset_path = output_dir / "sprint3" / RECOMMENDATION_RUN_ID / "customer_recommendation_dataset.json"
+    _write(dataset_path, [
+        _recommendation_row(SCORED_CUSTOMER, "VIP", "LUXURY_PACKAGE", "Luxury Resort Package", "REC-VIP-001"),
+    ])
+    _write(report_dir / "sprint3" / RECOMMENDATION_RUN_ID / "recommendation_dataset_result.json", [{
+        "run_id": RECOMMENDATION_RUN_ID,
+        "source_run_id": SOURCE_RUN_ID,
+        "score_dataset_run_id": FINAL_RUN_ID,
+        "prevalidation_run_id": "prevalidation-run-test",
+        "status": "COMPLETE",
+        "as_of_date": AS_OF_DATE,
+        "data_version": DATA_VERSION,
+        "rule_version": "1.0",
+        "ruleset_checksum": "synthetic-ruleset-checksum",
+        "input_valid_count": 1,
+        "output_count": 1,
+        "quarantined_count": 0,
+        "churn_or_inactive_missing_recency_count": 0,
+        "reconciliation": {"input_partition_balanced": True, "fallback_invariant": "APPLIED"},
+        "dataset_path": f"sprint3/{RECOMMENDATION_RUN_ID}/customer_recommendation_dataset.json",
+        "dataset_checksum": checksum_file(dataset_path),
+    }])
+
+
+@pytest.fixture
+def publishable_snapshot_dirs(tmp_path: Path) -> tuple[Path, Path]:
+    """One workspace holding all three sprints, laid out the way the publisher expects.
+
+    Sprint 1 and 2 come from the same builder the API tests use; only the Sprint 3 layer is
+    added here. The directory names matter: the publish whitelist resolves `output/...` and
+    `reports/...` relative to their shared parent.
+    """
+    output_dir = tmp_path / "output"
+    report_dir = tmp_path / "reports"
+    _build_snapshot(output_dir, report_dir)
+    _build_recommendation(output_dir, report_dir)
+    return output_dir, report_dir
+
+
 @pytest.fixture
 def snapshot_dirs(tmp_path: Path) -> tuple[Path, Path]:
     output_dir = tmp_path / "output"
@@ -156,6 +231,7 @@ def sids() -> SimpleNamespace:
     return SimpleNamespace(
         source_run_id=SOURCE_RUN_ID,
         final_run_id=FINAL_RUN_ID,
+        recommendation_run_id=RECOMMENDATION_RUN_ID,
         as_of_date=AS_OF_DATE,
         data_version=DATA_VERSION,
         scored=SCORED_CUSTOMER,
