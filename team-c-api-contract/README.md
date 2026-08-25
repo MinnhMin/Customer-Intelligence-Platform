@@ -18,8 +18,8 @@ GET /v1/customer/{id}/recommendation
 Team C chỉ tích hợp summary và recommendation trong đợt đầu. Insight là route
 v1 dành cho consumer mở rộng.
 
-Mock không authentication, không yêu cầu đăng nhập, không có database và không chứa dữ liệu
-production.
+Mock có thể bỏ qua header authentication để phục vụ contract development, không có database
+và không chứa dữ liệu production. Runtime/hosted production yêu cầu `X-API-Key`.
 
 ## Chạy mock
 
@@ -58,8 +58,25 @@ Success và error dùng chung envelope `{data, meta, error}`:
 }
 ```
 
-Error có `code`, `message`, `request_id` và `customer_id` nếu có. Mock không
-authentication; không gửi API key hoặc Bearer token.
+Error có `code`, `message`, `request_id` và `customer_id` nếu có. Production data
+calls gửi `X-API-Key`; không dùng Bearer token và không dùng `TEAM_A_API_KEY` của
+chiều Team B -> Team A.
+
+## Authentication boundary
+
+Prism mock tiếp tục trả examples khi `customerIntelligenceApiKey` rỗng để Team C
+phát triển contract. Với runtime production, mỗi consumer đặt key trong
+environment riêng và gửi header:
+
+```powershell
+$env:CUSTOMER_INTELLIGENCE_API_KEY = "<private runtime value>"
+curl.exe "https://customer-intelligence.duckdns.org/v1/customer/1/summary" `
+  -H "X-API-Key: $env:CUSTOMER_INTELLIGENCE_API_KEY"
+```
+
+Không commit giá trị thật. Thiếu hoặc sai key trả `401 API_KEY_INVALID`; `503
+API_AUTH_NOT_CONFIGURED` nghĩa là API deployment chưa được cấu hình key. `401`
+không retry; `503` là misconfiguration cần sửa ở runtime.
 
 ## Scenario và fixture
 
@@ -139,11 +156,13 @@ Các mã lỗi v1:
 | HTTP | Code | Ý nghĩa |
 |---:|---|---|
 | `400` | `INVALID_CUSTOMER_ID` | ID không phải số nguyên dương. |
+| `401` | `API_KEY_INVALID` | Header `X-API-Key` thiếu hoặc không đúng; không retry. |
 | `404` | `CUSTOMER_NOT_FOUND` | Customer không có trong snapshot. |
 | `409` | `DATA_NOT_READY` | Snapshot, score dataset hoặc ruleset chưa sẵn sàng. |
 | `500` | `INTERNAL_ERROR` | Lỗi service ngoài dự kiến. |
+| `503` | `API_AUTH_NOT_CONFIGURED` | Runtime chưa có inbound key; sửa deployment, không retry mù. |
 
-Không retry `400`, `404`, `409`, `500`. Client có thể retry tối đa 2 lần cho lỗi
+Không retry `400`, `401`, `404`, `409`, `500`, `503`. Client có thể retry tối đa 2 lần cho lỗi
 kết nối hoặc `502/503/504` khi môi trường triển khai có các status này.
 
 ## Postman collection for Team C
@@ -200,9 +219,13 @@ production; runtime không phải Prism sẽ bỏ qua nó.
 
 ### Environment và credential
 
-- Environment example chỉ có `baseUrl`, `customerId`, `invalidCustomerId`, `unknownCustomerId`. Không token, không API key, không URL nội bộ.
+- Environment example có thêm `customerIntelligenceApiKey` nhưng để rỗng; chỉ
+  consumer private runtime mới được populate. Không commit giá trị thật hoặc
+  `TEAM_A_API_KEY`.
 - **Team C tự tạo environment runtime riêng** khi gọi API hosted: đổi `baseUrl` và đặt `customerId` theo snapshot đang phục vụ. Các ID `1001` / `1002` / `1004` / `9999` là fixture của Prism; hosted demo dùng fixture `1`.
-- Collection không gắn `Authorization`, `X-API-Key` hay cookie: demo v1 và Prism mock đều không authentication. Nếu sau này v1 có auth boundary, credential do từng consumer đặt trong environment của họ, không commit vào file này.
+- Collection gắn `X-API-Key: {{customerIntelligenceApiKey}}` cho mọi data request.
+  Prism có thể bỏ qua giá trị rỗng; hosted/runtime production yêu cầu consumer
+  populate biến trong environment riêng. Không gắn `Authorization` hoặc cookie.
 
 ### Hướng gọi
 
@@ -239,9 +262,9 @@ AI Concierge phải hiển thị explanation fallback, không tự suy diễn of
 - `customer_score` là RFM-only `0..100`; `engagement_score` hiện là `null`.
 - Active ruleset v1 dùng `rule_version = "1.0"`; segmentation vẫn có version riêng
   trong `segment.rule_version`.
-- Authentication chưa bật trên Prism mock và trên demo runtime v1. Security scheme
-  production do Lead/Platform Owner quyết định, không kế thừa cơ chế xác thực của
-  API dữ liệu Team A.
+- Prism mock có thể bỏ qua authentication header, còn runtime production yêu cầu
+  `X-API-Key`. Đây là Team C -> Team B inbound auth, không kế thừa
+  `TEAM_A_API_KEY` của chiều Team B -> Team A.
 - Score và recommendation trong mock là fixture để kiểm tra mapping, loading,
   fallback và error handling; không phải quyết định kinh doanh production.
 - Chi tiết contract nằm trong `openapi.yaml` và `CONTEXT.md`.

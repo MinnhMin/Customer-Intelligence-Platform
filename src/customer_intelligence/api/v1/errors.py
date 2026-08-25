@@ -9,6 +9,8 @@ internal detail the versioned contract does not expose.
 
 # code -> HTTP status, exactly as published in team-c-api-contract/openapi.yaml.
 ERROR_STATUS_V1 = {
+    "API_KEY_INVALID": 401,
+    "API_AUTH_NOT_CONFIGURED": 503,
     "INVALID_CUSTOMER_ID": 400,
     "CUSTOMER_NOT_FOUND": 404,
     "DATA_NOT_READY": 409,

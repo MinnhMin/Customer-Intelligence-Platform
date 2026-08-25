@@ -185,7 +185,7 @@ def test_prism_internal_error_command_is_documented_in_both_team_guides():
 
 def test_contract_readme_forbids_retrying_all_non_retryable_statuses():
     text = CONTRACT_README.read_text(encoding="utf-8")
-    assert "Không retry `400`, `404`, `409`, `500`" in text
+    assert "Không retry `400`, `401`, `404`, `409`, `500`, `503`" in text
 
 
 def test_v1_guides_document_approved_operational_boundaries():

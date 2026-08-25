@@ -9,7 +9,7 @@
 | **Phiên bản contract** | `customer-intelligence-api-v1.0` |
 | **Phụ thuộc** | `S3-C360-01`, `S3-C360-02`, Customer Insight API Sprint 2 |
 | **Phạm vi Team C xác nhận** | AI Concierge tích hợp `summary` và `recommendation`; `insight` là route v1 mở rộng |
-| **Authentication** | Chưa bật; security scheme production do Lead/Platform Owner quyết định |
+| **Authentication** | Runtime yêu cầu `X-API-Key`; server đọc `CUSTOMER_INTELLIGENCE_API_KEY` |
 
 ## 1. Quyết định contract
 
@@ -17,7 +17,8 @@
 - API v1 công bố ba route: `summary`, `insight` và `recommendation`.
 - Team C chỉ tích hợp `summary` và `recommendation` trong đợt đầu.
 - Mọi response dùng envelope `{data, meta, error}`.
-- Mock không yêu cầu authentication.
+- Runtime data route yêu cầu `X-API-Key`; Prism mock có thể không enforce key nhưng
+  collection vẫn gửi header để giữ contract parity.
 - Không trả email, phone hoặc ngày sinh đầy đủ.
 - Cùng customer snapshot phải dùng cùng `as_of_date`, `data_version` và
   `rule_version`.
@@ -59,6 +60,8 @@ Error có `data = null`, `meta` và `error` gồm `code`, `message`, `request_id
 | `404` | `CUSTOMER_NOT_FOUND` | Customer không tồn tại trong snapshot. |
 | `409` | `DATA_NOT_READY` | Snapshot, score dataset hoặc ruleset chưa sẵn sàng. |
 | `500` | `INTERNAL_ERROR` | Lỗi service ngoài dự kiến. |
+| `401` | `API_KEY_INVALID` | Header `X-API-Key` thiếu hoặc không khớp. |
+| `503` | `API_AUTH_NOT_CONFIGURED` | Runtime chưa cấu hình inbound key. |
 
 `request_id` được dùng để Team C gửi lại mã truy vết khi báo lỗi tích hợp.
 
@@ -81,14 +84,16 @@ Team C đọc các version từ response, không hard-code vào business logic.
 
 ## 5. Authentication, timeout và retry
 
-- Mock hiện không authentication, không yêu cầu API key hoặc Bearer token.
-- Security scheme cho production do Lead/Platform Owner của Customer Intelligence
-  Platform quyết định. Đây là boundary của API Team B phục vụ Team C, không kế thừa
-  cơ chế xác thực mà Team A áp cho API dữ liệu inbound.
+- Runtime yêu cầu `X-API-Key` trên mọi data route. Server đọc
+  `CUSTOMER_INTELLIGENCE_API_KEY`; không dùng Bearer token và không dùng
+  `TEAM_A_API_KEY` của outbound Team B -> Team A.
+- `/health`, `/docs`, `/openapi.json`, `/v1/docs` và `/v1/openapi.json` là public.
+- Thiếu hoặc sai client key trả `401 API_KEY_INVALID`; server thiếu hoặc blank key
+  trả `503 API_AUTH_NOT_CONFIGURED`.
 - Timeout đề xuất cho client là 5 giây.
 - Retry tối đa 2 lần cho lỗi kết nối hoặc `502/503/504` nếu môi trường có các
   status này.
-- Không retry `400`, `404` hoặc `409`.
+- Không retry `400`, `401`, `404`, `409`, `500` hoặc `503 API_AUTH_NOT_CONFIGURED`.
 
 ## 6. Fixture và nghiệm thu Team C
 
@@ -108,7 +113,8 @@ hiển thị được recommendation cùng explanation.
 ## 7. Giới hạn và điểm mở
 
 - `insight` tồn tại trong API v1 nhưng không bắt buộc cho AI Concierge đợt đầu.
-- Authentication production chưa chốt; quyết định thuộc Lead/Platform Owner, không chờ contract của Team A.
+- Inbound authentication dùng `CUSTOMER_INTELLIGENCE_API_KEY`; đây là boundary của
+  API Team B phục vụ Team C và không kế thừa cơ chế xác thực Team A.
 - Mock là fixture contract, không phải dữ liệu production và không dùng để ra
   quyết định kinh doanh ngoài contract.
 
@@ -116,7 +122,7 @@ hiển thị được recommendation cùng explanation.
 
 | Điểm mở | Owner | Hạn xử lý | Có chặn mock/API v1 không? |
 |---|---|---|---|
-| Security scheme production cho API v1 | Lead/Platform Owner quyết định; Team B cập nhật OpenAPI và API Guide sau quyết định | Chờ Lead/Team C xác nhận trong review record | Không chặn route, response hoặc mock không auth. |
+| Inbound API key cho API v1 | Team B cấu hình `CUSTOMER_INTELLIGENCE_API_KEY`; Team C gửi `X-API-Key` | Đã cập nhật trong canonical OpenAPI và API Guide | Prism mock có thể không enforce key. |
 | Bằng chứng AI Concierge hiển thị kết quả | Team C Integration Owner phối hợp Cao Đặng Quốc Vương | Trước `S3-INT-02` nghiệm thu integration | Không chặn contract; là bằng chứng nghiệm thu tích hợp. |
 
 ## Tài liệu bàn giao

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from streamlit.testing.v1 import AppTest
 from streamlit.proto import SelectWidgetFilterMode_pb2
 
@@ -60,6 +61,11 @@ RULES_PATH = ROOT / "docs" / "sprint3" / "vuong020304" / "recommendation_rules_v
 APP_PATH = ROOT / "src" / "customer_intelligence" / "dashboard" / "app.py"
 
 
+@pytest.fixture(autouse=True)
+def inbound_api_key(monkeypatch):
+    monkeypatch.setenv("CUSTOMER_INTELLIGENCE_API_KEY", "test-api-key")
+
+
 class _V1TestClientProbe:
     """Runtime probe hitting the real v1 route through FastAPI's TestClient (no network)."""
 
@@ -107,7 +113,10 @@ def _repository(workspace, *, recommendation_run_id: str | None = "__default__")
 def _settings(workspace):
     settings = workspace["fixture"].settings()
     return settings.model_copy(
-        update={"recommendation_dataset_run_id": workspace["recommendation_run_id"]}
+        update={
+            "recommendation_dataset_run_id": workspace["recommendation_run_id"],
+            "customer_intelligence_api_key": SecretStr("test-api-key"),
+        }
     )
 
 
@@ -461,7 +470,9 @@ def test_detail_still_renders_the_score_half_when_the_recommendation_layer_is_go
 @pytest.mark.smoke
 def test_dashboard_dataset_and_api_v1_agree_on_the_representative_fixture(workspace):
     repository = _repository(workspace)
-    api = _V1TestClientProbe(TestClient(create_app(_settings(workspace))))
+    api = _V1TestClientProbe(
+        TestClient(create_app(_settings(workspace)), headers={"X-API-Key": "test-api-key"})
+    )
 
     report = reconcile_v1(repository, api)
 
@@ -477,7 +488,9 @@ def test_dashboard_dataset_and_api_v1_agree_on_the_representative_fixture(worksp
 
 def test_reconciliation_reports_unavailability_as_a_finding_not_a_crash(workspace):
     repository = _repository(workspace, recommendation_run_id=None)
-    api = _V1TestClientProbe(TestClient(create_app(_settings(workspace))))
+    api = _V1TestClientProbe(
+        TestClient(create_app(_settings(workspace)), headers={"X-API-Key": "test-api-key"})
+    )
 
     report = reconcile_v1(repository, api)
 
@@ -487,7 +500,9 @@ def test_reconciliation_reports_unavailability_as_a_finding_not_a_crash(workspac
 
 def test_reconciliation_report_is_written_under_the_sprint3_run(workspace, tmp_path):
     repository = _repository(workspace)
-    api = _V1TestClientProbe(TestClient(create_app(_settings(workspace))))
+    api = _V1TestClientProbe(
+        TestClient(create_app(_settings(workspace)), headers={"X-API-Key": "test-api-key"})
+    )
     report = reconcile_v1(repository, api)
 
     path = write_v1_reconciliation_report(report, tmp_path, workspace["recommendation_run_id"])
@@ -645,6 +660,23 @@ def test_cli_writes_the_sprint3_report_and_exits_zero_on_agreement(workspace, ca
     )
     assert report_path.is_file()
     assert json.loads(report_path.read_text(encoding="utf-8"))["passed"] is True
+
+
+def test_cli_reconciles_without_inbound_runtime_key(workspace, capsys, monkeypatch):
+    monkeypatch.setenv("CUSTOMER_INTELLIGENCE_API_KEY", "")
+    workspace_dir = _write_manifest(workspace)
+
+    exit_code = runner_v1.main(
+        [
+            "--workspace-dir",
+            str(workspace_dir),
+            "--recommendation-run-id",
+            workspace["recommendation_run_id"],
+        ]
+    )
+
+    assert exit_code == 0
+    assert "PASS" in capsys.readouterr().out
 
 
 def test_cli_exits_one_when_the_recommendation_layer_is_unavailable(workspace, capsys):

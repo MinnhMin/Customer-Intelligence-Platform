@@ -21,6 +21,7 @@ from uuid import uuid4
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from customer_intelligence.api.app import create_app
 from customer_intelligence.dashboard.aggregations import OFFICIAL_SEGMENTS
@@ -52,6 +53,11 @@ pytestmark = [pytest.mark.core_dq, pytest.mark.integration_api]
 
 _OFFICIAL = set(OFFICIAL_SEGMENTS)
 _PII_KEYS = ("email", "phone", "birthday", "date_of_birth")
+
+
+@pytest.fixture(autouse=True)
+def inbound_api_key(monkeypatch):
+    monkeypatch.setenv("CUSTOMER_INTELLIGENCE_API_KEY", "test-api-key")
 
 
 @pytest.fixture
@@ -311,12 +317,16 @@ def fixture(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def settings(fixture):
-    return fixture.settings()
+    return fixture.settings().model_copy(
+        update={"customer_intelligence_api_key": SecretStr("test-api-key")}
+    )
 
 
 @pytest.fixture(scope="module")
 def api(settings):
-    return _TestClientApiProbe(TestClient(create_app(settings)))
+    return _TestClientApiProbe(
+        TestClient(create_app(settings), headers={"X-API-Key": "test-api-key"})
+    )
 
 
 @pytest.fixture(scope="module")
@@ -1084,6 +1094,16 @@ def test_runner_reconciles_explicit_snapshot_runs(tmp_path):
         / manifest["score_dataset_run_id"]
         / "reconciliation_report.json"
     )
+
+
+def test_runner_reconciles_without_inbound_runtime_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUSTOMER_INTELLIGENCE_API_KEY", "")
+    workspace = tmp_path / "runner_without_inbound_key_ws"
+    generate_fixture(workspace)
+
+    report, _ = runner_run(workspace)
+
+    assert report.passed
 
 
 def test_runner_main_reconciles_explicit_snapshot_runs(tmp_path):

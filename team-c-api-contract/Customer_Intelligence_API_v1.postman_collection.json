@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "8f1a4c62-6d3b-4a71-9c25-0f7a1d2b3e40",
     "name": "Customer Intelligence API v1 (Team B -> Team C)",
-    "description": "Consumer collection for Team C calling Customer Intelligence API v1 (Team B).\n\nCanonical contract: team-c-api-contract/openapi.yaml. This collection is a way to call the API, not a second source of schema - every path, method, status and field name here is copied from that file.\n\nDirection is one way: Team C -> Team B v1. It is not a client for Team B -> Team A and must never be given a Team A API key.\n\nNo authentication: the v1 demo and the Prism mock are open, so the collection ships no Authorization header, no API key and no cookie. If a deployment later puts an auth boundary in front of v1, each consumer adds that credential in their own environment - never in this file.\n\nbaseUrl is the origin only. openapi.yaml declares `servers: [{url: /}]` and every path starts with /v1, so /v1 belongs to the request path, not to baseUrl.",
+    "description": "Consumer collection for Team C calling Customer Intelligence API v1 (Team B).\n\nCanonical contract: team-c-api-contract/openapi.yaml. This collection is a way to call the API, not a second source of schema - every path, method, status and field name here is copied from that file.\n\nDirection is one way: Team C -> Team B v1. It is not a client for Team B -> Team A and must never be given a TEAM_A_API_KEY.\n\nProduction data calls require the X-API-Key header. The collection uses {{customerIntelligenceApiKey}} so each consumer can populate it only in a private runtime environment; the Prism mock may ignore the empty example value. A 401 API_KEY_INVALID is not retryable; a 503 API_AUTH_NOT_CONFIGURED indicates deployment misconfiguration.\n\nbaseUrl is the origin only. openapi.yaml declares `servers: [{url: /}]` and every path starts with /v1, so /v1 belongs to the request path, not to baseUrl.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -82,7 +82,14 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{customerIntelligenceApiKey}}",
+                "type": "text",
+                "description": "Team C -> Team B inbound key; populate only in the consumer's private environment."
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/v1/customer/{{customerId}}/summary",
               "host": [
@@ -168,7 +175,14 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{customerIntelligenceApiKey}}",
+                "type": "text",
+                "description": "Team C -> Team B inbound key; populate only in the consumer's private environment."
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/v1/customer/{{customerId}}/recommendation",
               "host": [
@@ -250,7 +264,14 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{customerIntelligenceApiKey}}",
+                "type": "text",
+                "description": "Team C -> Team B inbound key; populate only in the consumer's private environment."
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/v1/customer/{{customerId}}/insight",
               "host": [
@@ -316,11 +337,17 @@
               }
             }
           ],
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Prefer",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "X-API-Key",
+                  "value": "{{customerIntelligenceApiKey}}",
+                  "type": "text",
+                  "description": "Team C -> Team B inbound key; populate only in the consumer's private environment."
+                },
+                {
+                  "key": "Prefer",
                 "value": "code=400, example=invalid_customer_id",
                 "type": "text",
                 "description": "Prefer is a Prism mock control header, not part of the production contract (team-c-api-contract/README.md). A runtime that is not Prism ignores it."
@@ -385,11 +412,17 @@
               }
             }
           ],
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Prefer",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "X-API-Key",
+                  "value": "{{customerIntelligenceApiKey}}",
+                  "type": "text",
+                  "description": "Team C -> Team B inbound key; populate only in the consumer's private environment."
+                },
+                {
+                  "key": "Prefer",
                 "value": "code=404, example=customer_not_found",
                 "type": "text",
                 "description": "Prefer is a Prism mock control header, not part of the production contract (team-c-api-contract/README.md). A runtime that is not Prism ignores it."
@@ -460,11 +493,17 @@
               }
             }
           ],
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Prefer",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "X-API-Key",
+                  "value": "{{customerIntelligenceApiKey}}",
+                  "type": "text",
+                  "description": "Team C -> Team B inbound key; populate only in the consumer's private environment."
+                },
+                {
+                  "key": "Prefer",
                 "value": "code=409, example=data_not_ready",
                 "type": "text",
                 "description": "Prefer is a Prism mock control header, not part of the production contract (team-c-api-contract/README.md). A runtime that is not Prism ignores it."
@@ -535,11 +574,17 @@
               }
             }
           ],
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Prefer",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "X-API-Key",
+                  "value": "{{customerIntelligenceApiKey}}",
+                  "type": "text",
+                  "description": "Team C -> Team B inbound key; populate only in the consumer's private environment."
+                },
+                {
+                  "key": "Prefer",
                 "value": "code=500, example=internal_error",
                 "type": "text",
                 "description": "Prefer is a Prism mock control header, not part of the production contract (team-c-api-contract/README.md). A runtime that is not Prism ignores it."
@@ -570,6 +615,12 @@
       "value": "http://localhost:4010",
       "type": "string",
       "description": "Origin without /v1. Default is the documented Prism mock (team-c-api-contract/docker-compose.yml). Override per environment."
+    },
+    {
+      "key": "customerIntelligenceApiKey",
+      "value": "",
+      "type": "string",
+      "description": "Inbound Team C -> Team B API key. Keep empty in the committed collection and populate only in a private consumer environment."
     },
     {
       "key": "customerId",

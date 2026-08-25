@@ -132,7 +132,9 @@ Add these **Environment variables** (not secrets):
 | `EC2_INSTANCE_ID` | `i-08e9a870e2574926d` |
 | `AWS_ROLE_TO_ASSUME` | `arn:aws:iam::816344831543:role/customer-intelligence-github-deploy` |
 
-Do not add `TEAM_A_API_KEY`, DuckDNS token, AWS access keys, or contents of `.env.*` to GitHub.
+Do not add `CUSTOMER_INTELLIGENCE_API_KEY`, `TEAM_A_API_KEY`, DuckDNS token, AWS access keys,
+or contents of `.env.*` to GitHub. The inbound key is consumed only by the API service;
+`TEAM_A_API_KEY` is the separate outbound pipeline credential.
 
 ### 4. Bootstrap EC2 Through Session Manager
 
@@ -199,7 +201,16 @@ sudo docker compose --file /opt/customer-intelligence/docker-compose.production.
 sudo docker compose --file /opt/customer-intelligence/docker-compose.production.yml ps
 ```
 
-Before continuing, confirm `.env.api` and `.env.dashboard` still contain the required runtime S3 configuration. Do not display their contents in a terminal, chat, Git, or screenshot.
+Before continuing, create or update the API runtime secret without displaying its value:
+
+```bash
+sudoedit /opt/customer-intelligence/.env.api
+sudo chmod 600 /opt/customer-intelligence/.env.api
+```
+
+The API `.env.api` must contain `CUSTOMER_INTELLIGENCE_API_KEY` and read-only S3 settings.
+`.env.dashboard` must not contain the inbound API key. Do not display either file's contents
+in a terminal, chat, Git, or screenshot.
 
 ### 5. Merge `dev` Into `main`
 
@@ -220,14 +231,25 @@ curl -fsS https://customer-intelligence.duckdns.org/api/health
 curl -fsS https://customer-intelligence.duckdns.org/api/docs
 curl -fsS https://customer-intelligence.duckdns.org/api/openapi.json
 curl -fsS https://customer-intelligence.duckdns.org/v1/docs
+curl -i https://customer-intelligence.duckdns.org/v1/customer/1/summary
+read -r -s CUSTOMER_INTELLIGENCE_API_KEY
+export CUSTOMER_INTELLIGENCE_API_KEY
+curl -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" https://customer-intelligence.duckdns.org/v1/customer/1/summary
+curl -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" https://customer-intelligence.duckdns.org/api/customer/1/score
 curl -fsS https://customer-intelligence.duckdns.org/
 ```
+
+Health and documentation must return `200`; the unkeyed v1 data call must return `401
+API_KEY_INVALID`; keyed v1 and Sprint 2 calls must return their normal runtime status. The
+key must not appear in command output, application logs, or response bodies.
 
 For a failed workflow, open its SSM command output in GitHub Actions first. Do not rerun a workflow until the cause is understood.
 
 ### 7. Enable the Scheduled Services
 
-Only enable the pipeline timer after `.env.pipeline` has the Team A credential and S3 write access. Install and inspect the pipeline units:
+Only enable the pipeline timer after `.env.pipeline` has the Team A credential and S3 write access.
+The in-process reconciliation uses a throwaway key and must not require the hosted
+`CUSTOMER_INTELLIGENCE_API_KEY`. Install and inspect the pipeline units:
 
 ```bash
 sudo install -o root -g root -m 644 deploy/systemd/customer-intelligence-pipeline.service /etc/systemd/system/

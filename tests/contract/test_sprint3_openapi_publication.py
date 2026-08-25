@@ -98,14 +98,21 @@ def test_canonical_paths_carry_the_v1_prefix_themselves(canonical):
         assert path.startswith(f"{V1_PREFIX}/")
 
 
-def test_canonical_declares_no_security_scheme(canonical):
-    """v1 is deliberately unauthenticated until the platform owner decides.
+def test_canonical_declares_the_runtime_api_key_security_scheme(canonical):
+    assert canonical["security"] == [{"XApiKey": []}]
+    assert canonical["components"]["securitySchemes"]["XApiKey"] == {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Runtime API key for Customer Intelligence data consumers.",
+    }
 
-    Locked so a security scheme cannot be added to the published contract
-    without that decision being made explicitly.
-    """
-    assert "security" not in canonical
-    assert "securitySchemes" not in canonical.get("components", {})
+
+def test_canonical_v1_operations_declare_authentication_failures(canonical):
+    for path in canonical["paths"].values():
+        responses = path["get"]["responses"]
+        assert responses["401"]["$ref"] == "#/components/responses/ApiKeyInvalid"
+        assert responses["503"]["$ref"] == "#/components/responses/ApiAuthNotConfigured"
 
 
 def test_published_document_route_is_not_itself_in_the_contract(client):

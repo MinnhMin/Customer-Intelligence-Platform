@@ -14,11 +14,14 @@ not be attempted.
 
 import argparse
 import json
+from secrets import token_urlsafe
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from customer_intelligence.api.app import create_app
+from customer_intelligence.api.auth import API_KEY_HEADER
 from customer_intelligence.config import Settings
 from customer_intelligence.dashboard.repository import (
     DashboardRepository,
@@ -96,17 +99,22 @@ def run(workspace_dir: Path, recommendation_run_id: str | None = None) -> tuple[
 
     output_dir = workspace_dir / "output"
     report_dir = workspace_dir / "reports"
+    # The API is protected even in-process; use a throwaway key rather than the
+    # hosted inbound secret, which the pipeline must not need.
+    local_api_key = SecretStr(token_urlsafe(32))
     settings = Settings(
         output_dir=output_dir,
         report_dir=report_dir,
         source_run_id=manifest["source_run_id"],
         score_dataset_run_id=manifest["score_dataset_run_id"],
         recommendation_dataset_run_id=run_id,
+        customer_intelligence_api_key=local_api_key,
     )
     repository = DashboardRepository(
         output_dir, report_dir, manifest["score_dataset_run_id"], run_id
     )
-    api = TestClientV1ApiProbe(TestClient(create_app(settings)))
+    headers = {API_KEY_HEADER: local_api_key.get_secret_value()}
+    api = TestClientV1ApiProbe(TestClient(create_app(settings), headers=headers))
 
     report = reconcile_v1(repository, api)
     report_path = write_v1_reconciliation_report(report, report_dir, run_id)

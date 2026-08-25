@@ -93,6 +93,9 @@ def test_readme_documents_the_production_compose_entry_points():
     assert "docker compose -f docker-compose.production.yml --profile pipeline run --rm pipeline" in readme
     assert "wait_for_health" in readme
     assert "reverse proxy/TLS" in readme
+    assert "CUSTOMER_INTELLIGENCE_API_KEY" in readme
+    assert "X-API-Key" in readme
+    assert "/health" in readme
     assert "Docker packaging và lệnh build/run đang chờ" not in readme
 
 

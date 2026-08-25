@@ -10,6 +10,8 @@ services:
     envVars:
       - key: ARTIFACT_BUCKET
         sync: false
+      - key: CUSTOMER_INTELLIGENCE_API_KEY
+        sync: false
       - key: ARTIFACT_PREFIX
         value: customer-intelligence
       - key: ARTIFACT_ENDPOINT_URL

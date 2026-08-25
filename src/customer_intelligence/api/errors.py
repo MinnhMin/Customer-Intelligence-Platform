@@ -8,6 +8,8 @@ below map one-to-one onto the HTTP status codes required by S2-ANL-02.
 # straight from the API spec; SCORE_NOT_READY (409) is required by S2-ANL-02 for a
 # valid customer when the Customer Score Dataset run is unconfigured or missing.
 ERROR_STATUS = {
+    "API_KEY_INVALID": 401,
+    "API_AUTH_NOT_CONFIGURED": 503,
     "INVALID_CUSTOMER_ID": 400,
     "CUSTOMER_NOT_FOUND": 404,
     "SCORE_NOT_READY": 409,

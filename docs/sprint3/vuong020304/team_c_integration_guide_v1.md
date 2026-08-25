@@ -39,14 +39,22 @@ hiển thị AI Concierge, bảng hành động UI và checklist ký nhận.
    Mock dùng base URL `http://localhost:4010`. Swagger hosted dùng
    `https://customer-intelligence-api-demo-lufj.onrender.com/v1/docs`.
 
-2. Gọi hai smoke case không phụ thuộc Recommendation Dataset:
+2. Kiểm tra public probe và gọi data route với inbound key:
 
    ```powershell
    $baseUrl = "https://customer-intelligence-api-demo-lufj.onrender.com"
-   curl.exe -i --connect-timeout 5 --max-time 90 "$baseUrl/v1/customer/abc/summary"
+   $env:CUSTOMER_INTELLIGENCE_API_KEY = "<private runtime value>"
+   curl.exe -i --connect-timeout 5 --max-time 90 "$baseUrl/health"
+   # Health không yêu cầu key và phải trả 200.
+
+   curl.exe -i --connect-timeout 5 --max-time 90 `
+     -H "X-API-Key: $env:CUSTOMER_INTELLIGENCE_API_KEY" `
+     "$baseUrl/v1/customer/abc/summary"
    # Kỳ vọng theo contract: 400, error.code=INVALID_CUSTOMER_ID
 
-   curl.exe -i --connect-timeout 5 --max-time 90 "$baseUrl/v1/customer/999999/summary"
+   curl.exe -i --connect-timeout 5 --max-time 90 `
+     -H "X-API-Key: $env:CUSTOMER_INTELLIGENCE_API_KEY" `
+     "$baseUrl/v1/customer/999999/summary"
    # Kỳ vọng theo contract: 404, error.code=CUSTOMER_NOT_FOUND
    ```
 
@@ -74,21 +82,31 @@ Mọi response của ba data endpoint `/v1/customer/{id}/...` dùng envelope
 
 ## 5. Authentication
 
-Hiện authentication chưa bật. Team C không gửi API key hoặc Bearer token khi
-gọi mock và demo. Security scheme production là điểm mở do Lead/Platform Owner
-quyết định; khi chốt, thứ tự cập nhật là OpenAPI canonical, API Guide, rồi Guide
-này. Điểm mở không chặn Team C phát triển client mock.
+Production data calls dùng `X-API-Key` với giá trị được Team C lưu trong private
+runtime environment. Prism mock có thể bỏ qua header khi biến mẫu rỗng để không
+chặn contract development. `TEAM_A_API_KEY` là credential khác của chiều Team B
+-> Team A, không được dùng cho Team C -> Team B.
+
+Tạo key mà không ghi giá trị vào repository:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Mọi data route không có key hoặc có key sai trả `401 API_KEY_INVALID`, không retry.
+`503 API_AUTH_NOT_CONFIGURED` nghĩa là deployment chưa cấu hình key, cần sửa secret
+trên API service trước khi gọi lại; không retry mù.
 
 ## 6. Timeout và retry
 
 - Client runtime bình thường timeout `5 giây`.
 - `--max-time 90` chỉ dùng cho smoke test/warm-up demo, không áp dụng cho client
   production.
-- Retry tối đa 2 lần và chỉ áp dụng cho lỗi kết nối hoặc `502/503/504`. Ba status
-  này là gateway/deployment errors ngoài application contract, không phải error
-  response do OpenAPI v1 khai báo.
-- Không retry `400`, `404`, `409`, `500`; các mã này cần hành động theo
-  `error.code`, không phải gọi lại mù.
+- Retry tối đa 2 lần chỉ áp dụng cho lỗi kết nối hoặc `502/503/504` do gateway
+  xác định rõ là lỗi hạ tầng, ngoài application contract. `503
+  API_AUTH_NOT_CONFIGURED` từ application là misconfiguration và không được retry mù.
+- Không retry `400`, `401`, `404`, `409`, `500`, `503`; các mã này cần hành động
+  theo `error.code`, không phải gọi lại mù.
 - Gửi `request_id` khi báo lỗi cho Team B; không gửi thêm dữ liệu định danh nhạy
   cảm.
 
@@ -100,12 +118,15 @@ tự do và có thể thay đổi.
 | HTTP | `code` | Team C làm gì |
 |---|---|---|
 | `400` | `INVALID_CUSTOMER_ID` | Sửa request theo pattern ID. Không retry. |
+| `401` | `API_KEY_INVALID` | Nạp `CUSTOMER_INTELLIGENCE_API_KEY` trong private environment và gửi `X-API-Key`. Không retry. |
 | `404` | `CUSTOMER_NOT_FOUND` | Hiển thị trạng thái không có dữ liệu customer. Không retry. |
 | `409` | `DATA_NOT_READY` | Hiển thị trạng thái unavailable; không render recommendation hoặc fallback. Không retry. |
 | `500` | `INTERNAL_ERROR` | Hiển thị lỗi dịch vụ, lưu `request_id` và gửi Team B. Không retry. |
+| `503` | `API_AUTH_NOT_CONFIGURED` | Deployment thiếu inbound key; báo Team B/Platform Owner và sửa cấu hình. Không retry mù. |
 
-`409` và `500` không được gộp: `409` nghĩa là dữ liệu chưa sẵn sàng; `500` nghĩa
-là service không thể tin cậy kết quả. Enum lỗi v1 đóng, chỉ có bốn giá trị trong
+`401` và `503` không được gộp: `401` là credential của caller thiếu/sai; `503` là
+deployment chưa cấu hình inbound key. `409` nghĩa là dữ liệu chưa sẵn sàng; `500`
+nghĩa là service không thể tin cậy kết quả. Enum lỗi v1 đóng, có sáu giá trị trong
 bảng trên.
 
 ## 8. Luồng hiển thị trong AI Concierge
@@ -185,7 +206,7 @@ Team C tick checklist này khi xác nhận “đủ thông tin để bắt đầ
 
 - [ ] Đã chạy được Prism mock hoặc hosted smoke case.
 - [ ] Đã hiểu và gọi được hai route bắt buộc: `summary` và `recommendation`.
-- [ ] Đã code bốn nhánh `error.code` và không retry sai chính sách.
+- [ ] Đã code sáu nhánh `error.code` và không retry sai chính sách.
 - [ ] Đã code nhánh fallback như response thành công `200`.
 - [ ] Đã hiển thị explanation cho chính xác một recommendation với `rank = 1`.
 - [ ] Đã đọc version từ `meta`, không hard-code version fixture.
@@ -207,8 +228,8 @@ Concierge tại `S3-INT-02`; Team B không tự ký thay bằng chứng đó.
   `recommendation=200`, `invalid=400`, `not-found=404`, `docs=200` và
   `openapi=200`. Hai lỗi `400` và `404` có `error.code` tương ứng theo contract;
   ba data route và hai document route đều sẵn sàng.
-- Authentication production chưa chốt. Khi có quyết định security scheme, cập
-  nhật theo thứ tự OpenAPI canonical → API Guide → Guide này.
+- Prism có thể bỏ qua header cho development, nhưng runtime production yêu cầu
+  `X-API-Key`; cập nhật canonical OpenAPI trước khi đổi consumer.
 
 ## Tài liệu liên quan
 

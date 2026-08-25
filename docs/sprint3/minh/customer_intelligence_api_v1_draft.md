@@ -133,11 +133,15 @@ tồn tại trả `404`.
 ## 6. PII, authentication và retry
 
 - Không trả email, phone hoặc ngày sinh đầy đủ.
-- Mock hiện không authentication và không yêu cầu API key hoặc Bearer token.
-- Security scheme production do Lead/Platform Owner quyết định; đây là boundary của
-  API Team B phục vụ Team C, không kế thừa xác thực của API dữ liệu Team A. Điểm mở
-  này không chặn mock/API v1 không auth.
-- Client không retry `400`, `404` hoặc `409`; retry kết nối hoặc `502/503/504` tối đa 2 lần theo contract Team C.
+- Runtime data route yêu cầu `X-API-Key` với secret server
+  `CUSTOMER_INTELLIGENCE_API_KEY`; không dùng Bearer token và không dùng
+  `TEAM_A_API_KEY` của outbound Team B -> Team A.
+- Thiếu hoặc sai client key trả `401 API_KEY_INVALID`; server thiếu hoặc blank key
+  trả `503 API_AUTH_NOT_CONFIGURED`. Prism mock có thể không enforce key để hỗ trợ
+  contract-first development.
+- Client không retry `400`, `401`, `404`, `409`, `500` hoặc `503
+  API_AUTH_NOT_CONFIGURED`; retry kết nối hoặc `502/503/504` tối đa 2 lần theo
+  contract Team C khi đó là gateway/deployment error.
 
 ## 7. Bằng chứng và trạng thái
 

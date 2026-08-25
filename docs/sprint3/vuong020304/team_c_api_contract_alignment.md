@@ -37,19 +37,22 @@ Route insight không phải phạm vi tích hợp bắt buộc của Team C tron
 - Cùng snapshot dùng cùng `as_of_date`, `data_version` và `rule_version`; `meta`
   là nguồn canonical khi data schema lặp metadata. Lệch metadata không được render
   như response thành công, phải giữ `request_id` để Team B đối soát.
-- Mock không authentication và không yêu cầu API key hoặc Bearer token.
+- Runtime data route yêu cầu `X-API-Key` từ `CUSTOMER_INTELLIGENCE_API_KEY`; Prism
+  mock có thể không enforce key nhưng collection vẫn gửi header.
+- Không dùng Bearer token và không dùng `TEAM_A_API_KEY` của outbound Team B -> Team A.
 - Không trả email, phone hoặc ngày sinh đầy đủ.
 - Fallback dùng `SYSTEM_FALLBACK`, `NO_ELIGIBLE_RULE_MATCHED`,
   `GENERAL_OFFER` và `Ưu đãi phổ thông`.
 - Fixture fallback dùng customer `1002`, trong đó `New Customer` đã được
   segmentation xác nhận theo lifecycle; không suy diễn từ `booking_count = 0`
   riêng lẻ.
-- Mã lỗi gồm `INVALID_CUSTOMER_ID`, `CUSTOMER_NOT_FOUND`, `DATA_NOT_READY` và
-  `INTERNAL_ERROR`.
+- Mã lỗi gồm `INVALID_CUSTOMER_ID`, `CUSTOMER_NOT_FOUND`, `DATA_NOT_READY`,
+  `INTERNAL_ERROR`, `API_KEY_INVALID` và `API_AUTH_NOT_CONFIGURED`.
 - Timeout runtime bình thường là 5 giây; `--max-time 90` chỉ dùng cho smoke
-  test/warm-up demo. Retry tối đa 2 lần cho lỗi kết nối hoặc `502/503/504`; đây là
-  gateway/deployment errors ngoài application contract, không phải response do
-  OpenAPI v1 khai báo. Không retry `400`, `404`, `409`, `500`.
+  test/warm-up demo. Retry tối đa 2 lần cho lỗi kết nối hoặc `502/503/504` khi đó
+  là gateway/deployment error ngoài application contract, không phải response do
+  OpenAPI v1 khai báo. Không retry `400`, `401`, `404`, `409`, `500` hoặc `503
+  API_AUTH_NOT_CONFIGURED`.
 - Không log `display_name` trong log, trace hoặc ticket; khi đối soát dùng
   `customer_id`, `request_id`, HTTP status/error code, thời điểm và version.
 - `display_name` chỉ được render qua UI structured field. Team C không đưa field
@@ -77,21 +80,17 @@ hiển thị summary hoặc recommendation cùng explanation.
 
 ## 4. Điểm mở
 
-Authentication chưa bật trên Prism mock và trên demo runtime v1. Security scheme
-cho production do Lead/Platform Owner của Customer Intelligence Platform quyết
-định: đây là boundary của API Team B phục vụ Team C, không kế thừa cơ chế xác
-thực mà Team A áp cho API dữ liệu inbound. Sau khi có quyết định, Team B cập nhật
-security scheme trong OpenAPI, API Guide và Integration Guide. Điểm mở này không
-chặn route, response, fixture hoặc việc Team C phát triển client mock.
-
-`S3-ANL-03` phát hành Swagger v1 và API Guide runtime ở trạng thái không auth,
-không chờ điểm mở này đóng. Khi Lead/Platform Owner chốt security scheme, contract
-canonical được cập nhật trước và Swagger tự khớp theo, vì `/v1/openapi.json` phục
-vụ đúng nội dung file canonical.
+Runtime v1 yêu cầu `X-API-Key` trên data route; server đọc
+`CUSTOMER_INTELLIGENCE_API_KEY`. `/v1/docs` và `/v1/openapi.json` vẫn public để
+discovery hoạt động. Thiếu hoặc sai client key trả `401 API_KEY_INVALID`; server
+thiếu hoặc blank key trả `503 API_AUTH_NOT_CONFIGURED`. Đây là boundary của API
+Team B phục vụ Team C, không kế thừa cơ chế xác thực Team A. Prism mock có thể
+không enforce key để Team C phát triển client offline. `S3-ANL-03` phải giữ
+API Guide runtime và canonical OpenAPI đồng bộ.
 
 | Điểm mở | Owner | Hạn xử lý | Trạng thái |
 |---|---|---|---|
-| Security scheme production cho API v1 | Lead/Platform Owner quyết định; Team B cập nhật tài liệu sau quyết định | Chờ Lead/Team C xác nhận trong review record | Mở, không chặn mock/API v1 không auth |
+| Inbound API key cho API v1 | Team B cấu hình `CUSTOMER_INTELLIGENCE_API_KEY`; Team C gửi `X-API-Key` | Đã cập nhật trong canonical OpenAPI, API Guide và Integration Guide | Prism mock có thể không enforce key |
 | Bằng chứng AI Concierge hiển thị summary/recommendation | Team C Integration Owner và Cao Đặng Quốc Vương | Trước `S3-INT-02` nghiệm thu integration | Mở, là bằng chứng nghiệm thu |
 
 ## Tài liệu liên quan
