@@ -65,6 +65,7 @@ def test_production_compose_uses_pinned_image_and_isolates_pipeline_execution():
     assert services["api"]["ports"] == ["127.0.0.1:8000:8000"]
     assert services["dashboard"]["ports"] == ["127.0.0.1:8501:8501"]
     assert services["caddy"]["ports"] == ["80:80", "443:443"]
+    assert services["pipeline"]["environment"]["ARTIFACT_CACHE_DIR"] == "/data/artifact-cache"
 
 
 def test_caddy_keeps_api_prefixes_and_dashboard_fallback():
