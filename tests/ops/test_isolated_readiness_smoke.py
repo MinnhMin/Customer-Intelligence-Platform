@@ -742,12 +742,12 @@ def test_the_wrapper_creates_no_aws_resources():
         assert forbidden not in script, forbidden
 
 
-def test_the_ops_image_is_built_from_the_app_image_and_adds_the_docker_package():
-    """One commit's code orchestrating itself, plus the Docker package it needs.
+def test_the_ops_image_is_built_from_the_app_image_and_installs_only_the_docker_cli():
+    """One commit's code orchestrating itself, plus the client it uses -- and no daemon.
 
-    Debian's `docker.io` carries daemon-related binaries alongside the client. Nothing
-    here starts a daemon -- the runner only uses the CLI against the host's Engine -- but
-    the image should not be described as client-only.
+    The runner talks to the host's Engine through the mounted socket, so it needs the CLI
+    and nothing more. Installing a package that also carries daemon binaries would put code
+    in the image that has no reason to be there.
     """
     dockerfile = (
         Path(__file__).resolve().parents[2] / "Dockerfile.ops"
@@ -755,9 +755,35 @@ def test_the_ops_image_is_built_from_the_app_image_and_adds_the_docker_package()
 
     assert "ARG BASE_IMAGE" in dockerfile
     assert "FROM ${BASE_IMAGE}" in dockerfile
-    assert "docker.io" in dockerfile
+    installed = [
+        line.strip()
+        for line in dockerfile.splitlines()
+        if "apt-get install" in line and not line.strip().startswith("#")
+    ]
+    assert len(installed) == 1, installed
+    assert installed[0].endswith("docker-cli \\"), installed[0]
     # No default command: the image cannot be started usefully by accident.
     assert "CMD [" not in dockerfile
+
+
+def test_the_ops_image_asserts_the_cli_is_present_at_build_time():
+    """A missing CLI must fail the build, not the smoke run.
+
+    Without this, a base-image change or a package rename would produce an image that looks
+    fine and only falls over on EC2, partway through a run that has already started a
+    container.
+    """
+    dockerfile = (
+        Path(__file__).resolve().parents[2] / "Dockerfile.ops"
+    ).read_text(encoding="utf-8")
+    build_steps = [
+        line.strip()
+        for line in dockerfile.splitlines()
+        if not line.strip().startswith("#")
+    ]
+
+    assert any(step.startswith("&& command -v docker") for step in build_steps)
+    assert any(step.startswith("&& docker --version") for step in build_steps)
 
 
 def test_the_ops_runner_runs_as_root_because_of_what_it_has_to_read():
