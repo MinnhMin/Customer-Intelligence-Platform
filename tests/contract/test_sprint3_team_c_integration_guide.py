@@ -16,8 +16,17 @@ CONTRACT_README = ROOT / "team-c-api-contract" / "README.md"
 ALIGNMENT = ROOT / "docs" / "sprint3" / "vuong020304" / "team_c_api_contract_alignment.md"
 CONTEXT = ROOT / "team-c-api-contract" / "CONTEXT.md"
 CONTRACT = ROOT / "team-c-api-contract" / "openapi.yaml"
-HOSTED_BASE_URL = "https://customer-intelligence-api-demo-lufj.onrender.com"
-LEGACY_HOSTED_BASE_URL = "https://customer-intelligence-api-demo.onrender.com"
+# The hostname the deployment actually serves, taken from the repo's Caddyfile. Note what
+# this is not: the hosted smoke receipt deliberately does not record the origin it called
+# ("entrypoint: public HTTPS origin supplied at run time; deliberately not recorded"), so
+# no receipt names this host. Config is the source of truth here, not a probe.
+HOSTED_BASE_URL = "https://customer-intelligence.duckdns.org"
+# Both Render demo hosts. Sprint 2 shipped one, Sprint 3 moved to the second, and the
+# runtime has since moved to EC2. Neither may reappear in a guide a consumer follows.
+LEGACY_HOSTED_BASE_URLS = (
+    "https://customer-intelligence-api-demo.onrender.com",
+    "https://customer-intelligence-api-demo-lufj.onrender.com",
+)
 
 REQUIRED_ROUTES = ("/v1/customer/{id}/summary", "/v1/customer/{id}/recommendation")
 OPTIONAL_ROUTES = ("/v1/customer/{id}/insight",)
@@ -154,15 +163,23 @@ def test_guide_links_canonical_sources_instead_of_duplicating_them():
     assert "../../../team-c-api-contract/openapi.yaml" in text
 
 
-def test_v1_guides_use_the_verified_hosted_base_url():
+def test_v1_guides_use_the_current_hosted_base_url():
+    """Both consumer-facing guides point at the host that is actually serving.
+
+    A guide that still names a retired demo host sends a consumer to the wrong runtime,
+    which is worse than naming no host at all.
+    """
     for path in (GUIDE, API_GUIDE):
         text = path.read_text(encoding="utf-8")
-        assert HOSTED_BASE_URL in text, f"Thiếu hosted base URL mới trong {path}"
-        assert LEGACY_HOSTED_BASE_URL not in text, f"Còn host cũ trong {path}"
+        assert HOSTED_BASE_URL in text, f"Thiếu hosted base URL hiện hành trong {path}"
+        for legacy in LEGACY_HOSTED_BASE_URLS:
+            assert legacy not in text, f"Còn host cũ {legacy} trong {path}"
 
 
-def test_guide_records_verified_hosted_smoke_statuses():
+def test_guide_preserves_the_historical_render_probe_as_historical():
+    """The old Render probe is evidence of that demo, never the current EC2 runtime."""
     text = _guide()
+    assert "Bằng chứng lịch sử, đo trên host demo Render cũ" in text
     for status in (
         "summary=200",
         "insight=200",
@@ -197,7 +214,7 @@ def test_v1_guides_document_approved_operational_boundaries():
         normalized = " ".join(text.lower().split())
         assert "5 giây" in normalized
         assert "--max-time 90" in normalized
-        assert "chỉ dùng cho smoke test/warm-up demo" in normalized
+        assert "chỉ dùng cho operational smoke hoặc manual probe" in normalized
         assert "502/503/504" in normalized
         assert "ngoài application contract" in normalized
         assert "`meta` là nguồn canonical" in normalized

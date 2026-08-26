@@ -139,7 +139,11 @@ và điều đã sai; không hostname, không port, không tên thư viện HTTP
 
 ## Giới hạn còn lại
 
-- Chưa chạy lần nào. Không tài liệu nào được ghi "đã pass" khi chưa có receipt thật.
+- **Đã chạy và PASS trên deployment.** Receipt mới nhất là
+  `docs/ops/evidence/hosted-smoke-20260826T051104Z/hosted_serving_smoke.json`: `/api/health`
+  và ba route v1 đều trả `200`, với `as_of_date = 2026-08-26`, `data_version = sprint1`,
+  `rule_version = 1.0`. Đây là một quan sát tại thời điểm tạo receipt, không phải cam kết
+  rằng lần gọi sau sẽ phục vụ cùng snapshot.
 - Không thay thế được Team C evidence.
 - Không kiểm tính đúng của số liệu, chỉ kiểm hình dạng contract.
 - Không nằm trong CI: đây là thao tác vận hành có chủ đích, không phải test tự động.

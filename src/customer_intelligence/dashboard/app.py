@@ -759,6 +759,34 @@ def _render_top_customers(top_customers, display_names: dict[int, str]) -> None:
             )
 
 
+def _render_overview(
+    snapshot: DashboardSnapshot,
+    aggregations: dict,
+    distribution,
+    revenue,
+    theme: dict[str, str],
+) -> None:
+    """The Overview screen: KPIs, the analysis charts, Top Customers and the VIP list.
+
+    Lifted out of main() unchanged. It used to be main()'s trailing body, reachable only by
+    falling past the other two views' early returns; extracting it lets all three screens be
+    rendered the same way, from the same slot.
+    """
+    st.write("")
+    if snapshot.recommendation_state != RECOMMENDATION_READY:
+        # Sprint 2 content below stands on the Score Dataset alone, so the dashboard says
+        # what is missing and keeps going instead of stopping.
+        _render_recommendation_unavailable(snapshot)
+        st.write("")
+    _render_kpis(distribution, revenue, snapshot.revenue_source.available)
+    st.write("")
+    _render_analysis(distribution, revenue, snapshot, theme)
+    st.write("")
+    _render_top_customers(aggregations["top_customers"], snapshot.display_names)
+    st.write("")
+    _render_vip(aggregations["vip_list"], snapshot.display_names)
+
+
 def main() -> None:
     st.set_page_config(page_title="Customer Intelligence Overview", layout="wide")
     st.markdown(_CSS, unsafe_allow_html=True)
@@ -789,26 +817,27 @@ def main() -> None:
 
     view = _render_sidebar(snapshot)
 
-    if view == VIEW_RECOMMENDATION:
-        _render_recommendation_view(snapshot, aggregations["recommendation_distribution"])
-        return
-    if view == VIEW_CUSTOMER:
-        _render_customer_detail(snapshot)
-        return
+    # One content region, at one fixed position, for all three screens.
+    #
+    # A single st.empty() is a slot whose contents are replaced wholesale on every rerun.
+    # Every view writes into that same slot, so the three screens are interchangeable
+    # contents of one element rather than three differently shaped scripts ending the run at
+    # three different depths, which is what the three early returns here used to produce.
+    #
+    # This was written in response to a report of the previous screen still being visible
+    # below the newly selected one in production. That symptom has not been reproduced on a
+    # local checkout -- the browser test in tests/e2e passes against the early-return
+    # version too -- so none of this is a root-cause claim about that report. The claim is
+    # structural: one stable slot, holding one screen at a time.
+    view_slot = st.empty()
 
-    st.write("")
-    if snapshot.recommendation_state != RECOMMENDATION_READY:
-        # Sprint 2 content below stands on the Score Dataset alone, so the dashboard says
-        # what is missing and keeps going instead of stopping.
-        _render_recommendation_unavailable(snapshot)
-        st.write("")
-    _render_kpis(distribution, revenue, snapshot.revenue_source.available)
-    st.write("")
-    _render_analysis(distribution, revenue, snapshot, theme)
-    st.write("")
-    _render_top_customers(aggregations["top_customers"], snapshot.display_names)
-    st.write("")
-    _render_vip(aggregations["vip_list"], snapshot.display_names)
+    with view_slot.container():
+        if view == VIEW_RECOMMENDATION:
+            _render_recommendation_view(snapshot, aggregations["recommendation_distribution"])
+        elif view == VIEW_CUSTOMER:
+            _render_customer_detail(snapshot)
+        else:
+            _render_overview(snapshot, aggregations, distribution, revenue, theme)
 
 
 # Streamlit (>=1.10) runs the target script with __name__ == "__main__", so this guard

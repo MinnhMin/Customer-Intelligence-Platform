@@ -51,6 +51,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
+          # The browser the dashboard e2e tests drive. Installed here rather than left to
+          # the test to skip over: they are the only tests that read a rendered DOM, so an
+          # environment without a browser has to fail loudly rather than quietly skip.
+          python -m playwright install --with-deps chromium
 
       - name: Quality gate - whitespace and conflict markers
         # The base is taken from the event, not from HEAD^: a push of several commits must
