@@ -155,8 +155,7 @@ def test_customer_picker_requires_an_explicit_choice_and_returns_the_selected_id
     """The native picker starts empty and resolves its chosen id, never a raw profile."""
     app = _app_test(workspace, monkeypatch)
 
-    next(button for button in app.button if button.label == "Chi tiết khách hàng").click()
-    app.run(timeout=30)
+    app.switch_page("app_pages/customer_detail.py").run(timeout=30)
     assert not app.exception
     assert app.selectbox[0].label == "Tìm theo mã hoặc tên khách hàng"
     assert app.selectbox[0].value is None
@@ -168,10 +167,8 @@ def test_customer_picker_requires_an_explicit_choice_and_returns_the_selected_id
     assert app.selectbox[0].value == 1
     assert any("### Khách hàng `1`" in element.value for element in app.markdown)
 
-    next(button for button in app.button if button.label == "Kết quả gợi ý").click()
-    app.run(timeout=30)
-    next(button for button in app.button if button.label == "Chi tiết khách hàng").click()
-    app.run(timeout=30)
+    app.switch_page("app_pages/recommendations.py").run(timeout=30)
+    app.switch_page("app_pages/customer_detail.py").run(timeout=30)
 
     assert app.selectbox[0].value == 1
     assert any("### Khách hàng `1`" in element.value for element in app.markdown)
