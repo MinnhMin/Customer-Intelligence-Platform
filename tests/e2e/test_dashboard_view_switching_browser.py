@@ -5,17 +5,9 @@ screen, and switching screens replaces that region instead of adding to it. It d
 Streamlit server on loopback, a real Chromium, real clicks on the sidebar, and asserts on
 the text of the main content region.
 
-Where this test does and does not discriminate, measured rather than assumed:
-
-- On a local checkout it passes against BOTH builds. Re-measured on 2026-08-27 with the
-  settle-waits in place: the pre-fix `main()` from 059e38a, with its three early returns
-  and no content slot, still passes every assertion here. Locally this separates nothing,
-  and a green local run is not evidence that the production symptom is fixed.
-- The symptom was observed on the deployment image and reproduced in CI. That is where
-  these assertions have teeth, so a failure there is the signal worth acting on, and a CI
-  run is what has to be green before the fix is called proven.
-
-Read a local green as "the contract still holds", never as "the reported bug is fixed".
+This test verifies the native page-routing contract on a local server. It does not prove
+that a production deployment has eliminated a symptom observed only there; that still
+requires the same navigation sequence against the newly deployed image.
 
 Why a browser test rather than another AppTest: `streamlit.testing.v1.AppTest` reports the
 elements a rerun *produced*, not what the frontend leaves mounted in the page. A rendered
@@ -317,7 +309,7 @@ def _main_text(page) -> str:
     """The text of the main content region only.
 
     Scoped deliberately: the sidebar carries all three view labels on every screen, so a
-    whole-page search for "Kết quả gợi ý" matches its own navigation button and can never
+    whole-page search for "Kết quả gợi ý" matches its own navigation link and can never
     tell one screen from another.
     """
     return page.locator('[data-testid="stMain"]').inner_text()
@@ -343,7 +335,7 @@ def _open_view(
     the heading would turn that in-flight state into a false failure; waiting for both sides
     of the contract still fails if old content remains mounted after the rerun settles.
     """
-    page.get_by_test_id("stSidebar").get_by_role("button", name=label, exact=True).click()
+    page.get_by_test_id("stSidebar").get_by_role("link", name=label, exact=True).click()
     deadline = time.monotonic() + RENDER_TIMEOUT
     while time.monotonic() < deadline:
         text = _main_text(page)
@@ -363,11 +355,8 @@ def test_switching_views_replaces_the_main_region_instead_of_stacking_it(page):
     Splitting this into four tests would let each one start from a fresh page load, which
     is exactly the state in which nothing is stale. The sequence is the test.
 
-    Standing caveat, so nobody reads more into a green run than it carries: on a local
-    checkout these assertions also hold against the pre-fix `main()` that used early
-    returns, so a local pass separates nothing. The reported stale rendering was seen on
-    the deployment image and reproduced in CI -- that run, not this one on a developer
-    machine, is what can tell the two builds apart. See the module docstring.
+    This exercises native page routing on a local server. It does not substitute for the
+    same sequence against the deployed image, which is the required production check.
     """
     # 1. Overview is what a fresh page shows.
     overview = _main_text(page)

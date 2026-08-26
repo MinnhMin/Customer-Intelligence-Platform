@@ -14,6 +14,7 @@ This file is presentation only: it changes no reading, validation, checksum, lin
 scoring or segmentation logic, and holds no simulated data.
 """
 
+from dataclasses import dataclass
 from html import escape
 
 import altair as alt
@@ -171,58 +172,16 @@ def _render_header(snapshot: DashboardSnapshot | None = None) -> None:
             st.rerun()
 
 
-# Sidebar navigation. Conditional rendering, not st.tabs: a hidden tab still executes
-# its body on every rerun, which would build the recommendation projections even for a
-# reader who never opens that view.
 VIEW_OVERVIEW = "Tổng quan"
 VIEW_RECOMMENDATION = "Kết quả gợi ý"
 VIEW_CUSTOMER = "Chi tiết khách hàng"
-VIEWS: tuple[str, ...] = (VIEW_OVERVIEW, VIEW_RECOMMENDATION, VIEW_CUSTOMER)
 _VIEW_KEY = "active_view"
-_VIEW_CLEAR_PENDING_KEY = "dashboard_view_clear_pending"
 
 
-def _select_view(view: str) -> None:
-    """Switch view, resetting VIP paging and requesting a clear only on change.
-
-    Runs as the button's on_click, so the new view is in session state before the
-    script reruns and the sidebar renders the buttons. Clicking the button that is
-    already active is a no-op: it must not throw the reader back to VIP page 1 or
-    briefly clear the current screen.
-    """
-    if st.session_state.get(_VIEW_KEY) != view:
-        st.session_state[_VIEW_KEY] = view
-        st.session_state[_VIP_PAGE_KEY] = 1
-        st.session_state[_VIEW_CLEAR_PENDING_KEY] = True
-
-
-def _render_sidebar(snapshot: DashboardSnapshot) -> str:
-    """Render navigation plus snapshot metadata; return the selected view.
-
-    The view is held in session state rather than read off a widget's return value.
-    Buttons report "was I clicked on this run", not "which one is selected", so the
-    selection has to live somewhere that survives the rerun -- and that is also what
-    lets the active button be drawn as primary.
-    """
-    st.session_state.setdefault(_VIEW_KEY, VIEW_OVERVIEW)
-    if st.session_state[_VIEW_KEY] not in VIEWS:
-        # A stale or hand-edited session value must not leave main() with no view to
-        # render; fall back rather than raise on something the reader cannot fix.
-        st.session_state[_VIEW_KEY] = VIEW_OVERVIEW
+def _render_sidebar(snapshot: DashboardSnapshot) -> None:
+    """Render snapshot metadata below Streamlit's native sidebar navigation."""
 
     with st.sidebar:
-        st.markdown("### Màn hình")
-        for index, view in enumerate(VIEWS):
-            # width="stretch" so the three buttons share one width and line up.
-            st.button(
-                view,
-                key=f"nav_view_{index}",
-                type="primary" if st.session_state[_VIEW_KEY] == view else "secondary",
-                on_click=_select_view,
-                args=(view,),
-                width="stretch",
-            )
-
         # Left in the open: what a reader acts on. Run ids, versions and timestamps are
         # audit detail -- needed for reconciliation, not for reading today's numbers --
         # so they move into the expander below and stop competing for attention.
@@ -256,9 +215,6 @@ def _render_sidebar(snapshot: DashboardSnapshot) -> str:
                 # on both recommendation views. Here it sits with the run ids, which is
                 # what someone diagnosing the run needs beside it.
                 st.write(snapshot.recommendation_reason)
-    return st.session_state[_VIEW_KEY]
-
-
 def _render_recommendation_unavailable(snapshot: DashboardSnapshot) -> None:
     """One message for both unavailable states, naming which one and why."""
     if snapshot.recommendation_state == RECOMMENDATION_CORRUPT:
@@ -769,12 +725,7 @@ def _render_overview(
     revenue,
     theme: dict[str, str],
 ) -> None:
-    """The Overview screen: KPIs, the analysis charts, Top Customers and the VIP list.
-
-    Lifted out of main() unchanged. It used to be main()'s trailing body, reachable only by
-    falling past the other two views' early returns; extracting it lets all three screens be
-    rendered the same way, from the same slot.
-    """
+    """Render the Overview page: KPIs, analysis, Top Customers and the VIP list."""
     st.write("")
     if snapshot.recommendation_state != RECOMMENDATION_READY:
         # Sprint 2 content below stands on the Score Dataset alone, so the dashboard says
@@ -788,6 +739,41 @@ def _render_overview(
     _render_top_customers(aggregations["top_customers"], snapshot.display_names)
     st.write("")
     _render_vip(aggregations["vip_list"], snapshot.display_names)
+
+
+@dataclass(frozen=True)
+class DashboardViewContext:
+    """One published snapshot and its derived display values for a native page run."""
+
+    snapshot: DashboardSnapshot
+    aggregations: dict
+    distribution: object
+    revenue: object
+    theme: dict[str, str]
+
+
+_VIEW_CONTEXT_KEY = "dashboard_view_context"
+
+
+def _current_dashboard_context() -> DashboardViewContext:
+    """Return the context prepared by the entrypoint before its selected page runs."""
+
+    context = st.session_state.get(_VIEW_CONTEXT_KEY)
+    # The entrypoint runs as ``__main__`` while a file page imports this module by package
+    # name, so ``isinstance`` would compare two otherwise identical dataclass definitions.
+    # Session State is the cross-page boundary here; only a missing context is invalid.
+    if context is None:
+        raise RuntimeError("Dashboard page ran without an entrypoint view context.")
+    return context
+
+
+def _record_selected_view(selected_view: str) -> None:
+    """Remember native navigation and reset Overview pagination only on a view change."""
+
+    previous_view = st.session_state.get(_VIEW_KEY)
+    if previous_view is not None and previous_view != selected_view:
+        st.session_state[_VIP_PAGE_KEY] = 1
+    st.session_state[_VIEW_KEY] = selected_view
 
 
 def main() -> None:
@@ -814,37 +800,42 @@ def main() -> None:
     # failure paths above render a bare header first so the page is never untitled.
     _render_header(snapshot)
     aggregations = build_aggregations(snapshot)
-    distribution = aggregations["segment_distribution"]
-    revenue = aggregations["revenue_distribution"]
-    theme = _theme_colors()
+    st.session_state[_VIEW_CONTEXT_KEY] = DashboardViewContext(
+        snapshot=snapshot,
+        aggregations=aggregations,
+        distribution=aggregations["segment_distribution"],
+        revenue=aggregations["revenue_distribution"],
+        theme=_theme_colors(),
+    )
 
-    view = _render_sidebar(snapshot)
+    pages = [
+        (
+            VIEW_OVERVIEW,
+            st.Page("app_pages/overview.py", title=VIEW_OVERVIEW, default=True),
+        ),
+        (
+            VIEW_RECOMMENDATION,
+            st.Page(
+                "app_pages/recommendations.py",
+                title=VIEW_RECOMMENDATION,
+                url_path="recommendations",
+            ),
+        ),
+        (
+            VIEW_CUSTOMER,
+            st.Page(
+                "app_pages/customer_detail.py",
+                title=VIEW_CUSTOMER,
+                url_path="customer_detail",
+            ),
+        ),
+    ]
+    current_page = st.navigation([page for _, page in pages], position="sidebar")
+    selected_view = next(view for view, page in pages if page is current_page)
+    _record_selected_view(selected_view)
 
-    # The placeholder is at a stable position on every full rerun. A navigation change
-    # clears it in one rerun and draws the new screen in the next one. Calling empty() and
-    # filling the placeholder in the same rerun did not clear trailing Dashboard elements
-    # in the deployed Streamlit runtime.
-    view_slot = st.empty()
-    if st.session_state.pop(_VIEW_CLEAR_PENDING_KEY, False):
-        view_slot.empty()
-        st.rerun()
-
-    with view_slot.container():
-        if view == VIEW_RECOMMENDATION:
-            _render_recommendation_view(
-                snapshot,
-                aggregations["recommendation_distribution"],
-            )
-        elif view == VIEW_CUSTOMER:
-            _render_customer_detail(snapshot)
-        else:
-            _render_overview(
-                snapshot,
-                aggregations,
-                distribution,
-                revenue,
-                theme,
-            )
+    _render_sidebar(snapshot)
+    current_page.run()
 
 
 # Streamlit (>=1.10) runs the target script with __name__ == "__main__", so this guard

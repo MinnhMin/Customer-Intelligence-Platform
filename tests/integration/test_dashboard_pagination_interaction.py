@@ -424,7 +424,7 @@ def test_the_vip_controls_only_exist_on_the_overview_screen(tmp_path, monkeypatc
     app = _run_dashboard(tmp_path, monkeypatch)
     assert _vip_controls_present(app)
 
-    app.button(key="nav_view_1").click().run(timeout=60)
+    app.switch_page("app_pages/recommendations.py").run(timeout=60)
     assert not app.exception
 
     assert not _vip_controls_present(app)
@@ -438,25 +438,24 @@ def test_leaving_overview_and_returning_restarts_the_vip_list_at_page_one(tmp_pa
     assert not app.exception
     assert app.session_state[VIP_PAGE_KEY] == 2
 
-    app.button(key="nav_view_1").click().run(timeout=60)
+    app.switch_page("app_pages/recommendations.py").run(timeout=60)
     assert not _vip_controls_present(app)
 
-    app.button(key="nav_view_0").click().run(timeout=60)
+    app.switch_page("app_pages/overview.py").run(timeout=60)
     assert not app.exception
 
     assert app.session_state[VIP_PAGE_KEY] == 1
     assert _vip_controls_present(app)
 
 
-def test_clicking_the_screen_already_open_leaves_the_vip_page_alone(tmp_path, monkeypatch):
-    """The no-op case the callback documents: same view in, same page out."""
+def test_rerunning_the_current_overview_leaves_the_vip_page_alone(tmp_path, monkeypatch):
+    """A rerun of the selected native page keeps the reader on the same VIP page."""
     app = _run_dashboard(tmp_path, monkeypatch)
 
     app.button(key="vip_next").click().run(timeout=60)
     assert app.session_state[VIP_PAGE_KEY] == 2
 
-    # Overview is already the active screen.
-    app.button(key="nav_view_0").click().run(timeout=60)
+    app.run(timeout=60)
     assert not app.exception
 
     assert app.session_state[VIP_PAGE_KEY] == 2
