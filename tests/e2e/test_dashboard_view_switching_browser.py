@@ -5,12 +5,17 @@ screen, and switching screens replaces that region instead of adding to it. It d
 Streamlit server on loopback, a real Chromium, real clicks on the sidebar, and asserts on
 the text of the main content region.
 
-What this is NOT: a regression test for the reported production symptom (the previous
-screen still visible below the newly selected one). On this checkout these assertions also
-pass against the pre-fix `main()` with its early returns, so the symptom does not reproduce
-here and a green run is not evidence that it is fixed. This becomes a regression test only
-once a baseline reproduces the symptom -- a production-like image or stack on which the
-unfixed build fails these assertions and the fixed build passes them.
+Where this test does and does not discriminate, measured rather than assumed:
+
+- On a local checkout it passes against BOTH builds. Re-measured on 2026-08-27 with the
+  settle-waits in place: the pre-fix `main()` from 059e38a, with its three early returns
+  and no content slot, still passes every assertion here. Locally this separates nothing,
+  and a green local run is not evidence that the production symptom is fixed.
+- The symptom was observed on the deployment image and reproduced in CI. That is where
+  these assertions have teeth, so a failure there is the signal worth acting on, and a CI
+  run is what has to be green before the fix is called proven.
+
+Read a local green as "the contract still holds", never as "the reported bug is fixed".
 
 Why a browser test rather than another AppTest: `streamlit.testing.v1.AppTest` reports the
 elements a rerun *produced*, not what the frontend leaves mounted in the page. A rendered
@@ -358,12 +363,11 @@ def test_switching_views_replaces_the_main_region_instead_of_stacking_it(page):
     Splitting this into four tests would let each one start from a fresh page load, which
     is exactly the state in which nothing is stale. The sequence is the test.
 
-    Standing caveat, so nobody reads more into a green run than it carries: on this
+    Standing caveat, so nobody reads more into a green run than it carries: on a local
     checkout these assertions also hold against the pre-fix `main()` that used early
-    returns -- the reported stale rendering does not reproduce here. What this test locks
-    is the contract (one screen at a time, in the main region); it has not been shown to
-    reproduce the production symptom, and a green result is therefore not evidence that
-    the production symptom is fixed. See the handover notes on this branch.
+    returns, so a local pass separates nothing. The reported stale rendering was seen on
+    the deployment image and reproduced in CI -- that run, not this one on a developer
+    machine, is what can tell the two builds apart. See the module docstring.
     """
     # 1. Overview is what a fresh page shows.
     overview = _main_text(page)

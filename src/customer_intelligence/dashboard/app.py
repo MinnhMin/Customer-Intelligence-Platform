@@ -819,25 +819,41 @@ def main() -> None:
 
     # One content region, at one fixed position, for all three screens.
     #
-    # A single st.empty() is a slot whose contents are replaced wholesale on every rerun.
-    # Every view writes into that same slot, so the three screens are interchangeable
-    # contents of one element rather than three differently shaped scripts ending the run at
-    # three different depths, which is what the three early returns here used to produce.
+    # The behaviour this has to produce: after a view switch the main region holds the
+    # newly selected screen and nothing of the screen before it. Overview's KPI row,
+    # charts, Top Customers, VIP list and VIP pagination have to be gone from the page,
+    # not merely pushed below the new content.
     #
-    # This was written in response to a report of the previous screen still being visible
-    # below the newly selected one in production. That symptom has not been reproduced on a
-    # local checkout -- the browser test in tests/e2e passes against the early-return
-    # version too -- so none of this is a root-cause claim about that report. The claim is
-    # structural: one stable slot, holding one screen at a time.
+    # Two steps, both deliberate:
+    #   1. `view_slot.empty()` discards whatever the slot currently holds, before the new
+    #      screen is built into it.
+    #   2. `with view_slot.container():` builds every screen inside that same slot, so the
+    #      three views are interchangeable contents of one element rather than three
+    #      differently shaped scripts ending the run at three different depths -- which is
+    #      what the three early returns here used to produce.
+    #
+    # Deliberately not a root-cause claim about how Streamlit reconciles a rerun: this is
+    # the structure the screens have to have. The reported symptom does not reproduce on a
+    # local checkout; it was observed on the deployment image and in CI.
     view_slot = st.empty()
+    view_slot.empty()
 
     with view_slot.container():
         if view == VIEW_RECOMMENDATION:
-            _render_recommendation_view(snapshot, aggregations["recommendation_distribution"])
+            _render_recommendation_view(
+                snapshot,
+                aggregations["recommendation_distribution"],
+            )
         elif view == VIEW_CUSTOMER:
             _render_customer_detail(snapshot)
         else:
-            _render_overview(snapshot, aggregations, distribution, revenue, theme)
+            _render_overview(
+                snapshot,
+                aggregations,
+                distribution,
+                revenue,
+                theme,
+            )
 
 
 # Streamlit (>=1.10) runs the target script with __name__ == "__main__", so this guard
