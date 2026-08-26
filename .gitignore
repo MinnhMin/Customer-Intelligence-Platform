@@ -38,3 +38,7 @@ deploy/render/demo_artifacts/
 
 # Codegraph
 .codegraph/
+
+# Streamlit runtime secrets. .streamlit/config.toml is committed (it is theme
+# configuration and ships in the image); secrets.toml never is.
+.streamlit/secrets.toml

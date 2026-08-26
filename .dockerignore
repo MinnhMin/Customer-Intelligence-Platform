@@ -10,3 +10,7 @@ data/
 tests
 docs
 deploy/render/demo_artifacts
+# Second layer behind the Dockerfile, which copies .streamlit/config.toml by name rather
+# than copying the directory. Streamlit reads runtime secrets from the path below; it must
+# never reach an image even if that COPY is ever widened to the whole directory.
+.streamlit/secrets.toml

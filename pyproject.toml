@@ -26,9 +26,16 @@ api = ["fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1"]
 # S2-ANL-03 Dashboard runtime (Streamlit + Altair). app.py imports altair directly for the
 # charts, so it is declared explicitly rather than relied on transitively through Streamlit.
 # The dashboard integration tests use the same runtime dependencies as the app.
-# 1.61 adds selectbox filter_mode="contains", needed for exact-order customer lookup
-# (for example, query 43 must not match customer id 34).
-dashboard = ["streamlit>=1.61,<2", "altair>=5,<6"]
+#
+# Streamlit is pinned to one exact version, not a range. The Dashboard is the one component
+# whose output is rendered rather than asserted, so a range let local, CI and the production
+# image resolve to different Streamlit builds and render differently with every test still
+# green. 1.62.0 is the version the production Dashboard container was verified on, so the
+# pin moves local and CI onto production rather than the other way round.
+# The floor this replaces was 1.61, for selectbox filter_mode="contains" (exact-order
+# customer lookup: query 43 must not match customer id 34); 1.62.0 keeps that.
+# Raising it is a deliberate change: bump here, in the dev extra, and re-verify the image.
+dashboard = ["streamlit==1.62.0", "altair>=5,<6"]
 # S2-ANL-05 bonus: K-Means clustering experiment (numpy only; scikit-learn is not required
 # because the experiment implements standardisation, K-Means and silhouette on numpy).
 experiment = ["numpy>=1.26,<3"]
@@ -37,7 +44,10 @@ dev = [
     "fastapi>=0.110,<1",
     "uvicorn[standard]>=0.29,<1",
     "numpy>=1.26,<3",
-    "streamlit>=1.61,<2",
+    # Must stay byte-identical to the pin in the `dashboard` extra above: CI installs the
+    # dev extra, the image installs the dashboard extra, and the point of the pin is that
+    # those two resolve to the same Streamlit. A test asserts the two agree.
+    "streamlit==1.62.0",
     "altair>=5,<6",
 ]
 
