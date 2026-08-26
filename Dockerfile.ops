@@ -1,0 +1,44 @@
+# Ops runner: the Gate 5 orchestration, packaged so the EC2 host needs nothing but Docker.
+#
+# The production host runs containers and nothing else -- no Python, no pip, no application
+# dependencies -- which is why `python -m customer_intelligence.ops...` on the host fails with
+# "python: command not found". This image carries that orchestration instead.
+#
+# It is built FROM the application image so the code under orchestration and the code doing
+# the orchestrating are the same commit, and adds Debian's `docker.io` package -- the Docker
+# client together with the daemon-related binaries and OS dependencies that package brings --
+# because the runner's job is to create and remove the short-lived target API container.
+#
+# Build with the application image as the base, tagged from the same commit:
+#
+#   docker build --build-arg BASE_IMAGE=<app image ref> \
+#     --file Dockerfile.ops --tag <ops image ref> .
+#
+# This image is only ever run by scripts/isolated-readiness-smoke.sh, always with --rm, and
+# only for the duration of one smoke run. It is never part of the serving stack: the API,
+# Dashboard and Pipeline containers do not have the Docker CLI and never mount the socket.
+
+ARG BASE_IMAGE=customer-intelligence:local
+FROM ${BASE_IMAGE}
+
+# Root, and it stays root. Two things the runner must read on the EC2 host are not readable
+# by an unprivileged user: the runtime env file is root-only, and the Docker socket is
+# root:docker mode 660. Dropping to the app user would leave the runner unable to read the
+# API key or talk to the Engine at all.
+#
+# This is not the privilege escalation it looks like. Mounting the Docker socket already
+# grants the container root-equivalent control of the host; running its own process as
+# root adds nothing on top of that. The control that matters is that the socket is mounted
+# only into this short-lived runner, never into the serving containers.
+USER root
+
+# Debian's `docker.io` package. It carries daemon-related binaries and dependencies as well
+# as the client -- nothing here starts a daemon, and the runner only ever uses the CLI against
+# the host's Engine through the socket the wrapper mounts. Mounting that socket is what makes
+# this image sensitive; the package contents are not the reason.
+RUN apt-get update \
+    && apt-get install --no-install-recommends --yes docker.io \
+    && rm -rf /var/lib/apt/lists/*
+
+# No CMD: the wrapper passes the full command, so this image cannot be started usefully by
+# accident and does nothing on its own.

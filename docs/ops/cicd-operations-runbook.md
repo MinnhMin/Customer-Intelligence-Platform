@@ -52,11 +52,12 @@ push to main
 | Three live runs published to the bucket | Done: the six artifacts and the pointer are in the bucket |
 | `.env.api` / `.env.dashboard` artifact settings on EC2 | Configured; API and Dashboard were cold-restarted and resolved the pointer |
 | Runtime read-only IAM, separate from the publisher identity | In place for the runtime read path |
-| EC2 smoke test against a real pointer | Done: the three hosted v1 routes answered `200`. Reported by the operator; no receipt was produced, so the row below stays open |
-| Isolated `409 DATA_NOT_READY` smoke, in code | Complete: tool, wrapper and offline tests are in the repository — [isolated readiness smoke](isolated-readiness-smoke.md) |
-| Isolated `409 DATA_NOT_READY` smoke, verified on AWS | **Not run.** Needs a separate empty bucket and a narrow `s3:GetObject` grant that do not exist yet. No receipt exists, so nothing here claims it passed |
+| EC2 smoke test against a real pointer | Done: the three hosted v1 routes answered `200`. A historical manual check; the formal receipt is recorded in the hosted-serving row below |
+| Isolated `409 DATA_NOT_READY` smoke, in code | Complete, and reworked to run on a Docker-only host: the orchestration runs in a short-lived ops runner container built from `Dockerfile.ops`, so the EC2 host needs no Python — [isolated readiness smoke](isolated-readiness-smoke.md) |
+| Ops runner image built on the host | Not yet: `docker build --file Dockerfile.ops` has not been run on EC2 |
+| Isolated `409 DATA_NOT_READY` smoke, verified on AWS | **Not run.** The isolated bucket and its narrow `s3:GetObject` grant exist; the ops runner image still has to be built on the host. No receipt exists, so nothing here claims it passed — offline tests of the runner prove the command it builds, never that a real `NoSuchKey` answered `409` |
 | Hosted serving smoke, in code | Complete: tool and offline tests are in the repository — [hosted serving smoke](hosted-serving-smoke.md) |
-| Hosted serving smoke, verified against the deployment | **No receipt yet.** The routes have been seen answering `200` by hand, but the tool has not been run through its wrapper, so there is no receipt recording which snapshot served or where the request came from. It would prove deployment, proxy and serving runtime — never that an external consumer called the API |
+| Hosted serving smoke, verified against the deployment | **Verified.** Receipt committed on `main` at `docs/ops/evidence/hosted-smoke-20260825T212500Z-retry3/hosted_serving_smoke.json`: all three v1 routes answered `200` over the public hostname, from snapshot `as_of_date 2026-08-24` / `data_version sprint1` / `rule_version 1.0`. It proves deployment, reverse proxy and serving runtime — and, as the receipt states in its own words, **not** that an external consumer such as Team C called the API |
 | Deploy-script executable-bit fix | Complete: `0419acb` merged into `dev` as part of `7e3fb78`; source mode is `100755` |
 | GHCR visibility workflow hotfix | Complete: `e390fd4` merged into `dev` as part of `a2ca8e8` |
 

@@ -24,25 +24,36 @@ class SmokeFailed(OpsToolError):
     """The deployment answered, but not the way the contract requires."""
 
 
-def read_api_key(env_file: Path) -> str:
-    """Take the inbound API key out of a runtime env file, and nothing else out of it.
+def read_env_value(env_file: Path, name: str) -> str | None:
+    """Read one named variable out of a runtime env file, and nothing else out of it.
 
-    Only one variable is looked for. The value is returned to the caller and never logged,
-    never written to a receipt, and never placed in an argument vector -- an argument vector
-    is readable by every process on the host.
+    One variable at a time, by name: the file holds a credential, so nothing here parses it
+    into a dictionary that could then be logged, dumped or passed around whole.
     """
     for raw_line in env_file.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
-        name, _, value = line.partition("=")
-        if name.strip() == API_KEY_VARIABLE:
-            key = value.strip().strip('"').strip("'")
-            if key:
-                return key
-    raise ConfigurationRefused(
-        f"{API_KEY_VARIABLE} is not set in the runtime environment file."
-    )
+        key, _, value = line.partition("=")
+        if key.strip() == name:
+            stripped = value.strip().strip('"').strip("'")
+            return stripped or None
+    return None
+
+
+def read_api_key(env_file: Path) -> str:
+    """Take the inbound API key out of a runtime env file.
+
+    The value is returned to the caller and never logged, never written to a receipt, and
+    never placed in an argument vector -- an argument vector is readable by every process on
+    the host.
+    """
+    key = read_env_value(env_file, API_KEY_VARIABLE)
+    if key is None:
+        raise ConfigurationRefused(
+            f"{API_KEY_VARIABLE} is not set in the runtime environment file."
+        )
+    return key
 
 
 def write_receipt_exclusively(body: str, receipt_dir: Path, filename: str) -> Path:

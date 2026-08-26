@@ -48,45 +48,101 @@ tồn tại, IAM chưa cấp, hoặc endpoint sai — sửa hạ tầng rồi ch
 3. Runtime EC2 được cấp `s3:GetObject` **hẹp** cho đúng key pointer trong bucket cô lập:
    `arn:aws:s3:::<BUCKET>/<PREFIX>/published/current.json`.
    **Không** cần `ListBucket`, **không** cần `PutObject`, **không** cần `DeleteObject`.
-4. Image API cần kiểm đã có sẵn trên host.
-5. File env runtime có `CUSTOMER_INTELLIGENCE_API_KEY`.
+4. Image API cần kiểm đã có sẵn trên host, và API container đang chạy (image lấy từ nó).
+5. **Ops image đã build** trên host (xem mục dưới).
+6. File env runtime có `CUSTOMER_INTELLIGENCE_API_KEY`, `ARTIFACT_BUCKET`, `ARTIFACT_PREFIX`.
 
 Không có bước nào yêu cầu sửa policy production, và quy trình này không được phép sửa.
 
-## Chạy
+## Host EC2 chỉ có Docker
 
-Docker trên EC2 này cần `sudo`. Dùng **`sudo` thường, không phải `sudo -E`**: tên container
-được sinh *bên trong* script vốn đã chạy dưới sudo, nên tiến trình Python con thừa kế nó sẵn.
-`-E` chỉ thêm việc mang **toàn bộ** environment của người vận hành vào root — có thể gồm
-credential AWS/SSO và biến nhạy cảm không liên quan — mà không được lợi gì.
+Host production **không có Python, pip hay dependency của app**, và sẽ không được cài. Bản
+đầu của tool gọi `python -m ...` trên host nên dừng ngay với `sudo: python: command not
+found` — đúng với kiến trúc, không phải lỗi môi trường.
 
-```bash
-sudo scripts/isolated-readiness-smoke.sh \
-  --isolated-bucket <BUCKET_CÔ_LẬP> \
-  --isolated-prefix <PREFIX_CÔ_LẬP> \
-  --runtime-env-file <ĐƯỜNG_DẪN_ENV_RUNTIME> \
-  --image-ref <IMAGE> \
-  --production-bucket <BUCKET_PRODUCTION> \
-  --production-prefix <PREFIX_PRODUCTION> \
-  --receipt-dir docs/ops/evidence \
-  --confirm-isolated-store
+Vì vậy phần orchestration chạy trong **ops runner container** ngắn hạn:
+
+```text
+host (scripts/isolated-readiness-smoke.sh)
+  -> ops runner container   (--rm, có Docker CLI + orchestration)
+       -> target API container  (bind 127.0.0.1:18000, runner tự xóa)
 ```
 
-`--production-bucket` và `--production-prefix` là **bắt buộc**, truyền vào chính là **để công
-cụ từ chối** khi đích trùng chúng. Nếu để tùy chọn thì bỏ qua được, mà bỏ qua đúng là điều
-người đang vội sẽ làm — và khi đó phép so sánh duy nhất chặn bucket production sẽ không chạy.
-Thiếu `--confirm-isolated-store` thì cũng không có gì được chạy.
+Ops image build từ **chính app image** (`Dockerfile.ops`) nên code bị kiểm và code đi kiểm
+cùng một commit; nó thêm package `docker.io` của Debian — gồm Docker client **và cả binary,
+dependency liên quan tới daemon** mà package đó mang theo. Không có daemon nào được khởi động
+ở đây; runner chỉ dùng CLI nói chuyện với Engine của host qua socket.
 
-Container tạm: `--detach`, bind `127.0.0.1:18000`, `ARTIFACT_BUCKET` / `ARTIFACT_PREFIX` /
-`ARTIFACT_CACHE_DIR` override tường minh trên dòng lệnh (nên thắng env file), **không mount
-volume nào**. `ARTIFACT_ENDPOINT_URL` cũng bị override về rỗng để vô hiệu hóa endpoint có thể
-có trong env file; `Settings` chuẩn hóa giá trị rỗng thành `None`, tức là **dùng AWS S3** —
-nếu chuỗi rỗng đi thẳng tới boto3 thì client không dựng được và mọi route trả `500` thay vì
-`409`. API/Dashboard production, Caddy, pipeline timer, Compose volume và `.env.api`
-production đều không bị đụng.
+```bash
+sudo docker build --build-arg BASE_IMAGE=<APP_IMAGE>   --file Dockerfile.ops --tag customer-intelligence-ops:local .
+```
 
-API key đi vào container qua `--env-file`, **không** qua tham số dòng lệnh — tham số thì `ps`
-đọc được. Script không in key, không dump env, không in body response.
+### Docker socket = quyền root trên host
+
+Runner cần `/var/run/docker.sock` vì việc của nó là tạo và xóa target container. **Mount
+socket vào một container tương đương trao quyền root trên host**: cái gì nói chuyện được với
+Engine thì khởi động được container privileged.
+
+Nên socket chỉ được mount **ở đúng wrapper opt-in này**, vào một container **sống đúng một
+lượt smoke**, và **không bao giờ** vào API, Dashboard hay Pipeline — ba container thường trực
+không có Docker CLI và không mount socket. `docker-compose.production.yml` không hề nhắc tới
+`docker.sock`, và có test khóa điều đó.
+
+`--network host` là bắt buộc trên Linux: target bind `127.0.0.1:18000` của **host**, runner
+chạy bridge sẽ không với tới loopback đó.
+
+### Mount và quyền
+
+| Mount | Chế độ | Vì sao |
+|---|---|---|
+| `/var/run/docker.sock` | rw | Tạo/xóa target container. Xem cảnh báo trên |
+| `.env.api` → `/run/smoke/env.api` | **ro** | API key và cấu hình production. Runner chỉ đọc |
+| `<thư mục receipt host>` → `/run/smoke/receipt` | rw | **Mount dữ liệu ghi được duy nhất ngoài Docker socket**, đúng phạm vi receipt |
+
+Không mount source repo, không mount `/opt/customer-intelligence`, không mount volume cache
+hay workspace của Compose.
+
+**Runner chạy bằng root trong container.** Trên EC2, runtime env file là root-only và Docker
+socket là `root:docker` mode `660` — tiến trình không đặc quyền đọc được **cả hai đều không**.
+Đây không phải nâng quyền: mount socket vốn đã trao quyền tương đương root trên host, chạy
+tiến trình bằng root không thêm gì. Thứ thật sự kiểm soát rủi ro là socket chỉ được mount vào
+runner ngắn hạn này.
+
+**`--host-receipt-dir` được chuẩn hóa thành đường dẫn tuyệt đối.** Docker Engine 23 trở lên
+**có** chấp nhận host path tương đối cho `--volume`, nên đây không phải sửa lỗi mà là làm cho
+lệnh rõ ràng và audit được: cùng một chuỗi đó đi vào bind mount, vào `mkdir` exclusive, và vào
+dòng script in ra — một đường dẫn mang nghĩa khác nhau tùy thư mục làm việc của người gọi là
+thứ về sau không ai đối chiếu được. Wrapper tự thêm `$(pwd)/` nếu bạn đưa đường dẫn tương đối;
+các bước trước trong runbook dùng đường dẫn tương đối theo repo nên thói quen đó dễ mang sang.
+
+## Chạy
+
+```bash
+sudo scripts/isolated-readiness-smoke.sh   --isolated-bucket <BUCKET_CÔ_LẬP>   --isolated-prefix <PREFIX_CÔ_LẬP>   --host-receipt-dir <THƯ_MỤC_CHƯA_TỒN_TẠI>   --confirm-isolated-store
+```
+
+Chỉ ba thứ do người chạy quyết: bucket cô lập, prefix cô lập, và nơi đặt receipt. Wrapper
+**từ chối** `--image-ref`, `--production-bucket`, `--production-prefix`, `--receipt-dir`,
+`--runtime-env-file` nếu bị truyền vào, vì mỗi thứ đó đều **đọc từ deployment** chứ không phải
+từ người gõ lệnh:
+
+- **Image under test** lấy bằng `docker inspect` trên API container đang chạy.
+- **Bucket/prefix production** đọc từ runtime env file. Trước đây chúng là cờ, mà cờ thì bỏ
+  qua được — và bỏ qua đúng là điều người vội sẽ làm. Đọc từ env file nghĩa là so sánh với
+  **cấu hình thật của deployment**, và không thể bỏ qua: env file không khai đủ thì lệnh dừng.
+- **Đường dẫn nội bộ chứa API key** (`/run/smoke/env.api`) cố định trong wrapper.
+
+Biến môi trường cho host khác chuẩn: `API_CONTAINER`, `OPS_IMAGE`, `RUNTIME_ENV_FILE`.
+
+Thiếu `--confirm-isolated-store` thì không có gì chạy.
+
+Target container: `--detach`, bind `127.0.0.1:18000`, override `ARTIFACT_BUCKET` /
+`ARTIFACT_PREFIX` / `ARTIFACT_CACHE_DIR` / `ARTIFACT_ENDPOINT_URL` tường minh trên dòng lệnh
+(nên thắng env file), **không mount volume nào**. API/Dashboard production, Caddy, pipeline
+timer, Compose volume và `.env.api` production đều không bị đụng.
+
+API key đi vào target qua `--env-file`, **không** qua tham số — tham số thì `ps` đọc được.
+Script không in key, không dump env, không in body response.
 
 ## Chờ container khởi động
 
@@ -98,21 +154,25 @@ tên thư viện client.
 
 ## Dọn container tạm
 
-Tự động, hai lớp độc lập: module Python xóa container trong `finally`, và script bọc ngoài
-`trap cleanup EXIT INT TERM` cho trường hợp interpreter bị kill. Cả hai đều chạy khi assertion
-fail.
+Ba lớp độc lập, đều chạy khi assertion fail:
 
-Nếu vẫn còn sót:
+1. Runner container dùng `docker run --rm` — Engine tự xóa khi nó thoát.
+2. Module Python xóa target container trong `finally`.
+3. Wrapper `trap cleanup EXIT INT TERM` xóa **cả hai** (target và runner) cho trường hợp
+   runner bị kill outright.
 
-Tên container là **duy nhất theo từng lần chạy**
-(`customer-intelligence-isolated-readiness-smoke-<timestamp>-<pid>`) và **không cho override**.
-Tên cố định là nguy hiểm: nếu `docker run` fail vì trùng tên, `trap` sẽ xóa mất container của
-người khác — container mà lần chạy này không hề tạo ra.
+Tên của cả hai container là **duy nhất theo từng lần chạy** và **không cho override**. Tên cố
+định là nguy hiểm: nếu `docker run` fail vì trùng tên, `trap` sẽ xóa container của người khác —
+container mà lần chạy này không hề tạo ra.
+
+Thư mục receipt trên host tạo bằng `mkdir` **không** `-p` (exclusive, atomic), và `trap` chỉ
+`rmdir` khi nó **còn rỗng** — smoke fail thì không để lại thư mục rỗng làm lượt sau từ chối
+oan, mà receipt đã ghi thì không bao giờ bị xóa.
 
 Nếu vẫn còn sót, tìm rồi xóa đúng cái của mình:
 
 ```bash
-sudo docker ps -a --filter name=customer-intelligence-isolated-readiness-smoke- --format '{{.Names}}	{{.CreatedAt}}'
+sudo docker ps -a --filter name=customer-intelligence-isolated-readiness- --format '{{.Names}}	{{.CreatedAt}}'
 sudo docker rm --force <TÊN_CONTAINER>
 ```
 
@@ -144,6 +204,11 @@ readiness, quan sát một lần, trên một store cố ý để rỗng.
 
 **Chưa chạy lần nào trên AWS thật.** Phần code và test đã xong và chạy hoàn toàn offline
 (`tests/ops/test_isolated_readiness_smoke.py`, không Docker, không AWS, không network).
+
+Nói rõ để khỏi hiểu nhầm: **runner container được test offline không có nghĩa Gate 5 đã pass
+trên production.** Test chỉ chứng minh wrapper dựng đúng lệnh, mount đúng phạm vi, và dọn đúng
+thứ nó tạo ra. Việc `NoSuchKey` thật trên bucket cô lập có ra `409 DATA_NOT_READY` hay không
+thì chỉ một lần chạy thật mới trả lời được.
 
 Tài liệu này **không** ghi "đã pass" cho tới khi có receipt từ một lần chạy thật. Hành vi
 tương ứng ở tầng offline đã được khóa trong

@@ -37,6 +37,7 @@ from customer_intelligence.ops.evidence import (
     ConfigurationRefused,
     SmokeFailed,
     read_api_key,
+    read_env_value,
     write_receipt_exclusively,
 )
 
@@ -72,6 +73,15 @@ CONTAINER_NAME_PREFIX = "customer-intelligence-isolated-readiness-smoke"
 # The wrapper script generates the name and passes it in, so its trap and this module's
 # cleanup name the same container. Run directly, this module generates its own.
 CONTAINER_NAME_VARIABLE = "SMOKE_CONTAINER_NAME"
+# Set by the host wrapper from `docker inspect` on the running API container. Not a flag:
+# an image reference somebody typed is their claim about the deployment, not a reading of
+# it, and the receipt outlives the run.
+IMAGE_REF_VARIABLE = "SMOKE_IMAGE_REF"
+# The production values are read out of the runtime env file rather than accepted as
+# arguments. Comparing the isolated target against what the deployment is actually
+# configured with beats comparing it against what the operator remembered to type.
+PRODUCTION_BUCKET_VARIABLE = "ARTIFACT_BUCKET"
+PRODUCTION_PREFIX_VARIABLE = "ARTIFACT_PREFIX"
 DEFAULT_HOST_PORT = 18000
 CONTAINER_PORT = 8000
 # A detached container is not serving the moment `docker run` returns: the image has to
@@ -187,7 +197,10 @@ def validate_config(config: SmokeConfig) -> None:
             "inbound API key."
         )
     if not config.image_ref.strip():
-        raise SmokeConfigurationError("An image reference must be given explicitly.")
+        raise SmokeConfigurationError(
+            f"{IMAGE_REF_VARIABLE} is not set, so the image under test cannot be recorded. "
+            "Run this through scripts/isolated-readiness-smoke.sh."
+        )
     if not all(
         math.isfinite(seconds) and seconds > 0
         for seconds in (config.ready_timeout_seconds, config.ready_poll_seconds)
@@ -492,19 +505,8 @@ def build_parser():
         type=Path,
         help=f"env file holding {API_KEY_VARIABLE}; it is passed to the container, never printed",
     )
-    parser.add_argument("--image-ref", required=True, help="the image under test")
     parser.add_argument("--host-port", type=int, default=DEFAULT_HOST_PORT)
     parser.add_argument("--receipt-dir", type=Path, default=None)
-    parser.add_argument(
-        "--production-bucket",
-        required=True,
-        help="the live bucket, so this run can refuse to target it",
-    )
-    parser.add_argument(
-        "--production-prefix",
-        required=True,
-        help="the live prefix, so this run can refuse to reuse it",
-    )
     parser.add_argument(
         "--ready-timeout-seconds", type=float, default=DEFAULT_READY_TIMEOUT_SECONDS
     )
@@ -519,21 +521,47 @@ def build_parser():
     return parser
 
 
+def production_store_from(env_file: Path) -> tuple[str, str]:
+    """Read the live bucket and prefix out of the runtime env file.
+
+    Not flags. Two reasons: an operator cannot forget to pass what they never type, and the
+    comparison then runs against what the deployment is actually configured with rather than
+    against what somebody remembered. If the file does not name them, this run has nothing to
+    compare the isolated target against and must not proceed.
+    """
+    bucket = read_env_value(env_file, PRODUCTION_BUCKET_VARIABLE)
+    prefix = read_env_value(env_file, PRODUCTION_PREFIX_VARIABLE)
+    if not bucket or not prefix:
+        raise SmokeConfigurationError(
+            f"The runtime environment file does not set {PRODUCTION_BUCKET_VARIABLE} and "
+            f"{PRODUCTION_PREFIX_VARIABLE}, so there is nothing to check the isolated target "
+            "against."
+        )
+    return bucket, prefix
+
+
 def main(argv: list[str] | None = None, *, printer: Callable[[str], None] = print) -> int:
     args = build_parser().parse_args(argv)
+    try:
+        production_bucket, production_prefix = production_store_from(args.runtime_env_file)
+    except (OSError, SmokeConfigurationError) as exc:
+        printer(f"refused: {exc if isinstance(exc, SmokeConfigurationError) else 'the runtime environment file could not be read'}")
+        return 2
     config = SmokeConfig(
         isolated_bucket=args.isolated_bucket,
         isolated_prefix=args.isolated_prefix,
         runtime_env_file=args.runtime_env_file,
-        image_ref=args.image_ref,
+        # From `docker inspect` on the running API container, by way of the wrapper. A
+        # flag here would let a receipt name an image nobody verified.
+        image_ref=os.environ.get(IMAGE_REF_VARIABLE, ""),
         confirmed_isolated=args.confirm_isolated_store,
         host_port=args.host_port,
         # Not a command-line flag: an operator-supplied name could differ from the one
         # the wrapper's trap knows, leaving each cleanup pointed at the wrong container.
         container_name=os.environ.get(CONTAINER_NAME_VARIABLE) or new_container_name(),
         receipt_dir=args.receipt_dir,
-        production_bucket=args.production_bucket,
-        production_prefix=args.production_prefix,
+        production_bucket=production_bucket,
+        production_prefix=production_prefix,
         ready_timeout_seconds=args.ready_timeout_seconds,
         ready_poll_seconds=args.ready_poll_seconds,
     )
