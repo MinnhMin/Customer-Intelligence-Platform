@@ -92,7 +92,12 @@ def _env_file(tmp_path: Path, key: str | None = API_KEY, name: str = ".env.api")
     # A distinct name per variant: _config() rewrites the default file, so a "no key" variant
     # sharing that path would be overwritten before the test ran.
     path = tmp_path / name
-    lines = ["# runtime environment", "ARTIFACT_PREFIX=customer-intelligence", ""]
+    lines = [
+        "# runtime environment",
+        f"{smoke.PRODUCTION_BUCKET_VARIABLE}={PRODUCTION_BUCKET}",
+        f"{smoke.PRODUCTION_PREFIX_VARIABLE}={PRODUCTION_PREFIX}",
+        "",
+    ]
     if key is not None:
         lines.insert(1, f"{smoke.API_KEY_VARIABLE}={key}")
     path.write_text("\n".join(lines), encoding="utf-8")
@@ -141,7 +146,7 @@ def test_it_refuses_to_start_without_the_explicit_confirmation(tmp_path):
         ("the target reuses the production prefix", {"isolated_prefix": PRODUCTION_PREFIX}, "production prefix"),
         ("no bucket was named", {"isolated_bucket": "  "}, "isolated bucket"),
         ("no prefix was named", {"isolated_prefix": ""}, "isolated prefix"),
-        ("no image was named", {"image_ref": ""}, "image reference"),
+        ("no image was recorded", {"image_ref": ""}, smoke.IMAGE_REF_VARIABLE),
     ],
 )
 def test_it_refuses_a_target_that_could_be_production(tmp_path, label, overrides, match):
@@ -522,36 +527,47 @@ def _cli_args(tmp_path, **overrides) -> list[str]:
         "--isolated-bucket": ISOLATED_BUCKET,
         "--isolated-prefix": ISOLATED_PREFIX,
         "--runtime-env-file": str(_env_file(tmp_path)),
-        "--image-ref": IMAGE_REF,
-        "--production-bucket": PRODUCTION_BUCKET,
-        "--production-prefix": PRODUCTION_PREFIX,
     }
     args.update(overrides)
     return [part for pair in args.items() for part in pair if part is not None]
 
 
-@pytest.mark.parametrize(
-    ("label", "omitted"),
-    [
-        ("no production bucket to compare against", "--production-bucket"),
-        ("no production prefix to compare against", "--production-prefix"),
-    ],
-)
-def test_the_cli_will_not_run_without_the_production_identifiers(tmp_path, label, omitted):
-    """Optional would mean skippable, and skipping them disables the only production guard.
+@pytest.mark.parametrize("variable", ["ARTIFACT_BUCKET", "ARTIFACT_PREFIX"])
+def test_the_cli_refuses_when_the_env_file_does_not_name_the_production_store(tmp_path, variable):
+    """The production values are read from the deployment, so a file that omits them stops it.
 
-    Refused by the argument parser, so it happens before any configuration is read and long
-    before Docker is invoked.
+    They used to be flags, which meant they could be left out -- and leaving them out is what
+    someone in a hurry does. Reading them from the runtime env file means the comparison runs
+    against what the deployment is actually configured with, and cannot be skipped.
     """
-    argv = [part for part in _cli_args(tmp_path) if part not in {omitted, {
-        "--production-bucket": PRODUCTION_BUCKET,
-        "--production-prefix": PRODUCTION_PREFIX,
-    }[omitted]}]
+    printed: list[str] = []
+    env_file = tmp_path / ".env.partial"
+    lines = [f"{smoke.API_KEY_VARIABLE}={API_KEY}"]
+    for name, value in (("ARTIFACT_BUCKET", PRODUCTION_BUCKET), ("ARTIFACT_PREFIX", PRODUCTION_PREFIX)):
+        if name != variable:
+            lines.append(f"{name}={value}")
+    env_file.write_text("\n".join(lines), encoding="utf-8")
 
-    with pytest.raises(SystemExit) as raised:
-        smoke.main(argv, printer=lambda _line: None)
+    exit_code = smoke.main(
+        [
+            "--isolated-bucket", ISOLATED_BUCKET,
+            "--isolated-prefix", ISOLATED_PREFIX,
+            "--runtime-env-file", str(env_file),
+            "--confirm-isolated-store",
+        ],
+        printer=printed.append,
+    )
 
-    assert raised.value.code == 2
+    assert exit_code == 2
+    assert any("nothing to check the isolated target against" in line for line in printed)
+
+
+def test_the_cli_offers_no_flag_for_the_values_read_from_the_deployment(tmp_path):
+    """Each of these is a measurement, not an input; a flag would make it a claim."""
+    options = set(smoke.build_parser()._option_string_actions)
+
+    for flag in ("--image-ref", "--production-bucket", "--production-prefix"):
+        assert flag not in options, flag
 
 
 def test_the_cli_refuses_without_the_confirmation_and_prints_no_secret(tmp_path):
@@ -574,29 +590,198 @@ def test_the_config_layer_also_refuses_blank_production_identifiers(tmp_path):
     assert runner.calls == []
 
 
-def test_the_wrapper_script_removes_only_the_container_it_created():
-    """The module cleans up in a finally; the wrapper covers the interpreter being killed."""
-    script = (
+def _wrapper_script() -> str:
+    return (
         Path(__file__).resolve().parents[2] / "scripts" / "isolated-readiness-smoke.sh"
     ).read_text(encoding="utf-8")
 
+
+def test_the_host_wrapper_needs_no_python_on_the_host():
+    """The EC2 host runs containers and nothing else.
+
+    The orchestration used to be invoked as `python -m ...` on the host, which fails there
+    with "python: command not found" -- correctly, because that host is not meant to carry a
+    language runtime. Everything the wrapper does now goes through docker.
+    """
+    script = _wrapper_script()
+
+    # A command starts a statement; a continuation line is part of the command above it. The
+    # only `python` here is the one handed to `docker run`, on a continuation line.
+    previous = ""
+    host_commands = []
+    for raw in script.splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#") and not previous.endswith("\\"):
+            host_commands.append(line)
+        previous = line
+
+    assert not any(command.startswith("python") for command in host_commands)
+    assert not any("pip install" in command for command in host_commands)
+    assert "docker run --rm" in script
+    # The python that does run is the one inside the runner image, on the docker command line.
+    assert "python -m customer_intelligence.ops.isolated_readiness_smoke" in script
+
+
+def test_the_runner_is_ephemeral_and_uniquely_named():
+    """It exists for one smoke run. Nothing it does may outlive that."""
+    script = _wrapper_script()
+
+    assert "docker run --rm" in script
+    assert 'RUNNER_NAME="customer-intelligence-isolated-readiness-runner-$(date +%s)-$$"' in script
+    assert 'docker rm --force "${RUNNER_NAME}"' in script
     assert "trap cleanup EXIT INT TERM" in script
-    assert "docker rm --force" in script
-    assert "set -euo pipefail" in script
-    # The name is generated per invocation and exported, so the trap and the module clean up
-    # the same container -- and neither can remove one this run did not start.
-    assert f'export {smoke.CONTAINER_NAME_VARIABLE}' in script
-    assert "$(date +%s)-$$" in script
-    # No override: an operator-supplied name would desynchronise the two cleanups.
-    assert "--container-name" not in script
-    # Docker on the EC2 host needs sudo. Plain sudo: the name is generated inside the already
-    # elevated script, so -E would only carry the operator's whole environment -- AWS and SSO
-    # credentials included -- into root for nothing.
-    assert "usage: sudo scripts/isolated-readiness-smoke.sh" in script
-    assert "sudo -E scripts/" not in script
-    # The wrapper must not create or delete anything in AWS.
+
+
+def test_the_runner_mounts_the_docker_socket_and_says_what_that_means():
+    """Mounting the socket is root on the host, so the reason has to be written down."""
+    script = _wrapper_script()
+
+    assert "--volume /var/run/docker.sock:/var/run/docker.sock" in script
+    assert "equivalent to giving it root on this" in script
+    # Only into the short-lived runner: the serving stack never gets it.
+    socket_lines = [line for line in script.splitlines() if "/var/run/docker.sock" in line]
+    assert len(socket_lines) == 2, socket_lines  # the explanation, and one mount
+    assert sum(1 for line in socket_lines if line.strip().startswith("--volume")) == 1
+    compose = (
+        Path(__file__).resolve().parents[2] / "docker-compose.production.yml"
+    ).read_text(encoding="utf-8")
+    assert "docker.sock" not in compose
+
+
+def test_the_runner_gets_host_networking_because_the_target_binds_loopback():
+    script = _wrapper_script()
+
+    # An argument line, not the sentence in the header that explains it: a substring check
+    # would stay green with the flag deleted and only the comment left behind.
+    argument_lines = [
+        line.strip()
+        for line in script.splitlines()
+        if line.strip().startswith("--network")
+    ]
+    assert argument_lines == ["--network host \\"], argument_lines
+    assert "127.0.0.1:18000" in script
+
+
+def test_the_env_file_is_mounted_read_only_at_a_fixed_path():
+    """The key reaches the runner as a file, never as an argument."""
+    script = _wrapper_script()
+
+    assert 'RUNNER_ENV_FILE="/run/smoke/env.api"' in script
+    assert '--volume "${RUNTIME_ENV_FILE}:${RUNNER_ENV_FILE}:ro"' in script
+    # No credential on any command line, and no whole-repo mount.
+    assert "--env CUSTOMER_INTELLIGENCE_API_KEY" not in script
+    assert "--volume /opt/customer-intelligence:" not in script
+
+
+def test_the_receipt_directory_is_the_only_writable_data_mount():
+    """The only writable *data* mount. The Docker socket is read-write too, by necessity."""
+    script = _wrapper_script()
+
+    writable = [
+        line.strip()
+        for line in script.splitlines()
+        if line.strip().startswith("--volume") and not line.strip().endswith(":ro\\")
+    ]
+    assert any("${HOST_RECEIPT_DIR}:${RUNNER_RECEIPT_DIR}" in line for line in writable)
+    assert 'if ! mkdir "${HOST_RECEIPT_DIR}" 2>/dev/null; then' in script
+    assert "mkdir -p" not in script
+
+
+def test_the_host_receipt_directory_is_made_absolute_before_it_is_used():
+    """Not a correctness fix -- Engine 23+ accepts relative host paths -- but a legibility one.
+
+    The same string reaches a bind mount, an exclusive mkdir and the line the script prints.
+    A path that means different things depending on the caller's working directory is what
+    nobody can audit afterwards, so it is resolved once, before any of those uses.
+    """
+    script = _wrapper_script()
+    lines = [line.strip() for line in script.splitlines()]
+
+    absolutise = next(i for i, line in enumerate(lines) if line.startswith('case "${HOST_RECEIPT_DIR}"'))
+    assert '*) HOST_RECEIPT_DIR="$(pwd)/${HOST_RECEIPT_DIR}" ;;' in lines
+
+    # Before both uses: the exclusive create, and the bind mount.
+    created = next(i for i, line in enumerate(lines) if line.startswith('if ! mkdir "${HOST_RECEIPT_DIR}"'))
+    mounted = next(i for i, line in enumerate(lines) if line.startswith('--volume "${HOST_RECEIPT_DIR}'))
+    assert absolutise < created < mounted
+
+
+def test_the_wrapper_reads_the_image_from_the_running_api_container():
+    script = _wrapper_script()
+
+    assert "docker inspect --format '{{.Config.Image}}'" in script
+    assert '--env "SMOKE_IMAGE_REF=${IMAGE_REF}"' in script
+
+
+@pytest.mark.parametrize(
+    "flag",
+    ["--image-ref", "--production-bucket", "--production-prefix", "--receipt-dir", "--runtime-env-file"],
+)
+def test_the_wrapper_refuses_the_inputs_it_determines_itself(flag):
+    script = _wrapper_script()
+
+    assert flag in script
+    assert "refused: $1 is determined by this script and cannot be passed in" in script
+
+
+def test_the_wrapper_removes_both_containers_on_every_exit_path():
+    script = _wrapper_script()
+
+    assert 'docker rm --force "${SMOKE_CONTAINER_NAME}"' in script
+    assert 'docker rm --force "${RUNNER_NAME}"' in script
+    assert "trap cleanup EXIT INT TERM" in script
+    # The host receipt directory is only removed while still empty.
+    assert 'rmdir "${HOST_RECEIPT_DIR}"' in script
+    assert 'rm -rf "${HOST_RECEIPT_DIR}"' not in script
+
+
+def test_the_wrapper_creates_no_aws_resources():
+    script = _wrapper_script()
+
     for forbidden in ("aws s3", "aws iam", "s3api", "delete-object", "put-bucket-policy"):
         assert forbidden not in script, forbidden
+
+
+def test_the_ops_image_is_built_from_the_app_image_and_adds_the_docker_package():
+    """One commit's code orchestrating itself, plus the Docker package it needs.
+
+    Debian's `docker.io` carries daemon-related binaries alongside the client. Nothing
+    here starts a daemon -- the runner only uses the CLI against the host's Engine -- but
+    the image should not be described as client-only.
+    """
+    dockerfile = (
+        Path(__file__).resolve().parents[2] / "Dockerfile.ops"
+    ).read_text(encoding="utf-8")
+
+    assert "ARG BASE_IMAGE" in dockerfile
+    assert "FROM ${BASE_IMAGE}" in dockerfile
+    assert "docker.io" in dockerfile
+    # No default command: the image cannot be started usefully by accident.
+    assert "CMD [" not in dockerfile
+
+
+def test_the_ops_runner_runs_as_root_because_of_what_it_has_to_read():
+    """Dropping to the app user would leave the runner unable to do its job at all.
+
+    On the EC2 host the runtime env file is root-only and the Docker socket is root:docker
+    mode 660. An unprivileged process reads neither. This is not extra privilege: mounting
+    the socket already grants root-equivalent control of the host, and the control that
+    matters is that only this short-lived runner ever gets that mount.
+    """
+    dockerfile = (
+        Path(__file__).resolve().parents[2] / "Dockerfile.ops"
+    ).read_text(encoding="utf-8")
+
+    user_lines = [
+        line.strip()
+        for line in dockerfile.splitlines()
+        if line.strip().startswith("USER ")
+    ]
+    # The effective user is whatever the last USER says, so check that rather than the
+    # presence of any particular line.
+    assert user_lines, "the image must state its user rather than inherit one silently"
+    assert user_lines[-1] == "USER root"
+    assert "root-only" in dockerfile and "660" in dockerfile
 
 
 def test_the_container_name_is_unique_per_run_and_carries_the_shared_prefix():
