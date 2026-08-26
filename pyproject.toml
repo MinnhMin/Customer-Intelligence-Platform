@@ -49,6 +49,12 @@ dev = [
     # those two resolve to the same Streamlit. A test asserts the two agree.
     "streamlit==1.62.0",
     "altair>=5,<6",
+    # Browser-level dashboard tests. Pinned rather than ranged for the same reason
+    # Streamlit is: these tests read a rendered DOM, and a browser build that drifts
+    # between local and CI makes a DOM-level result impossible to compare across them.
+    # The Python package alone is not enough -- CI and a local checkout both need
+    # `python -m playwright install --with-deps chromium` before tests/e2e can run.
+    "playwright==1.56.0",
 ]
 
 [project.scripts]
@@ -73,4 +79,8 @@ markers = [
     "smoke: one representative test per stage (Sprint 1, Sprint 2, Sprint 3, API, Dashboard) plus one continuous run across all of them, on small offline fixtures",
     "core_dq: data quality and core business logic - validation, quarantine, revenue/RFM, segment, recommendation rules, checksum and lineage",
     "integration_api: component wiring - pipelines over fixtures, repositories, API TestClient, Dashboard wiring and contract/OpenAPI documents",
+    # Not optional and not excluded from `pytest -q`: the marker exists so a run can be
+    # narrowed to (or away from) the browser tests, which start a Streamlit server on
+    # loopback and drive a real Chromium. They need `playwright install chromium`.
+    "e2e: browser-level tests against a local Streamlit server driven by Playwright",
 ]

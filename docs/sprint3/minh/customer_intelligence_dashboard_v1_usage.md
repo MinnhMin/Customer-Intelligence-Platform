@@ -5,7 +5,8 @@
 | **Task** | `S3-ANL-04` - Hoàn thiện Dashboard với Recommendation và explanation |
 | **Đối tượng** | Người dùng Dashboard trong và ngoài Team B, Lead, Team C |
 | **Nguồn dữ liệu** | Artifact đã publish của Sprint 1, Sprint 2 và Sprint 3 |
-| **Chạy bằng** | `streamlit run src/customer_intelligence/dashboard/app.py` |
+| **Môi trường đang phục vụ** | AWS EC2 sau Caddy, tại gốc hostname công khai `customer-intelligence.duckdns.org` — **không phải** demo Render của Sprint 2; xem mục 12.1 |
+| **Chạy local bằng** | `streamlit run src/customer_intelligence/dashboard/app.py` (mục 10) |
 | **Tài liệu liên quan** | [API Guide v1](customer_intelligence_api_usage_v1.md), [Dashboard Sprint 2](../../sprint2/minh/dashboard_guide.md) |
 
 Dashboard **không tính lại** bất kỳ quy tắc nghiệp vụ nào. Nó đọc các file kết quả
@@ -88,6 +89,25 @@ của Customer Score Dataset, `source_run_id` Sprint 1, run ID của Recommendat
 Việc thu gọn này không giấu lỗi: khi Recommendation `NOT_READY` hoặc `CORRUPT`, thông báo
 kèm lý do vẫn hiện ngay trong thân trang ở cả màn hình Tổng quan lẫn màn hình
 Kết quả gợi ý.
+
+### 2.1. Phân trang trong Tổng quan
+
+Phân trang chỉ thay đổi **cách hiển thị** danh sách đã được pipeline sắp xếp; không tính lại
+score, segment, doanh thu hoặc thứ tự nghiệp vụ.
+
+- **Khách hàng theo tổng doanh thu** hiển thị 10 khách mỗi trang. Cột **Hạng** là hạng trong
+  toàn bộ danh sách, nên trang hai bắt đầu từ hạng 11, không quay lại hạng 1.
+- **Danh sách khách VIP** mặc định hiển thị 20 khách mỗi trang. Khi có hơn 20 VIP, người đọc
+  có thể chọn 10, 20, 50 hoặc 100 dòng mỗi trang; khi có từ 20 VIP trở xuống, control này không
+  hiện vì không thể thay đổi kết quả trên màn hình.
+- Nhãn `Hiển thị X–Y / N ...` và `Trang X / Y` nói rõ phạm vi hiện tại. **Trang trước** bị khóa
+  ở trang đầu, **Trang sau** bị khóa ở trang cuối.
+- Đổi số dòng mỗi trang hoặc chuyển sang màn hình khác rồi quay lại Tổng quan đưa danh sách VIP
+  về trang 1. Khi snapshot mới làm danh sách ngắn lại, Dashboard tự đưa trang hiện tại về trang
+  hợp lệ.
+
+Refresh hoặc snapshot mới có thể thay đổi tổng số dòng và tổng số trang. Đừng dùng số trang của
+một lần xem như thông tin lineage; provenance nằm ở sidebar.
 
 ## 3. Màn hình Chi tiết khách hàng
 
@@ -232,7 +252,8 @@ quy tắc trên đĩa có thể đã bị sửa hoặc thay hẳn sau khi run đ
 trả lời được câu "bộ quy tắc nào đã tạo ra những dòng dữ liệu này".
 
 Vì vậy Dashboard **không có** nút "Tải lại quy tắc". Nút duy nhất là **Làm mới dữ liệu
-đã publish**, và nó đọc lại artifact chứ không đọc quy tắc.
+đã publish**: nó đọc lại published pointer, kiểm cache và chỉ tải lại artifact khi pointer hoặc
+digest đổi; nó không đọc quy tắc.
 
 Màn hình này tên là **Kết quả gợi ý**, không phải màn hình quản trị quy tắc: không sửa,
 không bật/tắt và không nạp lại quy tắc từ đây. Tên gọi là có chủ đích — màn hình trả lời
@@ -382,10 +403,55 @@ nhầm chuyện.
 
 ## 12. Giới hạn hiện tại
 
-- **Dữ liệu demo là synthetic.** Bản chạy trên Render dùng fixture do chương trình sinh
-  ra để kiểm tra tích hợp. Không dùng bất kỳ con số nào từ đó làm kết luận kinh doanh.
-- Hạ tầng Render Free có **cold start**: lần mở đầu tiên sau một thời gian không dùng có
-  thể mất vài chục giây. Chờ và tải lại trước khi kết luận Dashboard hỏng. Không có SLA.
+### 12.1. Môi trường đang chạy
+
+Bản đang phục vụ chạy trên **AWS EC2**, dựng bằng `docker-compose.production.yml`: container
+API, container Dashboard (cùng một image) và Caddy làm reverse proxy trên hostname công khai
+`customer-intelligence.duckdns.org`. Bản demo cũ trên Render là **lịch sử Sprint 2**, không còn
+là môi trường hiện hành; mọi mô tả Render trong tài liệu Sprint 2 chỉ đọc như hồ sơ demo cũ.
+
+- **Dashboard nằm ở gốc hostname**, API nằm dưới `/v1` và `/api`. Caddy route `/v1/*` và
+  `/api/*` sang API, còn **catch-all sang Dashboard**. Hệ quả cần biết khi kiểm tra:
+  `https://<hostname>/health` **chạm Dashboard**, không chạm API, nên có thể trả `200` trong
+  khi API đã chết. Health của API là **`/api/health`**; health của Dashboard là
+  `/_stcore/health`.
+- **Cấu hình run ID và artifact store nằm trong file env trên máy chủ** (`.env.dashboard`),
+  không có trong repo. Muốn biết Dashboard đang phục vụ snapshot nào thì đọc khối provenance
+  trên sidebar, đừng suy từ repo.
+
+### 12.2. Giới hạn thật của bản production
+
+- **Dữ liệu không còn là fixture synthetic.** Snapshot đang phục vụ là artifact đã publish của
+  một lần chạy pipeline thật. Receipt Gate 4 gần nhất
+  (`docs/ops/evidence/hosted-smoke-20260826T051104Z/`) ghi **đúng ba trường** snapshot:
+  `as_of_date = 2026-08-26`, `data_version = sprint1`, `rule_version = 1.0`. Cả ba đều có trên
+  sidebar, nên đối chiếu được trực tiếp ba trường đó.
+- **Receipt Gate 4 không ghi `source_run_id`**, nên không dùng nó để xác minh lineage Sprint 1.
+  Muốn biết snapshot đang phục vụ dựa trên source run nào thì đọc một trong hai nguồn có ghi
+  thật: **pointer đã publish** `published/current.json` trong artifact store — nó nêu
+  `source_run_id`, `score_dataset_run_id`, `recommendation_dataset_run_id` cùng digest của từng
+  artifact, và cần quyền đọc bucket; hoặc **report của chính run đó** (Score Dataset và
+  Recommendation Dataset đều ghi `source_run_id` của mình). Sidebar cũng hiển thị
+  `source_run_id (Sprint 1)` để so với hai nguồn trên.
+- **Con số vẫn chưa dùng làm kết luận kinh doanh chính thức.** Lý do đã đổi: không phải vì dữ
+  liệu là giả, mà vì contract v1 và pipeline chưa được Team C nghiệm thu, và mục 9 vẫn còn các
+  hạn chế về danh tính. Đây là dữ liệu thật của một run chưa được nghiệm thu, không phải số
+  demo.
+- **Receipt Gate 4 kiểm API, không kiểm Dashboard.** Nó chứng minh ba route v1 và `/api/health`
+  trả `200` qua hostname công khai. **Chưa có receipt nào** kiểm Dashboard trên hostname công
+  khai, nên đừng trích Gate 4 làm bằng chứng Dashboard đang phục vụ đúng. Receipt cũng tự ghi
+  rõ nó **không** phải Team C acceptance evidence.
+- **Một EC2 duy nhất, mỗi service một container, không replica, không failover, không SLA.**
+  Compose đặt `restart: unless-stopped`, nên container chết sẽ được dựng lại, còn mất instance
+  là mất cả API lẫn Dashboard. Không có cold start kiểu Render Free; lần tải đầu sau khi
+  container được dựng lại đọc lại pointer và kiểm cache, còn artifact chỉ tải lại khi pointer
+  hoặc digest đổi.
+- **Dashboard không tự làm mới.** Sau khi publish snapshot mới, phải bấm `Làm mới dữ liệu đã
+  publish` (mục 10) hoặc dựng lại container; nếu không, màn hình vẫn phục vụ snapshot cũ — đúng
+  thiết kế, xem mục 5.
+
+### 12.3. Giới hạn phạm vi v1
+
 - **Chưa có màn hình Data Quality riêng.** Các chỉ số ở mục 8 là những gì hiện có.
 - **Chưa có hệ cảnh báo theo ngưỡng**, chưa có màu đỏ/vàng, chưa có thông báo qua
   Slack hay email, chưa có monitoring tự động. Những thứ này cần Lead chốt chủ sở hữu,

@@ -37,15 +37,16 @@ hiển thị AI Concierge, bảng hành động UI và checklist ký nhận.
    ```
 
    Mock dùng base URL `http://localhost:4010`. Swagger hosted dùng
-   `https://customer-intelligence-api-demo-lufj.onrender.com/v1/docs`.
+   `https://customer-intelligence.duckdns.org/v1/docs`.
 
 2. Kiểm tra public probe và gọi data route với inbound key:
 
    ```powershell
-   $baseUrl = "https://customer-intelligence-api-demo-lufj.onrender.com"
+   $baseUrl = "https://customer-intelligence.duckdns.org"
    $env:CUSTOMER_INTELLIGENCE_API_KEY = "<private runtime value>"
-   curl.exe -i --connect-timeout 5 --max-time 90 "$baseUrl/health"
-   # Health không yêu cầu key và phải trả 200.
+   curl.exe -i --connect-timeout 5 --max-time 90 "$baseUrl/api/health"
+   # Health của API không yêu cầu key và phải trả 200.
+   # Đừng gọi "$baseUrl/health": đường dẫn đó rơi vào Dashboard, không phải API.
 
    curl.exe -i --connect-timeout 5 --max-time 90 `
      -H "X-API-Key: $env:CUSTOMER_INTELLIGENCE_API_KEY" `
@@ -54,13 +55,29 @@ hiển thị AI Concierge, bảng hành động UI và checklist ký nhận.
 
    curl.exe -i --connect-timeout 5 --max-time 90 `
      -H "X-API-Key: $env:CUSTOMER_INTELLIGENCE_API_KEY" `
-     "$baseUrl/v1/customer/999999/summary"
-   # Kỳ vọng theo contract: 404, error.code=CUSTOMER_NOT_FOUND
+     "$baseUrl/v1/customer/<known_absent_customer_id>/summary"
+   # Kỳ vọng 404, error.code=CUSTOMER_NOT_FOUND -- CHỈ khi ID đó đã được xác nhận
+   # là không có trong snapshot đang phục vụ. Xem ghi chú bên dưới.
    ```
 
+**Chỉ nhánh `400` là xác định tuyệt đối:** `abc` sai định dạng nên luôn trả
+`400 INVALID_CUSTOMER_ID`, không phụ thuộc dữ liệu. Nhánh `404` có điều kiện — nó chỉ
+đúng khi ID được gọi thật sự vắng mặt trong snapshot đang phục vụ. Receipt hosted smoke
+**không ghi customer ID nào**, và snapshot đổi sau mỗi lần publish, nên guide này không
+nêu một con số cụ thể: Team C **tự xác nhận** một ID vắng mặt rồi mới kỳ vọng `404`. Nếu
+ID đó lại có trong snapshot thì `200` hoặc `409` mới là response đúng, không phải lỗi
+runtime.
+
 PowerShell dùng `curl.exe`, không dùng alias `curl`. `--max-time 90` chỉ dùng cho
-smoke test/warm-up demo để chịu Render Free cold start; không phải timeout client
-production. Demo không có SLA.
+operational smoke hoặc manual probe, không phải timeout client production; ranh giới này đã
+được duyệt và giữ nguyên, dù lý do ban đầu của nó — cold start của Render Free — không còn
+đúng với runtime EC2 hiện hành. Runtime hosted **không có SLA**: một EC2 duy nhất, mỗi
+service một container, không replica, không failover.
+
+**Health của API là `/api/health`.** Theo `Caddyfile`, Caddy chỉ route `/v1`, `/v1/*`,
+`/api`, `/api/*` và `/openapi.json` sang API; mọi đường dẫn khác — kể cả `/health` và
+`/docs` — rơi vào Dashboard. Gọi `/health` trên hostname công khai có thể trả `200`
+trong khi API đã chết.
 
 ## 4. Endpoint và phạm vi đợt đầu
 
@@ -222,12 +239,19 @@ Concierge tại `S3-INT-02`; Team B không tự ký thay bằng chứng đó.
 
 - Dữ liệu Prism là synthetic, không phải khách hàng thật; không dùng score hoặc
   recommendation mock để ra quyết định kinh doanh production.
-- Hosted demo không có SLA và Render Free có thể cold start, rate limit hoặc bị
-  suspend khi hết quota.
-- Probe hosted ngày `2026-08-19` trên host mới đạt `summary=200`, `insight=200`,
-  `recommendation=200`, `invalid=400`, `not-found=404`, `docs=200` và
-  `openapi=200`. Hai lỗi `400` và `404` có `error.code` tương ứng theo contract;
-  ba data route và hai document route đều sẵn sàng.
+- Runtime hosted hiện chạy trên **AWS EC2**, không còn là demo Render. Không có SLA:
+  một EC2 duy nhất, không replica, không failover.
+- **Bằng chứng lịch sử, đo trên host demo Render cũ.** Probe hosted ngày `2026-08-19`
+  đạt `summary=200`, `insight=200`, `recommendation=200`, `invalid=400`,
+  `not-found=404`, `docs=200` và `openapi=200`. Hai lỗi `400` và `404` có `error.code`
+  tương ứng theo contract. Con số này mô tả host cũ, **không** phải host EC2 hiện hành —
+  đáng chú ý là `docs=200` không còn đúng trên host mới, vì `/docs` không được route
+  sang API.
+- **Bằng chứng trên host hiện hành** nằm ở receipt ops, không phải ở tài liệu này:
+  `docs/ops/evidence/hosted-smoke-20260826T051104Z/` (ba route v1 và `/api/health` trả
+  `200`) và `docs/ops/evidence/isolated-readiness-20260826T041629Z/` (trạng thái chưa
+  publish trả `409 DATA_NOT_READY`). Cả hai đều tự ghi rõ **không** phải Team C
+  acceptance evidence.
 - Prism có thể bỏ qua header cho development, nhưng runtime production yêu cầu
   `X-API-Key`; cập nhật canonical OpenAPI trước khi đổi consumer.
 

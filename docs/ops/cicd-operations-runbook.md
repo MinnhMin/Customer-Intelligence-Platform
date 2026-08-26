@@ -1,6 +1,6 @@
 # CI/CD Operations Runbook
 
-Last updated: 2026-08-25
+Last updated: 2026-08-27
 
 Use this file as the operational checkpoint for the first GHCR and AWS SSM release.
 It records only public identifiers and configuration. Never add API keys, DuckDNS tokens,
@@ -54,10 +54,10 @@ push to main
 | Runtime read-only IAM, separate from the publisher identity | In place for the runtime read path |
 | EC2 smoke test against a real pointer | Done: the three hosted v1 routes answered `200`. A historical manual check; the formal receipt is recorded in the hosted-serving row below |
 | Isolated `409 DATA_NOT_READY` smoke, in code | Complete, and reworked to run on a Docker-only host: the orchestration runs in a short-lived ops runner container built from `Dockerfile.ops`, so the EC2 host needs no Python — [isolated readiness smoke](isolated-readiness-smoke.md) |
-| Ops runner image built on the host | Not yet: `docker build --file Dockerfile.ops` has not been run on EC2 |
-| Isolated `409 DATA_NOT_READY` smoke, verified on AWS | **Not run.** The isolated bucket and its narrow `s3:GetObject` grant exist; the ops runner image still has to be built on the host. No receipt exists, so nothing here claims it passed — offline tests of the runner prove the command it builds, never that a real `NoSuchKey` answered `409` |
+| Ops runner image available on the host | Confirmed by the successful isolated smoke. The receipt records the target API image, not how the short-lived ops runner image was built; do not infer separate build provenance from the receipt |
+| Isolated `409 DATA_NOT_READY` smoke, verified on AWS | **Verified.** Receipt committed at `docs/ops/evidence/isolated-readiness-20260826T041629Z/isolated_not_published_readiness_smoke.json`: `/health` answered `200`; all three v1 routes answered `409 DATA_NOT_READY`; `result = PASS`. It uses an empty isolated store and is not Team C acceptance evidence or a check of production bucket, pointer or runtime identity |
 | Hosted serving smoke, in code | Complete: tool and offline tests are in the repository — [hosted serving smoke](hosted-serving-smoke.md) |
-| Hosted serving smoke, verified against the deployment | **Verified.** Receipt committed on `main` at `docs/ops/evidence/hosted-smoke-20260825T212500Z-retry3/hosted_serving_smoke.json`: all three v1 routes answered `200` over the public hostname, from snapshot `as_of_date 2026-08-24` / `data_version sprint1` / `rule_version 1.0`. It proves deployment, reverse proxy and serving runtime — and, as the receipt states in its own words, **not** that an external consumer such as Team C called the API |
+| Hosted serving smoke, verified against the deployment | **Verified.** Latest receipt committed at `docs/ops/evidence/hosted-smoke-20260826T051104Z/hosted_serving_smoke.json`: `/api/health` and all three v1 routes answered `200` over the public hostname, from snapshot `as_of_date 2026-08-26` / `data_version sprint1` / `rule_version 1.0`. It proves deployment, reverse proxy and serving runtime — and, as the receipt states in its own words, **not** that an external consumer such as Team C called the API |
 | Deploy-script executable-bit fix | Complete: `0419acb` merged into `dev` as part of `7e3fb78`; source mode is `100755` |
 | GHCR visibility workflow hotfix | Complete: `e390fd4` merged into `dev` as part of `a2ca8e8` |
 

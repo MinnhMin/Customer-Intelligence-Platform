@@ -215,16 +215,11 @@ readiness, quan sát một lần, trên một store cố ý để rỗng.
 
 ## Trạng thái hiện tại
 
-**Chưa chạy lần nào trên AWS thật.** Phần code và test đã xong và chạy hoàn toàn offline
-(`tests/ops/test_isolated_readiness_smoke.py`, không Docker, không AWS, không network).
+**Đã chạy và PASS trên AWS, với store cô lập.** Receipt là
+`docs/ops/evidence/isolated-readiness-20260826T041629Z/isolated_not_published_readiness_smoke.json`:
+`/health` trả `200`, ba route v1 đều trả `409 DATA_NOT_READY`, và `result = PASS`.
 
-Nói rõ để khỏi hiểu nhầm: **runner container được test offline không có nghĩa Gate 5 đã pass
-trên production.** Test chỉ chứng minh wrapper dựng đúng lệnh, mount đúng phạm vi, và dọn đúng
-thứ nó tạo ra. Việc `NoSuchKey` thật trên bucket cô lập có ra `409 DATA_NOT_READY` hay không
-thì chỉ một lần chạy thật mới trả lời được.
-
-Tài liệu này **không** ghi "đã pass" cho tới khi có receipt từ một lần chạy thật. Hành vi
-tương ứng ở tầng offline đã được khóa trong
-`tests/unit/test_artifact_store.py::test_the_sprint2_customer_routes_answer_not_ready_within_their_contract`,
-nhưng test bằng fake client không thay thế được việc quan sát `NoSuchKey` thật, IAM thật và
-image thật.
+Receipt này quan sát `NoSuchKey`, IAM và image thật trên bucket cô lập; nó **không** kiểm
+production bucket, pointer hay runtime identity, không chứng minh snapshot published nào đúng
+hoặc phục vụ được, và không phải Team C acceptance evidence. Test offline vẫn cần thiết để khóa
+wrapper, mount và cleanup, nhưng receipt mới là bằng chứng cho lần chạy AWS này.

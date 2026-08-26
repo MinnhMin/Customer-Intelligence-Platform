@@ -17,16 +17,28 @@ schema, envelope và error code giống hệt nhau.
 
 | Mục | URL |
 |---|---|
-| Base URL hosted demo | `https://customer-intelligence-api-demo-lufj.onrender.com` |
+| **Base URL runtime hiện hành** | `https://customer-intelligence.duckdns.org` |
 | Swagger UI v1 | `<base>/v1/docs` |
 | OpenAPI v1 (JSON) | `<base>/v1/openapi.json` |
-| Swagger Sprint 2 (không phải v1) | `<base>/docs`, `<base>/openapi.json` |
+| OpenAPI Sprint 2 (không phải v1) | `<base>/openapi.json` |
+| Health của API | `<base>/api/health` |
 
-`render.yaml` và `scripts/build_render_demo_artifacts.py` cấu hình Render demo để
-build Recommendation Dataset cùng source/score snapshot, đặt
-`RECOMMENDATION_DATASET_RUN_ID=render-demo-recommendation-v1`, rồi phục vụ hai
-đường dẫn này từ app v1. Hosted smoke test hiện đã xác nhận hai đường dẫn tài liệu
-hoạt động.
+Runtime chạy trên **AWS EC2**, dựng bằng `docker-compose.production.yml` (container API,
+container Dashboard, Caddy làm reverse proxy). Theo `Caddyfile`, Caddy route `/v1`, `/v1/*`,
+`/api`, `/api/*` và `/openapi.json` sang API, còn **mọi đường dẫn khác rơi vào Dashboard**.
+Hai hệ quả bắt buộc phải biết trước khi gọi:
+
+- **`<base>/health` chạm Dashboard, không chạm API.** Nó có thể trả `200` trong khi API đã
+  chết. Health của API là **`<base>/api/health`**.
+- **`<base>/docs` (Swagger Sprint 2) hiện không tới API** trên host này: Caddy chỉ route
+  `/docs/oauth2-redirect`, không route `/docs`, nên `<base>/docs` rơi vào Dashboard. Swagger v1
+  tại `<base>/v1/docs` **không** bị ảnh hưởng. Muốn Swagger Sprint 2 hoạt động qua hostname
+  công khai thì phải thêm route trong `Caddyfile`.
+
+`render.yaml`, `scripts/build_render_demo_artifacts.py` và
+`tests/deployment/test_render_demo_artifacts.py` **vẫn còn trong repo**: đó là đường demo
+Render của Sprint 2, giữ lại như hồ sơ cũ. **Không dùng URL `*.onrender.com` để tích hợp hay
+nghiệm thu** — tài liệu này không xác nhận trạng thái của bản demo đó.
 
 `/v1/openapi.json` phục vụ đúng nội dung contract canonical: file YAML được parse
 và trả ở dạng JSON, không thêm, bớt hay sửa trường nào — kể cả `servers` và
@@ -34,11 +46,14 @@ và trả ở dạng JSON, không thêm, bớt hay sửa trường nào — kể
 nhưng tài liệu là một, đúng bằng file mà Team C và Prism cùng đọc.
 
 `servers` khai URL tương đối `/`, nên nút "Try it out" của Swagger UI luôn gọi về
-đúng origin đang phục vụ tài liệu, dù đó là hosted demo, runtime local hay mock.
+đúng origin đang phục vụ tài liệu, dù đó là runtime hosted, runtime local hay mock.
 
-`/docs` và `/openapi.json` vẫn là Swagger của Customer Insight API Sprint 2 và
-không chứa route v1. Đây là hai contract tách biệt, không phải hai phiên bản của
-cùng một tài liệu.
+`/docs` và `/openapi.json` là tài liệu của Customer Insight API Sprint 2 và không
+chứa route v1. Đây là hai contract tách biệt, không phải hai phiên bản của cùng một
+tài liệu. **Điều đó chỉ đúng khi gọi thẳng vào API** — runtime local, hoặc container
+API qua cổng nội bộ. Trên hostname công khai hiện hành, Caddy chỉ route
+`/openapi.json` sang API; **`/docs` rơi vào Dashboard** và không phục vụ Swagger nào
+(mục 1). Đừng thử `<base>/docs` trên host công khai rồi kết luận Swagger hỏng.
 
 ## Runtime authentication
 
@@ -178,9 +193,11 @@ Artifact **tồn tại nhưng không đọc được** không thuộc nhóm này
 thiếu trường, sai checksum hoặc lệch lineage đều là `500`, không phải `409`.
 
 Đây là **trạng thái hợp lệ đã được document**, không phải sự cố khi một runtime
-chưa publish dataset. Render demo được build với Recommendation Dataset synthetic;
-customer fixture `1` hiện trả `200` trên hosted URL. `409` vẫn là response đúng
-cho một deployment thiếu artifact.
+chưa publish dataset. Runtime EC2 đang phục vụ một snapshot đã publish, nên ba route
+v1 trả `200` với customer có trong snapshot đó — receipt Gate 4 gần nhất
+(`docs/ops/evidence/hosted-smoke-20260826T051104Z/`) ghi cả ba là `200`. `409` vẫn là
+response đúng cho một deployment thiếu artifact, và Gate 5
+(`docs/ops/evidence/isolated-readiness-20260826T041629Z/`) đã kiểm chính trạng thái đó.
 
 Phân biệt với `500`: `409` là "chưa có dữ liệu", `500` là "có dữ liệu nhưng
 không tin được". Client không được gộp hai trạng thái này.
@@ -220,23 +237,31 @@ closed bằng `503 API_AUTH_NOT_CONFIGURED`; thiếu hoặc sai client key trả
 
 ## 10. Ví dụ gọi
 
-Dùng customer fixture `1`; hosted smoke test đã xác nhận ba route v1 trả `200`.
+Thay `<customer_id>` bằng một ID **có trong snapshot đang được phục vụ**. Receipt
+Gate 4 ghi ba route v1 trả `200` nhưng **cố ý không ghi ID nào** đã dùng, nên tài liệu
+này cũng không nêu một ID cụ thể; lấy ID từ snapshot đã publish, đừng đoán.
 
-Hạ tầng Render Free có **cold start**: request đầu tiên sau một thời gian không
-dùng có thể mất vài chục giây hoặc timeout. Dùng `--max-time 90` chỉ dùng cho smoke
-test/warm-up demo, không áp dụng cho client production; client runtime bình thường
-giữ timeout 5 giây. Demo không có SLA.
+Runtime EC2 **không có cold start kiểu Render Free**, nên giữ timeout client bình thường
+(**5 giây**). Vẫn **không có SLA**: một EC2 duy nhất, mỗi service một container, không replica,
+không failover. Lần gọi đầu ngay sau khi container được dựng lại có thể chậm hơn vì runtime
+đọc lại published pointer và kiểm cache; artifact chỉ được tải lại khi pointer hoặc digest đổi.
+
+`--max-time 90` **chỉ dùng cho operational smoke hoặc manual probe**, không áp dụng cho timeout
+client production. Đây là ranh giới đã được duyệt và vẫn giữ nguyên; lý do ban đầu là cold start
+của Render Free, điều không còn đúng với EC2 — muốn siết lại con số này thì cần Lead chốt, không
+tự sửa trong tài liệu.
 
 ### 10.1. Bash
 
 ```bash
-export BASE_URL="https://customer-intelligence-api-demo-lufj.onrender.com"
+export BASE_URL="https://customer-intelligence.duckdns.org"
+export CUSTOMER_ID="<customer_id>"
 read -r -s CUSTOMER_INTELLIGENCE_API_KEY
 export CUSTOMER_INTELLIGENCE_API_KEY
 
-curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/1/summary"
-curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/1/recommendation"
-curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/1/insight"
+curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/$CUSTOMER_ID/summary"
+curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/$CUSTOMER_ID/recommendation"
+curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/$CUSTOMER_ID/insight"
 ```
 
 ### 10.2. PowerShell
@@ -245,12 +270,13 @@ Dùng `curl.exe` chứ không phải `curl`: trong PowerShell, `curl` là alias 
 `Invoke-WebRequest` và nhận cú pháp khác.
 
 ```powershell
-$baseUrl = "https://customer-intelligence-api-demo-lufj.onrender.com"
+$baseUrl = "https://customer-intelligence.duckdns.org"
+$customerId = "<customer_id>"
 $apiKey = Read-Host "CUSTOMER_INTELLIGENCE_API_KEY"
 
-curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/1/summary"
-curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/1/recommendation"
-curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/1/insight"
+curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/$customerId/summary"
+curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/$customerId/recommendation"
+curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/$customerId/insight"
 ```
 
 `Invoke-RestMethod` cũng gọi được, nhưng trên Windows PowerShell 5.1 nó **ném lỗi
@@ -261,28 +287,45 @@ và đọc stream từ `$_.Exception.Response`. Với mục đích đọc envelo
 
 ### 10.3. Hai nhánh lỗi kiểm chứng được ngay
 
-Không phụ thuộc Recommendation Dataset, nên chạy được kể cả khi demo đang `409`:
+Không phụ thuộc Recommendation Dataset, nên chạy được kể cả khi runtime đang `409`.
+
+**Chỉ nhánh `400` là xác định tuyệt đối:** `abc` sai định dạng nên luôn trả
+`400 INVALID_CUSTOMER_ID`, không phụ thuộc dữ liệu.
+
+Nhánh `404` thì **có điều kiện**: nó chỉ đúng khi ID được gọi thật sự **không có** trong
+snapshot đang phục vụ. Receipt Gate 4 **không ghi customer ID nào**, và snapshot live đổi
+sau mỗi lần publish, nên tài liệu này không nêu một con số cụ thể. Thay
+`<known_absent_customer_id>` bằng một ID **đã xác nhận là vắng mặt** trong snapshot hiện
+tại — xác nhận trước khi kỳ vọng `404`, đừng đoán một số lớn.
 
 ```bash
 curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/abc/summary"
-curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/999999/summary"
+curl -s -i -H "X-API-Key: $CUSTOMER_INTELLIGENCE_API_KEY" "$BASE_URL/v1/customer/<known_absent_customer_id>/summary"
 ```
 
 ```powershell
 curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/abc/summary"
-curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/999999/summary"
+curl.exe -i -H "X-API-Key: $apiKey" "$baseUrl/v1/customer/<known_absent_customer_id>/summary"
 ```
 
-Lệnh thứ nhất trả `400 INVALID_CUSTOMER_ID`, lệnh thứ hai trả
-`404 CUSTOMER_NOT_FOUND`.
+Lệnh thứ nhất trả `400 INVALID_CUSTOMER_ID` trong mọi trường hợp. Lệnh thứ hai trả
+`404 CUSTOMER_NOT_FOUND` **nếu** ID đã được xác nhận vắng mặt; nếu ID đó lại có trong
+snapshot thì response đúng là `200` hoặc `409`, và đó không phải lỗi runtime.
 
 ## 11. Giới hạn hiện tại
 
-- Hosted demo phục vụ artifact synthetic, không phải dữ liệu khách hàng thật.
-- Render demo build đã bao gồm Recommendation Dataset và cấu hình run ID cho v1.
-- `S3-ANL-02` (runtime v1) và `S3-ANL-03` (Swagger/API Guide) đã được nghiệm thu
-  qua hosted smoke test: `/v1/docs`, `/v1/openapi.json` và ba route với fixture `1`
-  trả đúng status.
+- Runtime EC2 phục vụ artifact đã publish của một lần chạy thật, **không** còn là
+  artifact synthetic của Render demo.
+- **Chưa có nghiệm thu từ Team C.** Receipt Gate 4 tự ghi rõ nó không phải Team C
+  acceptance evidence và không chứng minh consumer bên ngoài đã gọi API: request xuất
+  phát từ chính container API, chỉ đi vòng qua hostname HTTPS công khai. Đừng trích nó
+  làm bằng chứng tích hợp.
+- Điều Gate 4 có chứng minh: `/api/health` và ba route v1 trả `200` qua hostname công
+  khai, với snapshot `as_of_date = 2026-08-26`, `data_version = sprint1`,
+  `rule_version = 1.0`. Receipt **không** ghi customer ID đã dùng và **không** ghi
+  `source_run_id`.
+- Trạng thái chưa publish (`409 DATA_NOT_READY`) đã được kiểm riêng ở Gate 5, không
+  phải suy đoán.
 - Contract canonical nằm ngoài `src/` nên **không** được đóng gói vào wheel. Đây
   là lựa chọn có chủ đích để không tạo nguồn schema thứ hai. Xem mục 12 về cách
   chỉ định vị trí file khi triển khai.
@@ -295,11 +338,15 @@ theo thứ tự ưu tiên:
 | Cách | Dùng khi |
 |---|---|
 | Biến môi trường `CANONICAL_CONTRACT_PATH` | **Bắt buộc** với image đóng gói. Deploy mount hoặc copy `team-c-api-contract/openapi.yaml` vào một vị trí cố định rồi trỏ biến này tới đó, ví dụ `/app/contracts/openapi.yaml` |
-| Tìm ngược lên cây repository | Làm việc local và editable install (`pip install -e`), là cách build Render hiện dùng |
+| Tìm ngược lên cây repository | Làm việc local và editable install (`pip install -e`) |
 
-Render demo cũng đặt `RECOMMENDATION_DATASET_RUN_ID=render-demo-recommendation-v1`;
-build command tạo artifact tương ứng trong `deploy/render/demo_artifacts` trước
-khi Uvicorn khởi động.
+Image production đi đường thứ nhất: `docker-compose.production.yml` đặt
+`CANONICAL_CONTRACT_PATH=/app/team-c-api-contract/openapi.yaml` cho **cả ba** service dùng
+image này — API, Dashboard và pipeline.
+
+Đường Render cũ đặt `RECOMMENDATION_DATASET_RUN_ID=render-demo-recommendation-v1` và tạo
+artifact trong `deploy/render/demo_artifacts` trước khi Uvicorn khởi động. Cấu hình đó vẫn
+còn trong repo nhưng **không** mô tả runtime hiện hành.
 
 `CANONICAL_CONTRACT_PATH` trỏ tới file không tồn tại là **lỗi**, trả
 `500 CANONICAL_CONTRACT_UNAVAILABLE`. Runtime **không** âm thầm quay về cơ chế tìm
