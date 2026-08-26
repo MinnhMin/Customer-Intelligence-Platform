@@ -5,7 +5,7 @@ Mentor Report | Team B - Customer Intelligence Platform
 | **MỤC TIÊU** | **KẾT QUẢ** |
 |---|---|
 | Hoàn thiện Customer Intelligence Platform bằng recommendation rule-based có thể giải thích, API v1 có version, Dashboard có provenance và contract bàn giao cho Team C. | Recommendation Dataset, Rule Processor YAML/JSON, Customer Intelligence API v1, Dashboard có Recommendation, API key inbound và tài liệu/contract tích hợp. |
-| **KIỂM CHỨNG NỘI BỘ**<br>102 test Sprint 3 trọng tâm PASS<br>1,612 test toàn repository PASS<br>74/74 dòng input/output trên live artifact<br>Validation Report PASS | **GIỚI HẠN**<br>Rule-based v1 chưa phải mô hình học từ phản hồi thực tế.<br>Acceptance Team C dựa trên xác nhận contract bằng văn bản; không có ảnh AI Concierge trong evidence. |
+| **KIỂM CHỨNG NỘI BỘ**<br>102 test Sprint 3 trọng tâm PASS<br>1,612 test toàn repository PASS<br>581 recommendation đã publish trên deployed snapshot<br>Dashboard Recommendation ở trạng thái `READY` | **GIỚI HẠN**<br>Rule-based v1 chưa phải mô hình học từ phản hồi thực tế.<br>Acceptance Team C dựa trên xác nhận contract bằng văn bản; không có ảnh AI Concierge trong evidence. |
 
 # Tổng quan Recommendation & Customer Intelligence API
 
@@ -73,40 +73,37 @@ artifact đã tạo output thay vì đọc file YAML hiện tại.
 
 ### 4.1. Recommendation Dataset và validation
 
-Live artifact có `source_run_id=20260824T025626Z-a639358e`, Score Dataset
-`20260824T025721Z-7ef6b5ec` và Recommendation Dataset
-`20260824T030032Z-88ab38f2`. Artifact hoàn thành ngày dữ liệu `2026-08-24`,
+Deployed snapshot có `source_run_id=20260826T093057Z-c0507d75`, Score Dataset
+`20260826T093203Z-2bcfc9b0` và Recommendation Dataset
+`20260826T093203Z-9c85eb44`. Artifact hoàn thành ngày dữ liệu `2026-08-26`,
 `data_version=sprint1`, `rule_version=1.0`.
 
 ```json
 {
   "status": "COMPLETE",
-  "input_valid_count": 74,
-  "output_count": 74,
-  "quarantined_count": 0,
-  "input_partition_balanced": true,
-  "fallback_invariant": "APPLIED",
+  "published_recommendation_count": 581,
+  "matched_rule_count": 467,
+  "fallback_count": 114,
+  "matched_rule_pct": 80.4,
+  "fallback_pct": 19.6,
   "rule_version": "1.0"
 }
 ```
 
-Input và output đều là `74`; không có customer hợp lệ nào mất giữa Feature Dataset
-Sprint 1 và Recommendation Dataset. `ruleset_checksum` của artifact là
-`91896396c43b9da27c521a1b4b354cec6958a0939d7e01a2e39dc367a555f357`; dataset
-checksum là `79c4567e95e202497d6a1abecd55597858cfdf78ecb84a180d2550995af2ea77`.
-
-Validation Report `20260824T030046Z-95912fbc` có `validation_status=PASS` và
-không có finding. Phân bố này mô tả **snapshot live cụ thể**, không phải tỷ lệ
-được dùng để đánh giá chất lượng chung của rule:
+Snapshot đang phục vụ có `581` recommendation đã publish: `467` customer khớp
+production rule và `114` New Customer dùng `SYSTEM_FALLBACK`. Dashboard chỉ
+đọc result report của run đã publish, không đọc `rule.yaml` hiện tại; trạng thái
+Recommendation là `READY`. Phân bố này mô tả **snapshot deploy cụ thể**, không
+phải tỷ lệ được dùng để đánh giá chất lượng chung của rule:
 
 | Rule | Persona / outcome | Số customer | Tỷ lệ |
 |---|---|---:|---:|
-| `REC-POTENTIAL-001` | Potential -> Discovery Offer | 71 | 95.95% |
-| `SYSTEM_FALLBACK` | New Customer chưa có rule production | 3 | 4.05% |
-| `REC-CHURN-001` | Churn Risk -> Win-back Offer | 0 | 0.00% |
-| `REC-VIP-001` | VIP -> Luxury Resort Package | 0 | 0.00% |
-| `REC-HIGH-VALUE-001` | High Value -> Premium Stay Upgrade | 0 | 0.00% |
-| `REC-INACTIVE-001` | Inactive -> Reactivation Offer | 0 | 0.00% |
+| `REC-POTENTIAL-001` | Potential -> Discovery Offer | 215 | 37.01% |
+| `SYSTEM_FALLBACK` | New Customer chưa có rule production | 114 | 19.62% |
+| `REC-CHURN-001` | Churn Risk -> Win-back Offer | 92 | 15.83% |
+| `REC-INACTIVE-001` | Inactive -> Reactivation Offer | 83 | 14.29% |
+| `REC-VIP-001` | VIP -> Luxury Resort Package | 66 | 11.36% |
+| `REC-HIGH-VALUE-001` | High Value -> Premium Stay Upgrade | 11 | 1.89% |
 
 ### 4.2. Rule match và fallback
 
@@ -208,7 +205,7 @@ hoặc SLA consumer.
 | Hạng mục | Trạng thái | Bằng chứng hoặc giới hạn |
 |---|---|---|
 | Ruleset YAML/JSON, schema và persona partition | Đã validate | Rule review RR-01 đến RR-10, contract tests và validator tests. |
-| Recommendation Pipeline và Dataset | Đã validate | Live artifact 74 input/74 output/0 quarantine, checksum và Validation Report PASS. |
+| Recommendation Pipeline và Dataset | Đã publish | Deployed snapshot có 581 recommendation, Dashboard `READY`; 467 match và 114 fallback. |
 | Precedence, fallback và missing feature | Đã validate | Priority/rule ID tie-break, fallback contract, New Customer exclusion. |
 | Reload, invalid config và rollback | Đã validate | Focused acceptance xác nhận only-target change, invalid candidate rejected, rollback khôi phục output. |
 | API v1 và authentication | Đã validate nội bộ | Contract, routes, error envelope, inbound `X-API-Key` và deployed HTTP 200. |
@@ -338,10 +335,10 @@ acceptance `S3-INT-02` được owner chấp nhận theo phản hồi Team C ng�
 | Kiểm tra | Kết quả | Ý nghĩa |
 |---|---|---|
 | Sprint 3 focused suite | 102 passed | Rule review, contract, pipeline, validation report và Dashboard integration. |
-| Live Recommendation artifact | 74 input / 74 output | Không mất customer hợp lệ giữa input và output. |
-| Validation Report | PASS | Không có finding; rule coverage và excluded persona breakdown nhất quán. |
-| Fallback invariant | `APPLIED` | Fallback contract được áp dụng cho canonical v1 ruleset. |
-| Ruleset provenance | Checksum published | Consumer truy vết đúng ruleset tạo artifact, không đọc YAML hiện tại. |
+| Live Recommendation artifact | 581 recommendation đã publish | 467 customer match rule; 114 New Customer dùng fallback. |
+| Dashboard Recommendation | `READY` | Dashboard chỉ hiển thị output sau artifact gate. |
+| Fallback | `SYSTEM_FALLBACK` cho 114 New Customer | Không suy diễn Welcome Promotion khi feature chưa được phê duyệt. |
+| Ruleset provenance | Run ID + `rule_version=1.0` đã publish | Consumer đọc result report của run, không đọc YAML hiện tại. |
 | API deploy | HTTP 200 | Endpoint recommendation trả artifact-backed response với API key đã che trong evidence. |
 | Dashboard | Artifact-gated | Chỉ hiển thị recommendation khi report/checksum/lineage/schema đều hợp lệ. |
 
@@ -394,7 +391,7 @@ không thay đổi Recommendation Dataset, API v1, Dashboard hoặc contract cor
 | Rule reload và rollback | `docs/sprint3/toan/s3_data_04_rule_reload_evidence.md` |
 | API contract và Team C handoff | `docs/sprint3/vuong020304/customer_intelligence_api_contract_v1.md`, `team_c_integration_guide_v1.md`, `s3_int_02_team_c_integration_evidence.md` |
 | API/Dashboard usage | `docs/sprint3/minh/customer_intelligence_api_usage_v1.md`, `customer_intelligence_dashboard_v1_usage.md` |
-| Live result and validation | `data/reports/sprint3/20260824T030032Z-88ab38f2/recommendation_dataset_result.json`, `data/reports/sprint3/20260824T030046Z-95912fbc/recommendation_validation_report.json` |
+| Deployed snapshot result | Dashboard sidebar: `20260826T093057Z-c0507d75` -> `20260826T093203Z-2bcfc9b0` -> `20260826T093203Z-9c85eb44`; Recommendation page và API response ngày `2026-08-26` |
 | Visual evidence đã khử nhạy cảm | `docs/presentation/assets/sprint-architecture.svg`, `live-api-recommendation.svg` |
 
 ## 3. Lệnh verification

@@ -18,7 +18,7 @@
     <text x="105" y="415" fill="#93c5fd">"outcome"</text><text x="250" y="415" fill="#cbd5e1">: </text><text x="280" y="415" fill="#fbbf24">"MATCHED"</text>
     <text x="75" y="450" fill="#cbd5e1">},</text>
     <text x="75" y="485" fill="#93c5fd">"segment"</text><text x="250" y="485" fill="#cbd5e1">: </text><text x="280" y="485" fill="#fbbf24">"Potential"</text><text x="410" y="485" fill="#cbd5e1">,</text>
-    <text x="75" y="520" fill="#93c5fd">"as_of_date"</text><text x="290" y="520" fill="#cbd5e1">: </text><text x="320" y="520" fill="#fbbf24">"2026-08-24"</text><text x="475" y="520" fill="#cbd5e1">,</text>
+    <text x="75" y="520" fill="#93c5fd">"as_of_date"</text><text x="290" y="520" fill="#cbd5e1">: </text><text x="320" y="520" fill="#fbbf24">"2026-08-26"</text><text x="475" y="520" fill="#cbd5e1">,</text>
     <text x="75" y="555" fill="#93c5fd">"data_version"</text><text x="300" y="555" fill="#cbd5e1">: </text><text x="330" y="555" fill="#fbbf24">"sprint1"</text>
     <text x="45" y="590" fill="#cbd5e1">}</text>
   </g>
