@@ -328,11 +328,28 @@ def _wait_for_text(page, needle: str) -> None:
                          f"{RENDER_TIMEOUT:.0f}s")
 
 
-def _open_view(page, label: str, expect_text: str) -> str:
-    """Click a sidebar view and wait for its own content, then return the main region text."""
+def _open_view(
+    page, label: str, expect_text: str, absent_texts: tuple[str, ...]
+) -> str:
+    """Click a view and wait until its rerun has both appeared and finished clearing.
+
+    Streamlit streams a rerun as several frontend deltas. The new heading can arrive before
+    the old view's tail has been removed, especially on a slower CI runner. Waiting only for
+    the heading would turn that in-flight state into a false failure; waiting for both sides
+    of the contract still fails if old content remains mounted after the rerun settles.
+    """
     page.get_by_test_id("stSidebar").get_by_role("button", name=label, exact=True).click()
-    _wait_for_text(page, expect_text)
-    return _main_text(page)
+    deadline = time.monotonic() + RENDER_TIMEOUT
+    while time.monotonic() < deadline:
+        text = _main_text(page)
+        if expect_text in text and all(needle not in text for needle in absent_texts):
+            return text
+        page.wait_for_timeout(200)
+    remaining = [needle for needle in absent_texts if needle in _main_text(page)]
+    raise AssertionError(
+        f"{label!r} did not settle within {RENDER_TIMEOUT:.0f}s: expected "
+        f"{expect_text!r}; stale text={remaining!r}"
+    )
 
 
 def test_switching_views_replaces_the_main_region_instead_of_stacking_it(page):
@@ -355,7 +372,12 @@ def test_switching_views_replaces_the_main_region_instead_of_stacking_it(page):
     assert OVERVIEW_PAGINATION in overview
 
     # 2. Recommendation replaces it -- and Overview must be gone, not pushed down.
-    recommendation = _open_view(page, VIEW_RECOMMENDATION, RULE_GROUP_HEADING)
+    recommendation = _open_view(
+        page,
+        VIEW_RECOMMENDATION,
+        RULE_GROUP_HEADING,
+        (VIP_HEADING, TOP_CUSTOMERS_HEADING, OVERVIEW_PAGINATION),
+    )
     assert VIEW_RECOMMENDATION in recommendation
     assert RULE_GROUP_HEADING in recommendation
     assert VIP_HEADING not in recommendation
@@ -363,7 +385,12 @@ def test_switching_views_replaces_the_main_region_instead_of_stacking_it(page):
     assert OVERVIEW_PAGINATION not in recommendation
 
     # 3. Customer Detail replaces Recommendation, and neither earlier screen remains.
-    detail = _open_view(page, VIEW_CUSTOMER, VIEW_CUSTOMER)
+    detail = _open_view(
+        page,
+        VIEW_CUSTOMER,
+        VIEW_CUSTOMER,
+        (RULE_GROUP_HEADING, VIP_HEADING, TOP_CUSTOMERS_HEADING, OVERVIEW_PAGINATION),
+    )
     assert VIEW_CUSTOMER in detail
     assert RULE_GROUP_HEADING not in detail
     assert VIP_HEADING not in detail
@@ -371,7 +398,12 @@ def test_switching_views_replaces_the_main_region_instead_of_stacking_it(page):
     assert OVERVIEW_PAGINATION not in detail
 
     # 4. Back to Overview: it returns, and the two screens visited in between do not.
-    back = _open_view(page, VIEW_OVERVIEW, VIP_HEADING)
+    back = _open_view(
+        page,
+        VIEW_OVERVIEW,
+        VIP_HEADING,
+        (RULE_GROUP_HEADING, VIEW_CUSTOMER),
+    )
     assert VIP_HEADING in back
     assert TOP_CUSTOMERS_HEADING in back
     assert RULE_GROUP_HEADING not in back
