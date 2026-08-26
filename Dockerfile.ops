@@ -5,9 +5,9 @@
 # "python: command not found". This image carries that orchestration instead.
 #
 # It is built FROM the application image so the code under orchestration and the code doing
-# the orchestrating are the same commit, and adds Debian's `docker.io` package -- the Docker
-# client together with the daemon-related binaries and OS dependencies that package brings --
-# because the runner's job is to create and remove the short-lived target API container.
+# the orchestrating are the same commit, and adds the Docker CLI -- and only the CLI, no
+# daemon -- because the runner's job is to create and remove the short-lived target API
+# container by talking to the host's Engine.
 #
 # Build with the application image as the base, tagged from the same commit:
 #
@@ -32,12 +32,29 @@ FROM ${BASE_IMAGE}
 # only into this short-lived runner, never into the serving containers.
 USER root
 
-# Debian's `docker.io` package. It carries daemon-related binaries and dependencies as well
-# as the client -- nothing here starts a daemon, and the runner only ever uses the CLI against
-# the host's Engine through the socket the wrapper mounts. Mounting that socket is what makes
-# this image sensitive; the package contents are not the reason.
+# The Docker CLI, and nothing else: no daemon is installed and none is started. The runner
+# only ever uses the client against the host's Engine, through the socket the wrapper mounts.
+#
+# `command -v docker` and `docker --version` are build-time assertions, not decoration. If a
+# future base image or package rename leaves the CLI out, the build fails here -- on someone's
+# workstation, in seconds -- instead of on EC2 halfway through a smoke run that has already
+# started a container.
+#
+# `docker-cli` is a separate binary package from Debian trixie onwards; on bookworm and
+# earlier the CLI ships only inside `docker.io`. The base here is whatever the running API
+# image is, and on EC2 that has been confirmed as trixie -- the installed package reports
+# 26.1.5+dfsg1-9+deb13u1, and `deb13` is trixie -- so `docker-cli` resolves.
+#
+# If a future base ever moves back to an older Debian, this is not something the person
+# building the runner can fix: BASE_IMAGE is the deployed application image, read from the
+# running container. The remedy is a separate change to the application `Dockerfile`, a new
+# application image built and released from it, and only then a runner built on top. Adding
+# `docker.io` here to get past an apt error would pull the daemon back in, which is exactly
+# what this install is avoiding.
 RUN apt-get update \
-    && apt-get install --no-install-recommends --yes docker.io \
+    && apt-get install --no-install-recommends --yes docker-cli \
+    && command -v docker \
+    && docker --version \
     && rm -rf /var/lib/apt/lists/*
 
 # No CMD: the wrapper passes the full command, so this image cannot be started usefully by

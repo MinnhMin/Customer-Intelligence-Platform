@@ -69,9 +69,22 @@ host (scripts/isolated-readiness-smoke.sh)
 ```
 
 Ops image build từ **chính app image** (`Dockerfile.ops`) nên code bị kiểm và code đi kiểm
-cùng một commit; nó thêm package `docker.io` của Debian — gồm Docker client **và cả binary,
-dependency liên quan tới daemon** mà package đó mang theo. Không có daemon nào được khởi động
-ở đây; runner chỉ dùng CLI nói chuyện với Engine của host qua socket.
+cùng một commit; nó cài **Docker CLI, và chỉ CLI** (`docker-cli`). **Không cài daemon, không
+chạy daemon** — runner chỉ dùng client nói chuyện với Engine của host qua socket được mount.
+
+Dockerfile có **assertion lúc build**: `command -v docker && docker --version`. Nếu một lần đổi
+base image hay đổi tên package làm mất CLI, build **fail ngay tại chỗ** thay vì fail trên EC2
+giữa chừng một lượt smoke đã kịp tạo container.
+
+`docker-cli` là package riêng từ **Debian trixie** trở đi (bookworm trở về trước, CLI chỉ nằm
+trong `docker.io`). Base của runner **chính là image API đang chạy**, và trên EC2 nền đó đã được
+xác nhận là trixie — package cài ra báo `26.1.5+dfsg1-9+deb13u1`, `deb13` là trixie — nên
+`docker-cli` khả dụng.
+
+Nếu về sau base quay lại Debian cũ hơn, **người build runner không sửa được**: `BASE_IMAGE` là
+image application đã deploy, đọc từ container đang chạy. Đường xử lý đúng là một PR riêng sửa
+`Dockerfile` của application, build và release image application mới, rồi mới build runner trên
+nền đó. Đừng thêm `docker.io` vào đây để vượt qua lỗi apt — đó chính là kéo daemon trở lại.
 
 ```bash
 sudo docker build --build-arg BASE_IMAGE=<APP_IMAGE>   --file Dockerfile.ops --tag customer-intelligence-ops:local .
