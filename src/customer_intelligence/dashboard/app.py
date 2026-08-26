@@ -87,6 +87,26 @@ _CSS = """
     line-height: 1.45;
     margin: 0.25rem 0 0.5rem;
   }
+  /* These are ordinary same-origin links, deliberately not Streamlit navigation links.
+     A browser document load starts a new Streamlit session, which prevents a previously
+     rendered screen's DOM tail from surviving a screen change in the hosted frontend. */
+  .dashboard-nav-link {
+    color: inherit;
+    display: block;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid rgba(49, 51, 63, 0.2);
+    border-radius: 0.5rem;
+    margin: 0.45rem 0;
+    text-align: center;
+    text-decoration: none;
+  }
+  .dashboard-nav-link:hover { border-color: rgba(255, 75, 75, 0.7); }
+  .dashboard-nav-link--active {
+    background: rgb(255, 75, 75);
+    border-color: rgb(255, 75, 75);
+    color: white;
+    font-weight: 600;
+  }
   /* A customer search can match the whole dataset. Keep its native menu compact and
      scrollable rather than letting a long list cover the Customer Detail screen. */
   div[data-baseweb="popover"] [role="listbox"] {
@@ -176,12 +196,26 @@ VIEW_OVERVIEW = "Tổng quan"
 VIEW_RECOMMENDATION = "Kết quả gợi ý"
 VIEW_CUSTOMER = "Chi tiết khách hàng"
 _VIEW_KEY = "active_view"
+_VIEW_PATHS = {
+    VIEW_OVERVIEW: "/",
+    VIEW_RECOMMENDATION: "/recommendations",
+    VIEW_CUSTOMER: "/customer_detail",
+}
 
 
-def _render_sidebar(snapshot: DashboardSnapshot) -> None:
-    """Render snapshot metadata below Streamlit's native sidebar navigation."""
+def _render_sidebar(snapshot: DashboardSnapshot, selected_view: str) -> None:
+    """Render full-document navigation and snapshot metadata in the sidebar."""
 
     with st.sidebar:
+        st.markdown("### Màn hình")
+        for view, path in _VIEW_PATHS.items():
+            active_class = " dashboard-nav-link--active" if view == selected_view else ""
+            st.markdown(
+                f'<a class="dashboard-nav-link{active_class}" href="{path}" '
+                f'target="_self">{escape(view)}</a>',
+                unsafe_allow_html=True,
+            )
+
         # Left in the open: what a reader acts on. Run ids, versions and timestamps are
         # audit detail -- needed for reconciliation, not for reading today's numbers --
         # so they move into the expander below and stop competing for attention.
@@ -768,7 +802,7 @@ def _current_dashboard_context() -> DashboardViewContext:
 
 
 def _record_selected_view(selected_view: str) -> None:
-    """Remember native navigation and reset Overview pagination only on a view change."""
+    """Remember the selected page and reset Overview pagination only on a view change."""
 
     previous_view = st.session_state.get(_VIEW_KEY)
     if previous_view is not None and previous_view != selected_view:
@@ -830,11 +864,11 @@ def main() -> None:
             ),
         ),
     ]
-    current_page = st.navigation([page for _, page in pages], position="sidebar")
+    current_page = st.navigation([page for _, page in pages], position="hidden")
     selected_view = next(view for view, page in pages if page is current_page)
     _record_selected_view(selected_view)
 
-    _render_sidebar(snapshot)
+    _render_sidebar(snapshot, selected_view)
     current_page.run()
 
 
