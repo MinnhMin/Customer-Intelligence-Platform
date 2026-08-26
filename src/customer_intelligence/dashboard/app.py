@@ -166,7 +166,7 @@ def _render_header(snapshot: DashboardSnapshot | None = None) -> None:
         # Named for what it re-reads: published artifacts. This is the only reload control
         # on the dashboard -- there is deliberately no "reload rules" button, because the
         # dashboard never reads a ruleset file (see _render_recommendation_view).
-        if st.button("Làm mới dữ liệu đã publish", use_container_width=True):
+        if st.button("Làm mới dữ liệu đã publish", width="stretch"):
             # A rerun re-reads config and artifacts from disk; nothing is cached across runs.
             st.rerun()
 
@@ -210,16 +210,14 @@ def _render_sidebar(snapshot: DashboardSnapshot) -> str:
     with st.sidebar:
         st.markdown("### Màn hình")
         for index, view in enumerate(VIEWS):
-            # use_container_width so the three buttons share one width and line up;
-            # width="stretch" is not available at the streamlit>=1.40 floor this
-            # project declares (see the note on the VIP dataframe below).
+            # width="stretch" so the three buttons share one width and line up.
             st.button(
                 view,
                 key=f"nav_view_{index}",
                 type="primary" if st.session_state[_VIEW_KEY] == view else "secondary",
                 on_click=_select_view,
                 args=(view,),
-                use_container_width=True,
+                width="stretch",
             )
 
         # Left in the open: what a reader acts on. Run ids, versions and timestamps are
@@ -292,7 +290,7 @@ def _render_recommendation_view(snapshot: DashboardSnapshot, distribution) -> No
         st.dataframe(
             ruleset_provenance_rows(snapshot.recommendation),
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
         )
         st.write(
             "Lấy từ recommendation_dataset_result.json của run đang phục vụ, không đọc "
@@ -304,7 +302,7 @@ def _render_recommendation_view(snapshot: DashboardSnapshot, distribution) -> No
         st.markdown(f"#### {RECOMMENDATION_DISTRIBUTION_HEADING}")
         _render_business_context(recommendation_summary_caption(distribution))
         st.dataframe(
-            recommendation_table_rows(distribution), hide_index=True, use_container_width=True
+            recommendation_table_rows(distribution), hide_index=True, width="stretch"
         )
 
     st.write("")
@@ -312,7 +310,7 @@ def _render_recommendation_view(snapshot: DashboardSnapshot, distribution) -> No
     with left, st.container(border=True):
         st.markdown("#### Theo nhóm khách hàng và quy tắc")
         st.dataframe(
-            recommendation_segment_rows(distribution), hide_index=True, use_container_width=True
+            recommendation_segment_rows(distribution), hide_index=True, width="stretch"
         )
     with right, st.container(border=True):
         st.markdown(f"#### {RUN_METRICS_HEADING}")
@@ -321,7 +319,7 @@ def _render_recommendation_view(snapshot: DashboardSnapshot, distribution) -> No
         st.dataframe(
             report_fact_rows(snapshot.recommendation.report),
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
         )
         st.write(
             "Các giá trị trên lấy nguyên văn từ recommendation_dataset_result.json của run "
@@ -423,7 +421,7 @@ def _render_customer_detail(snapshot: DashboardSnapshot) -> None:
         # Identity is deliberately limited to customer_id and display_name; no other
         # profile field is carried on the snapshot to be shown here, and the five Sprint 1
         # facts below are a projection, not the Feature Dataset row.
-        st.dataframe(customer_overview_rows(detail), hide_index=True, use_container_width=True)
+        st.dataframe(customer_overview_rows(detail), hide_index=True, width="stretch")
         if detail.recommendation is None and detail.recommendation_note:
             st.write(detail.recommendation_note)
 
@@ -436,7 +434,7 @@ def _render_customer_detail(snapshot: DashboardSnapshot) -> None:
     st.write("")
     with st.container(border=True):
         st.markdown("### Quy tắc đã áp dụng")
-        st.dataframe(customer_rule_rows(detail), hide_index=True, use_container_width=True)
+        st.dataframe(customer_rule_rows(detail), hide_index=True, width="stretch")
         if detail.segmentation_explanation:
             st.markdown(f"**{SEGMENTATION_EXPLANATION_LABEL}:** {detail.segmentation_explanation}")
 
@@ -453,7 +451,7 @@ def _render_customer_detail(snapshot: DashboardSnapshot) -> None:
             st.dataframe(
                 fallback_evidence_rows(recommendation),
                 hide_index=True,
-                use_container_width=True,
+                width="stretch",
             )
             st.write(
                 f"`{recommendation.rule_id}` là gợi ý dự phòng đã publish khi không quy "
@@ -462,7 +460,7 @@ def _render_customer_detail(snapshot: DashboardSnapshot) -> None:
             return
         evidence = rule_evidence_rows(recommendation)
         if evidence:
-            st.dataframe(evidence, hide_index=True, use_container_width=True)
+            st.dataframe(evidence, hide_index=True, width="stretch")
         else:
             st.write("Run này không ghi điều kiện khớp nào cho khách hàng trên.")
 
@@ -577,17 +575,17 @@ def _render_analysis(distribution, revenue, snapshot: DashboardSnapshot, theme: 
 
     with left, st.container(border=True):
         st.markdown("#### Khách hàng theo nhóm")
-        st.altair_chart(_segment_chart(distribution, theme), use_container_width=True)
+        st.altair_chart(_segment_chart(distribution, theme), width="stretch")
         _render_business_context(segment_insight(distribution))
         if distribution.unexpected_segments:
             st.warning(f"Có segment ngoài sáu giá trị chính thức: {distribution.unexpected_segments}")
         with st.expander("Xem số liệu gốc"):
-            st.dataframe(segment_table_rows(distribution), hide_index=True, use_container_width=True)
+            st.dataframe(segment_table_rows(distribution), hide_index=True, width="stretch")
 
     with right, st.container(border=True):
         st.markdown("#### Doanh thu theo nhóm")
         if snapshot.revenue_source.available:
-            st.altair_chart(_revenue_chart(revenue, theme), use_container_width=True)
+            st.altair_chart(_revenue_chart(revenue, theme), width="stretch")
             _render_business_context(revenue_insight(revenue, True))
             if revenue.missing_revenue_count:
                 st.write(
@@ -595,7 +593,7 @@ def _render_analysis(distribution, revenue, snapshot: DashboardSnapshot, theme: 
                     "và đã được loại khỏi tổng (không tính bằng 0)."
                 )
             with st.expander("Xem số liệu gốc"):
-                st.dataframe(revenue_table_rows(revenue), hide_index=True, use_container_width=True)
+                st.dataframe(revenue_table_rows(revenue), hide_index=True, width="stretch")
         else:
             st.info(
                 "Không hiển thị Revenue by Segment vì không truy vết được dữ liệu doanh thu "
@@ -655,13 +653,10 @@ def _render_vip(vips: list[dict], display_names: dict[int, str]) -> None:
         st.write(f"{page.total} khách VIP, xếp theo điểm khách hàng giảm dần.")
         if page.total_pages > 1:
             st.write(page.range_label)
-        # use_container_width (not width="stretch"): the project supports streamlit>=1.40,
-        # where width="stretch" is not available yet; this keeps the Dashboard working across
-        # the whole declared dependency range.
         st.dataframe(
             vip_table_rows(page.rows, start_rank=page.start_index, display_names=display_names),
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
         )
         st.write(SCORE_LEGEND)
         if page.total_pages == 1:
@@ -669,23 +664,30 @@ def _render_vip(vips: list[dict], display_names: dict[int, str]) -> None:
             return
 
         prev_col, page_col, next_col = st.columns([0.25, 0.5, 0.25])
-        # use_container_width keeps these buttons compatible with streamlit>=1.40 (see note
-        # on the VIP dataframe above); width="stretch" is not available at that minimum.
+        # Explicit keys, matching top_prev/top_next on the revenue table. Without a key,
+        # st.button identifies itself by hashing its render parameters (label, type, width,
+        # ...), and both paginators render the same two labels in the same container -- so
+        # the VIP buttons stay distinct from the Top Customers ones only because the latter
+        # happen to carry keys. Naming both pairs makes the two states disjoint by
+        # declaration, and pins each button's identity to its name rather than to its
+        # styling: restyling one table can then no longer silently rebind its page state.
         with prev_col:
             st.button(
                 "Trang trước",
+                key="vip_prev",
                 disabled=not page.has_prev,
                 on_click=_go_prev_vip_page,
-                use_container_width=True,
+                width="stretch",
             )
         with page_col:
             st.markdown(page.page_label)
         with next_col:
             st.button(
                 "Trang sau",
+                key="vip_next",
                 disabled=not page.has_next,
                 on_click=_go_next_vip_page,
-                use_container_width=True,
+                width="stretch",
             )
 
 
@@ -730,7 +732,7 @@ def _render_top_customers(top_customers, display_names: dict[int, str]) -> None:
                 page.rows, start_rank=page.start_index, display_names=display_names
             ),
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
         )
         st.write(SCORE_LEGEND)
         if page.total_pages == 1:
@@ -743,7 +745,7 @@ def _render_top_customers(top_customers, display_names: dict[int, str]) -> None:
                 key="top_prev",
                 disabled=not page.has_prev,
                 on_click=_go_prev_top_page,
-                use_container_width=True,
+                width="stretch",
             )
         with page_col:
             st.markdown(page.page_label)
@@ -753,7 +755,7 @@ def _render_top_customers(top_customers, display_names: dict[int, str]) -> None:
                 key="top_next",
                 disabled=not page.has_next,
                 on_click=_go_next_top_page,
-                use_container_width=True,
+                width="stretch",
             )
 
 

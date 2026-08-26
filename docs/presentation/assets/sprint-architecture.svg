@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="360" viewBox="0 0 1400 360" role="img" aria-labelledby="title desc">
+  <title id="title">Customer Intelligence architecture across three sprints</title>
+  <desc id="desc">Team A APIs feed published artifacts through Sprint 1, Sprint 2, and Sprint 3 to API v1, Dashboard, and AI Concierge.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#334155"/>
+    </marker>
+    <style>
+      .title { font: 700 24px Arial, sans-serif; fill: #0f172a; }
+      .label { font: 700 19px Arial, sans-serif; fill: #0f172a; }
+      .body { font: 16px Arial, sans-serif; fill: #334155; }
+      .small { font: 14px Arial, sans-serif; fill: #475569; }
+      .box { stroke-width: 2; rx: 16; }
+    </style>
+  </defs>
+  <rect width="1400" height="360" fill="#f8fafc"/>
+  <text x="50" y="50" class="title">Published artifact flow: Sprint 1 to Sprint 3</text>
+  <text x="50" y="78" class="small">Consumers read published artifacts; they do not recompute upstream business logic.</text>
+
+  <rect x="50" y="130" width="180" height="130" class="box" fill="#e0f2fe" stroke="#0284c7"/>
+  <text x="140" y="174" text-anchor="middle" class="label">Team A APIs</text>
+  <text x="140" y="204" text-anchor="middle" class="body">Customer</text>
+  <text x="140" y="227" text-anchor="middle" class="body">Hotel · Booking · Tx</text>
+
+  <rect x="310" y="130" width="220" height="130" class="box" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="420" y="169" text-anchor="middle" class="label">Sprint 1</text>
+  <text x="420" y="198" text-anchor="middle" class="body">Profile + Features</text>
+  <text x="420" y="221" text-anchor="middle" class="body">DQ report + lineage</text>
+
+  <rect x="610" y="130" width="220" height="130" class="box" fill="#fef3c7" stroke="#d97706"/>
+  <text x="720" y="169" text-anchor="middle" class="label">Sprint 2</text>
+  <text x="720" y="198" text-anchor="middle" class="body">RFM score + segment</text>
+  <text x="720" y="221" text-anchor="middle" class="body">Score Dataset</text>
+
+  <rect x="910" y="130" width="220" height="130" class="box" fill="#f3e8ff" stroke="#9333ea"/>
+  <text x="1020" y="169" text-anchor="middle" class="label">Sprint 3</text>
+  <text x="1020" y="198" text-anchor="middle" class="body">Recommendation Dataset</text>
+  <text x="1020" y="221" text-anchor="middle" class="body">Rule + evidence</text>
+
+  <rect x="1210" y="112" width="140" height="166" class="box" fill="#ffe4e6" stroke="#e11d48"/>
+  <text x="1280" y="150" text-anchor="middle" class="label">Consumers</text>
+  <text x="1280" y="180" text-anchor="middle" class="body">API v1</text>
+  <text x="1280" y="204" text-anchor="middle" class="body">Dashboard</text>
+  <text x="1280" y="228" text-anchor="middle" class="body">AI Concierge</text>
+
+  <path d="M230,195 H310" fill="none" stroke="#334155" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M530,195 H610" fill="none" stroke="#334155" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M830,195 H910" fill="none" stroke="#334155" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M1130,195 H1210" fill="none" stroke="#334155" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="570" y="115" text-anchor="middle" class="small">run_id · source lineage · as_of_date · data_version</text>
+</svg>

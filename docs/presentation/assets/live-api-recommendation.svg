@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="650" viewBox="0 0 1200 650" role="img" aria-labelledby="title desc">
+  <title id="title">Live API recommendation response</title>
+  <desc id="desc">A redacted curl request to the deployed recommendation endpoint returns HTTP 200 with a matched Discovery Offer recommendation.</desc>
+  <rect width="1200" height="650" rx="18" fill="#0f172a"/>
+  <rect x="0" y="0" width="1200" height="54" rx="18" fill="#1e293b"/>
+  <circle cx="35" cy="27" r="9" fill="#fb7185"/><circle cx="62" cy="27" r="9" fill="#fbbf24"/><circle cx="89" cy="27" r="9" fill="#4ade80"/>
+  <text x="120" y="34" fill="#cbd5e1" font-family="Consolas, monospace" font-size="20">Live API evidence - key redacted</text>
+  <g font-family="Consolas, monospace" font-size="21">
+    <text x="45" y="105" fill="#4ade80">$</text>
+    <text x="75" y="105" fill="#e2e8f0">curl.exe -sS -H "X-API-Key: [redacted]" \\</text>
+    <text x="75" y="140" fill="#e2e8f0">https://customer-intelligence.duckdns.org/api/v1/customer/1/recommendation</text>
+    <text x="45" y="195" fill="#4ade80">HTTP 200 OK</text>
+    <text x="45" y="240" fill="#cbd5e1">{</text>
+    <text x="75" y="275" fill="#93c5fd">"customer_id"</text><text x="265" y="275" fill="#cbd5e1">: 1,</text>
+    <text x="75" y="310" fill="#93c5fd">"recommendation"</text><text x="310" y="310" fill="#cbd5e1">: {</text>
+    <text x="105" y="345" fill="#93c5fd">"code"</text><text x="220" y="345" fill="#cbd5e1">: </text><text x="250" y="345" fill="#fbbf24">"DISCOVERY_OFFER"</text><text x="485" y="345" fill="#cbd5e1">,</text>
+    <text x="105" y="380" fill="#93c5fd">"rule_id"</text><text x="250" y="380" fill="#cbd5e1">: </text><text x="280" y="380" fill="#fbbf24">"REC-POTENTIAL-001"</text><text x="570" y="380" fill="#cbd5e1">,</text>
+    <text x="105" y="415" fill="#93c5fd">"outcome"</text><text x="250" y="415" fill="#cbd5e1">: </text><text x="280" y="415" fill="#fbbf24">"MATCHED"</text>
+    <text x="75" y="450" fill="#cbd5e1">},</text>
+    <text x="75" y="485" fill="#93c5fd">"segment"</text><text x="250" y="485" fill="#cbd5e1">: </text><text x="280" y="485" fill="#fbbf24">"Potential"</text><text x="410" y="485" fill="#cbd5e1">,</text>
+    <text x="75" y="520" fill="#93c5fd">"as_of_date"</text><text x="290" y="520" fill="#cbd5e1">: </text><text x="320" y="520" fill="#fbbf24">"2026-08-26"</text><text x="475" y="520" fill="#cbd5e1">,</text>
+    <text x="75" y="555" fill="#93c5fd">"data_version"</text><text x="300" y="555" fill="#cbd5e1">: </text><text x="330" y="555" fill="#fbbf24">"sprint1"</text>
+    <text x="45" y="590" fill="#cbd5e1">}</text>
+  </g>
+  <text x="45" y="625" fill="#94a3b8" font-family="Arial, sans-serif" font-size="16">Captured from the deployed API on 2026-08-26. The request key is not shown.</text>
+</svg>

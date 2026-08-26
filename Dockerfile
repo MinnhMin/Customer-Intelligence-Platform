@@ -10,6 +10,12 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
 COPY team-c-api-contract/openapi.yaml ./team-c-api-contract/openapi.yaml
+# The one Streamlit config file, named explicitly -- never `COPY .streamlit ./.streamlit`.
+# Streamlit reads secrets from `.streamlit/secrets.toml` in this same directory, so copying
+# the directory would silently bake that file into the image the day anyone creates one.
+# Without this line the Dashboard container runs on Streamlit's built-in theme defaults and
+# renders differently from local, which is the production parity bug this pins shut.
+COPY .streamlit/config.toml ./.streamlit/config.toml
 
 RUN pip install --no-cache-dir ".[api,dashboard]" \
     && adduser --system --group app \
