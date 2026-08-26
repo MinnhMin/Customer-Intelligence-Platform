@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "type": "isolated_not_published_readiness_smoke",
+  "claim": "readiness_status_against_an_empty_isolated_store_only",
+  "is_not": [
+    "not Team C acceptance evidence",
+    "not source-read evidence",
+    "not proof that any published snapshot is correct or servable",
+    "not a check of the production bucket, pointer or runtime identity"
+  ],
+  "generated_at": "2026-08-26T04:16:32.963643Z",
+  "image_ref": "ghcr.io/vuong020304/customer-intelligence:5faa5e560f78f4bcb8eab2c3e3f72f78a634f9df",
+  "isolated_store": "a separate private bucket with no published pointer; its name and prefix are deliberately not recorded here",
+  "health": {
+    "route": "/health",
+    "status": 200
+  },
+  "routes": [
+    {
+      "route": "/v1/customer/1/summary",
+      "status": 409,
+      "error_code": "DATA_NOT_READY",
+      "request_id": "d7ec10ac-51dc-4ba0-ba43-58011c7ba857"
+    },
+    {
+      "route": "/v1/customer/1/recommendation",
+      "status": 409,
+      "error_code": "DATA_NOT_READY",
+      "request_id": "7273d8de-effc-4274-bc42-04fc7f50eda5"
+    },
+    {
+      "route": "/v1/customer/1/insight",
+      "status": 409,
+      "error_code": "DATA_NOT_READY",
+      "request_id": "6e75a0ce-9283-4bc3-9136-d9309b4f206a"
+    }
+  ],
+  "expected": {
+    "status": 409,
+    "error_code": "DATA_NOT_READY"
+  },
+  "result": "PASS"
+}
