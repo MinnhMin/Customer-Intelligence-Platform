@@ -179,18 +179,21 @@ VIEW_RECOMMENDATION = "Kết quả gợi ý"
 VIEW_CUSTOMER = "Chi tiết khách hàng"
 VIEWS: tuple[str, ...] = (VIEW_OVERVIEW, VIEW_RECOMMENDATION, VIEW_CUSTOMER)
 _VIEW_KEY = "active_view"
+_VIEW_CLEAR_PENDING_KEY = "dashboard_view_clear_pending"
 
 
 def _select_view(view: str) -> None:
-    """Switch view, resetting VIP paging only when the view actually changes.
+    """Switch view, resetting VIP paging and requesting a clear only on change.
 
     Runs as the button's on_click, so the new view is in session state before the
     script reruns and the sidebar renders the buttons. Clicking the button that is
-    already active is a no-op: it must not throw the reader back to VIP page 1.
+    already active is a no-op: it must not throw the reader back to VIP page 1 or
+    briefly clear the current screen.
     """
     if st.session_state.get(_VIEW_KEY) != view:
         st.session_state[_VIEW_KEY] = view
         st.session_state[_VIP_PAGE_KEY] = 1
+        st.session_state[_VIEW_CLEAR_PENDING_KEY] = True
 
 
 def _render_sidebar(snapshot: DashboardSnapshot) -> str:
@@ -817,26 +820,14 @@ def main() -> None:
 
     view = _render_sidebar(snapshot)
 
-    # One content region, at one fixed position, for all three screens.
-    #
-    # The behaviour this has to produce: after a view switch the main region holds the
-    # newly selected screen and nothing of the screen before it. Overview's KPI row,
-    # charts, Top Customers, VIP list and VIP pagination have to be gone from the page,
-    # not merely pushed below the new content.
-    #
-    # Two steps, both deliberate:
-    #   1. `view_slot.empty()` discards whatever the slot currently holds, before the new
-    #      screen is built into it.
-    #   2. `with view_slot.container():` builds every screen inside that same slot, so the
-    #      three views are interchangeable contents of one element rather than three
-    #      differently shaped scripts ending the run at three different depths -- which is
-    #      what the three early returns here used to produce.
-    #
-    # Deliberately not a root-cause claim about how Streamlit reconciles a rerun: this is
-    # the structure the screens have to have. The reported symptom does not reproduce on a
-    # local checkout; it was observed on the deployment image and in CI.
+    # The placeholder is at a stable position on every full rerun. A navigation change
+    # clears it in one rerun and draws the new screen in the next one. Calling empty() and
+    # filling the placeholder in the same rerun did not clear trailing Dashboard elements
+    # in the deployed Streamlit runtime.
     view_slot = st.empty()
-    view_slot.empty()
+    if st.session_state.pop(_VIEW_CLEAR_PENDING_KEY, False):
+        view_slot.empty()
+        st.rerun()
 
     with view_slot.container():
         if view == VIEW_RECOMMENDATION:
