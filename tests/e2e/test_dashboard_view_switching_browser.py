@@ -325,17 +325,10 @@ def _wait_for_text(page, needle: str) -> None:
                          f"{RENDER_TIMEOUT:.0f}s")
 
 
-def _open_view(
-    page, label: str, expect_text: str, absent_texts: tuple[str, ...]
-) -> str:
-    """Click a view and wait until its rerun has both appeared and finished clearing.
-
-    Streamlit streams a rerun as several frontend deltas. The new heading can arrive before
-    the old view's tail has been removed, especially on a slower CI runner. Waiting only for
-    the heading would turn that in-flight state into a false failure; waiting for both sides
-    of the contract still fails if old content remains mounted after the rerun settles.
-    """
-    page.get_by_test_id("stSidebar").get_by_role("link", name=label, exact=True).click()
+def _open_view(page, label: str, expect_text: str, absent_texts: tuple[str, ...]) -> str:
+    """Follow a full-document navigation link, then assert the selected screen is clean."""
+    with page.expect_navigation(wait_until="domcontentloaded", timeout=RENDER_TIMEOUT * 1000):
+        page.get_by_test_id("stSidebar").get_by_role("link", name=label, exact=True).click()
     deadline = time.monotonic() + RENDER_TIMEOUT
     while time.monotonic() < deadline:
         text = _main_text(page)
@@ -355,8 +348,8 @@ def test_switching_views_replaces_the_main_region_instead_of_stacking_it(page):
     Splitting this into four tests would let each one start from a fresh page load, which
     is exactly the state in which nothing is stale. The sequence is the test.
 
-    This exercises native page routing on a local server. It does not substitute for the
-    same sequence against the deployed image, which is the required production check.
+    This exercises full-document Dashboard routing on a local server. It does not substitute
+    for the same sequence against the deployed image, which is the required production check.
     """
     # 1. Overview is what a fresh page shows.
     overview = _main_text(page)
