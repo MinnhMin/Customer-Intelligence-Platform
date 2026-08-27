@@ -506,7 +506,7 @@ CUSTOMER_OVERVIEW_FIELDS: tuple[str, ...] = (
     "Số lần đặt phòng",
     "Lần đặt gần nhất",
     "Khách sạn yêu thích (mã · địa điểm)",
-    "Gợi ý chính",
+    "Loại gợi ý chính (không phải voucher)",
     "Lý do gợi ý",
 )
 
@@ -749,6 +749,39 @@ def is_fallback(recommendation) -> bool:
     return recommendation is not None and recommendation.rule_id == FALLBACK_RULE_ID
 
 
+CUSTOMER_RECOMMENDATION_EXPLANATION_HEADING = "Vì sao khách này nhận gợi ý này?"
+
+
+def customer_recommendation_business_explanation(detail) -> str | None:
+    """State the published decision path without re-evaluating a rule or score.
+
+    A customer segment is a Sprint 2 classification. An offer is a separate Sprint 3
+    action selected from the published recommendation row; presenting those roles in one
+    short sentence prevents a reader from treating an offer code as a customer label.
+    """
+    recommendation = detail.recommendation
+    if recommendation is None:
+        return None
+
+    segment = _or_unknown(detail.segment)
+    offer = _or_unknown(recommendation.recommendation_title)
+    code = _or_unknown(recommendation.recommendation_code)
+    rule_id = _or_unknown(recommendation.rule_id)
+
+    if is_fallback(recommendation):
+        return (
+            f"Khách thuộc nhóm `{segment}`. Recommendation Dataset không ghi nhận rule "
+            f"đủ điều kiện nào khớp, nên áp dụng `{offer}` (`{code}`) theo `{rule_id}`. "
+            "Đây là loại offer định hướng, chưa phải voucher, chiến dịch hoặc mức ưu đãi cụ thể."
+        )
+
+    return (
+        f"Khách thuộc nhóm `{segment}`. Recommendation Dataset ghi nhận rule `{rule_id}` "
+        f"đã khớp, nên gợi ý `{offer}` (`{code}`). Các điều kiện đã khớp nằm ở bảng bên "
+        "dưới. Đây là loại offer định hướng, chưa phải voucher, chiến dịch hoặc mức ưu đãi cụ thể."
+    )
+
+
 def rule_evidence_rows(recommendation) -> list[dict]:
     """Published matched conditions as the four-column evidence table.
 
@@ -816,6 +849,10 @@ def fallback_evidence_rows(recommendation) -> list[dict]:
 RULESET_PROVENANCE_HEADING = "Bộ quy tắc đã dùng cho lần chạy"
 RECOMMENDATION_DISTRIBUTION_HEADING = "Phân bố gợi ý"
 RUN_METRICS_HEADING = "Chỉ số của run"
+OFFER_CODE_SCOPE_NOTE = (
+    "Mã gợi ý chỉ mô tả loại offer đã được Recommendation Dataset chọn; "
+    "không phải mã voucher, mã chiến dịch hoặc ưu đãi cụ thể để khách hàng sử dụng."
+)
 
 RULESET_PROVENANCE_FIELDS: tuple[str, ...] = (
     "Recommendation Dataset run ID",

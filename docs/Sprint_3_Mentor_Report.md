@@ -69,6 +69,42 @@ Ba metadata bảo vệ việc không trộn snapshot là `source_run_id`, `as_of
 nhưng checksum khác nghĩa là hai ruleset khác nhau, nên consumer phải truy vết đúng
 artifact đã tạo output thay vì đọc file YAML hiện tại.
 
+### Hệ thống đã tạo gì và đang phục vụ thế nào?
+
+Một lần chạy hoàn chỉnh tạo các đầu ra theo thứ tự dưới đây. Chỉ các artifact đã
+được publish mới là đầu vào cho API và Dashboard; thư mục `data/` của máy chạy
+pipeline không phải nguồn phục vụ runtime.
+
+```text
+Team A APIs
+  -> Sprint 1: source snapshot, Customer Profile, Feature Dataset, DQ/manifest
+  -> Sprint 2: Customer Score Dataset, validation/reconciliation report
+  -> Sprint 3: Recommendation Dataset, validation report và ruleset provenance
+  -> S3 published/current.json (pointer tới đúng bộ artifact đã kiểm checksum)
+  -> API v1 và Dashboard chỉ-đọc
+  -> Team C / consumer
+```
+
+| Lớp đầu ra | Vai trò đối với lớp sau | Định danh cần đối chiếu |
+|---|---|---|
+| Sprint 1 source snapshot | Nguồn Profile/Feature của Customer 360. | `source_run_id`, `as_of_date`, `data_version` |
+| Sprint 2 Customer Score Dataset | Nguồn RFM, score, segment và explanation. | `score_dataset_run_id`, source lineage |
+| Sprint 3 Recommendation Dataset | Nguồn offer, `rule_id`, evidence và explanation. | `recommendation_dataset_run_id`, `rule_version`, ruleset checksum |
+| Published pointer | Chỉ định một bộ artifact cùng lineage để runtime tải và kiểm digest. | `published/current.json` và digest từng artifact |
+
+**Deployment hiện hành.** Merge vào `main` kích hoạt GitHub Actions; workflow dùng
+GitHub OIDC nhận deploy role, gửi lệnh qua AWS Systems Manager đến EC2. Script trên
+EC2 pull image immutable rồi Docker Compose recreate ba container: API, Dashboard và
+Caddy. Caddy là reverse proxy công khai; API và Dashboard chỉ đọc cache đã xác minh từ
+S3 pointer. Chi tiết vận hành, quyền IAM và rollback nằm ở
+`docs/ops/cicd-operations-runbook.md`; phần này là tóm tắt cho người đọc report.
+
+Receipt hosted mới nhất đã commit tại
+`docs/ops/evidence/hosted-smoke-20260826T051104Z/hosted_serving_smoke.json`: ngày
+`2026-08-26`, `data_version=sprint1`, `rule_version=1.0`; `/api/health` và ba route
+v1 trả `200` qua HTTPS công khai. Receipt này chứng minh deployment/proxy/runtime tại
+thời điểm chạy, **không** chứng minh Team C đã gọi API.
+
 ## 4. Demo các output của Sprint 3
 
 ### 4.1. Recommendation Dataset và validation
@@ -194,6 +230,31 @@ Contract v1.0 quy định Team C AI Concierge dùng `summary` và `recommendatio
 trong đợt đầu. Client timeout đề xuất là 5 giây; chỉ retry lỗi kết nối hoặc
 `502/503/504`, tối đa hai lần. Client không retry `400`, `401`, `404`, `409`,
 `500` hoặc `503 API_AUTH_NOT_CONFIGURED`.
+
+**Output giao cho Team C là API response, không phải raw data hoặc quyền đọc S3.**
+Team C đọc một customer qua API v1 và luôn dùng `meta` trong response để biết
+snapshot/version đang phục vụ. Key inbound được cấp qua kênh bí mật tách riêng; không
+ghi key vào guide, ticket, receipt, ảnh hoặc source code.
+
+| Hạng mục handoff | Nội dung Team C nhận/dùng | Kiểm tra hoặc hành động |
+|---|---|---|
+| Base URL | `https://customer-intelligence.duckdns.org` | Health API là `GET /api/health`; không dùng `/health` vì route đó thuộc Dashboard. |
+| Endpoint bắt buộc đợt đầu | `GET /v1/customer/{id}/summary` và `GET /v1/customer/{id}/recommendation` | `insight` là route bổ sung khi consumer cần feature/score/explanation đầy đủ. |
+| Xác thực | Header `X-API-Key` với credential inbound Team B cấp qua kênh riêng | Không đưa key vào log, screenshot hay evidence. |
+| Phiên bản/snapshot | `meta.as_of_date`, `meta.data_version`, `meta.rule_version`, `meta.request_id` | Consumer hiển thị/ghi lại metadata response, không hard-code version hoặc run ID. |
+| Lỗi cần xử lý | `400`, `401`, `404`, `409`, `500`, `503` theo contract | Chỉ retry lỗi kết nối hoặc `502/503/504`, tối đa hai lần; không retry mù lỗi dữ liệu/auth. |
+
+| Câu hỏi chứng minh | Bằng chứng hiện có | Điều chưa được chứng minh |
+|---|---|---|
+| Team C đã hiểu contract và có thể bắt đầu tích hợp? | Có: Team C review/xác nhận bằng văn bản ngày `2026-08-21`; contract, mock và guide đã bàn giao. | Không thay thế một request phát từ môi trường Team C. |
+| Deployment của Team B có phục vụ API v1? | Có: hosted serving smoke ghi `/api/health` và ba route v1 trả `200` qua HTTPS công khai. | Caller là API container của Team B, không phải Team C. |
+| Team C đã nhận hoặc gọi output runtime? | Chưa có evidence trong workspace. | Cần receipt do Team C tự tạo từ môi trường của họ. |
+
+**Bằng chứng Team C nhận được output.** Để hoàn tất acceptance vận hành, Team C cần
+tự tạo một receipt đã khử nhạy cảm từ môi trường của họ, ghi: thời điểm UTC, endpoint,
+HTTP status, `meta.request_id` và ba metadata snapshot. Request header API key, payload
+PII và secret không được nộp. Team B đối chiếu receipt đó với thời điểm/runtime log;
+hosted smoke của Team B không thể thay thế receipt này.
 
 Team C xác nhận ngày `2026-08-21` đã review contract v1.0.0, client tương thích,
 để đóng `S3-INT-02`. Evidence không có ảnh UI AI Concierge hoặc request/response

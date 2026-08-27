@@ -34,6 +34,7 @@ from customer_intelligence.dashboard.presentation import (
     UNKNOWN_VALUE,
     VIP_TABLE_COLUMNS,
     customer_option_label,
+    customer_recommendation_business_explanation,
     customer_overview_rows,
     customer_rfm_components,
     customer_rule_rows,
@@ -291,6 +292,29 @@ def test_rule_rows_render_exactly_the_allowlisted_fields_in_order():
     assert all(set(row) == CUSTOMER_DETAIL_COLUMNS for row in rows)
 
 
+def test_customer_recommendation_explanation_distinguishes_segment_from_offer():
+    detail = _detail()
+    explanation = customer_recommendation_business_explanation(detail)
+
+    assert "Khách thuộc nhóm `VIP`" in explanation
+    assert "rule `REC-VIP-001` đã khớp" in explanation
+    assert (
+        f"`{detail.recommendation.recommendation_title}` "
+        f"(`{detail.recommendation.recommendation_code}`)"
+    ) in explanation
+    assert "chưa phải voucher, chiến dịch hoặc mức ưu đãi cụ thể" in explanation
+    assert "customer_score" not in explanation
+
+
+def test_customer_recommendation_explanation_never_calls_fallback_a_match():
+    detail = _detail(2)
+    explanation = customer_recommendation_business_explanation(detail)
+
+    assert "`SYSTEM_FALLBACK`" in explanation
+    assert "không ghi nhận rule đủ điều kiện nào khớp" in explanation
+    assert "đã khớp" not in explanation
+
+
 def test_picker_option_shows_the_id_and_the_projected_name():
     """The reader picks by name; the view still resolves on the published id."""
     snapshot = _snapshot()
@@ -408,7 +432,7 @@ def test_explanation_is_the_published_string_verbatim():
 def test_primary_recommendation_keeps_the_published_code_beside_its_title():
     values = _overview()
 
-    assert values["Gợi ý chính"] == "Luxury Package (LUXURY_PACKAGE)"
+    assert values["Loại gợi ý chính (không phải voucher)"] == "Luxury Package (LUXURY_PACKAGE)"
 
 
 @pytest.mark.parametrize("state", [RECOMMENDATION_NOT_READY])
@@ -417,7 +441,7 @@ def test_overview_still_renders_when_the_recommendation_layer_is_unavailable(sta
 
     assert values["Nhóm khách hàng"] == "VIP"
     assert values["Tổng doanh thu (USD)"] == "1.500 USD"
-    assert values["Gợi ý chính"] == "Không có gợi ý đã publish"
+    assert values["Loại gợi ý chính (không phải voucher)"] == "Không có gợi ý đã publish"
     assert values["Lý do gợi ý"] == "Không có gợi ý đã publish"
 
 

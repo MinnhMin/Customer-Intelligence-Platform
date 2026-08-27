@@ -29,8 +29,10 @@ from customer_intelligence.dashboard.aggregations import (
 )
 from customer_intelligence.dashboard.presentation import (
     CURRENCY_SCOPE_NOTE,
+    CUSTOMER_RECOMMENDATION_EXPLANATION_HEADING,
     CUSTOMER_SEARCH_LABEL,
     DEFAULT_VIP_PAGE_SIZE,
+    OFFER_CODE_SCOPE_NOTE,
     RECOMMENDATION_DISTRIBUTION_HEADING,
     RULE_EVIDENCE_HEADING,
     RULESET_PROVENANCE_HEADING,
@@ -43,6 +45,7 @@ from customer_intelligence.dashboard.presentation import (
     axis_domain_max,
     customer_overview_rows,
     customer_option_label,
+    customer_recommendation_business_explanation,
     customer_rfm_components,
     customer_rule_rows,
     fallback_evidence_rows,
@@ -294,6 +297,7 @@ def _render_recommendation_view(snapshot: DashboardSnapshot, distribution) -> No
     with st.container(border=True):
         st.markdown(f"#### {RECOMMENDATION_DISTRIBUTION_HEADING}")
         _render_business_context(recommendation_summary_caption(distribution))
+        _render_business_context(OFFER_CODE_SCOPE_NOTE)
         st.dataframe(
             recommendation_table_rows(distribution), hide_index=True, width="stretch"
         )
@@ -435,6 +439,13 @@ def _render_customer_detail(snapshot: DashboardSnapshot) -> None:
         if recommendation is None:
             st.info(detail.recommendation_note or "Không có gợi ý đã publish.")
             return
+
+        st.write("")
+        with st.container(border=True):
+            st.markdown(f"#### {CUSTOMER_RECOMMENDATION_EXPLANATION_HEADING}")
+            # This summary explains the published decision path; it does not rerun
+            # segmentation or recommendation logic inside the dashboard.
+            st.write(customer_recommendation_business_explanation(detail))
 
         st.write("")
         st.markdown(f"#### {RULE_EVIDENCE_HEADING}")
