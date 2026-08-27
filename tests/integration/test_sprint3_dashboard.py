@@ -22,6 +22,7 @@ from customer_intelligence.dashboard.aggregations import (
 )
 from customer_intelligence.dashboard.presentation import (
     EVIDENCE_TABLE_COLUMNS,
+    OFFER_CODE_SCOPE_NOTE,
     customer_overview_rows,
     customer_rule_rows,
     fallback_evidence_rows,
@@ -172,6 +173,51 @@ def test_customer_picker_requires_an_explicit_choice_and_returns_the_selected_id
 
     assert app.selectbox[0].value == 1
     assert any("### Khách hàng `1`" in element.value for element in app.markdown)
+
+
+def test_recommendation_view_explains_that_an_offer_code_is_not_a_voucher_or_campaign(
+    workspace, monkeypatch
+):
+    app = _app_test(workspace, monkeypatch)
+
+    app.switch_page("app_pages/recommendations.py").run(timeout=30)
+
+    rendered = "\n".join(element.value for element in app.markdown)
+    assert OFFER_CODE_SCOPE_NOTE in rendered
+
+
+def test_customer_detail_explains_the_published_offer_without_recomputing_it(workspace, monkeypatch):
+    app = _app_test(workspace, monkeypatch)
+    snapshot = _repository(workspace).load()
+    customer_id, _fallback_id = _matched_and_fallback_ids(snapshot)
+    published = snapshot.recommendation.rows[customer_id]
+
+    app.switch_page("app_pages/customer_detail.py").run(timeout=30)
+    app.selectbox[0].set_value(customer_id)
+    app.run(timeout=30)
+
+    rendered = "\n".join(element.value for element in app.markdown)
+    assert "Vì sao khách này nhận gợi ý này?" in rendered
+    assert f"`{published['rule_id']}`" in rendered
+    assert f"`{published['recommendation_title']}`" in rendered
+    assert "chưa phải voucher, chiến dịch hoặc mức ưu đãi cụ thể" in rendered
+
+
+def test_customer_detail_explains_a_published_fallback_without_calling_it_a_match(
+    workspace, monkeypatch
+):
+    app = _app_test(workspace, monkeypatch)
+    snapshot = _repository(workspace).load()
+    _matched_id, customer_id = _matched_and_fallback_ids(snapshot)
+
+    app.switch_page("app_pages/customer_detail.py").run(timeout=30)
+    app.selectbox[0].set_value(customer_id)
+    app.run(timeout=30)
+
+    rendered = "\n".join(element.value for element in app.markdown)
+    assert "Vì sao khách này nhận gợi ý này?" in rendered
+    assert "`SYSTEM_FALLBACK`" in rendered
+    assert "không ghi nhận rule đủ điều kiện nào khớp" in rendered
 
 
 def test_distribution_covers_matched_churn_risk_and_system_fallback(workspace):
@@ -456,7 +502,7 @@ def test_detail_still_renders_the_score_half_when_the_recommendation_layer_is_go
         for row in customer_overview_rows(customer_detail(snapshot, customer_id))
     }
 
-    assert values["Gợi ý chính"] == "Không có gợi ý đã publish"
+    assert values["Loại gợi ý chính (không phải voucher)"] == "Không có gợi ý đã publish"
     assert values["Tổng doanh thu (USD)"] != "Không có gợi ý đã publish"
     assert values["Nhóm khách hàng"] in EXPECTED_DISTRIBUTION
 
